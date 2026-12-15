@@ -1,0 +1,70 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { randomUUID } from 'expo-crypto';
+import { Alert } from 'react-native';
+import { api, configured } from '@/services/api';
+import { enqueue, pending, read, remember } from '@/services/offline';
+import { useTripId } from '@/stores/selection';
+import type { Command, Operation, Outcome, Snapshot } from '@/types/adventure';
+import { useTrips } from './useTrips';
+
+export function useActive() {
+  const { query, id } = useTrips();
+  const selected = useTripId(id);
+  const trip = query.data?.find(t => t.id === selected) ?? query.data?.[0];
+  return { trip, id, list: query };
+}
+
+export const send = (trip: string, command: Command) =>
+  api<Outcome>('/trips/' + trip + '/actions', { method: 'POST', body: command });
+
+export function useAdventure(explicit?: string) {
+  const { id, trip: active, list } = useActive();
+  const trip = explicit ? list.data?.find(t => t.id === explicit) : active;
+  const client = useQueryClient();
+  const key = id + '-' + trip?.id;
+  const queryKey = ['adventure', trip?.id];
+  const query = useQuery({
+    queryKey, enabled: Boolean(trip && id && configured),
+    initialData: () => trip ? read<Snapshot>(key) : undefined, initialDataUpdatedAt: 0,
+    queryFn: async ({ signal }) => {
+      const data = await api<Snapshot>('/trips/' + trip?.id + '/snapshot', { signal });
+      return remember(key, data);
+    },
+  });
+  const queue = useQuery({ queryKey: ['queue', key], queryFn: () => pending(key),
+    initialData: () => pending(key), enabled: !!trip });
+  const mutation = useMutation({
+    networkMode: 'always',
+    mutationFn: async (command: Command) => {
+      if (!trip || !id) throw Error('No trip');
+      try {
+        return await send(trip.id, command);
+      } catch (error) {
+        if (command.operation !== 'quest_status' || command.payload.status !== 'COMPLETED' ||
+          !(error instanceof Error) || (!['TypeError', 'AbortError'].includes(error.name) &&
+            !/^HTTP 50[234]$/.test(error.message))) throw error;
+        enqueue(key, command);
+        client.setQueryData(['queue', key], pending(key));
+        return { queued: true } as Outcome;
+      }
+    },
+    onSettled: result => {
+      if (!result?.queued) return client.invalidateQueries({ queryKey });
+    },
+  });
+  async function act(operation: Operation, payload: Record<string, unknown> = {}) {
+    try {
+      return await mutation.mutateAsync({ operation, payload, request_id: randomUUID() });
+    } catch (error) {
+      const conflict = error instanceof Error && error.message === 'HTTP 409';
+      Alert.alert(conflict ? '다른 변경이 먼저 저장됐어요' : '저장하지 못했어요',
+        conflict ? '최신 정보를 확인하고 다시 시도하세요.' : '입력값, 연결 상태와 권한을 확인하세요.');
+      return null;
+    }
+  }
+  return { id, trip, query, data: query.data, act, busy: mutation.isPending, queue: queue.data, key };
+}
+export type Adventure = ReturnType<typeof useAdventure>;
+export type Ready = Omit<Adventure, 'data' | 'trip'> & {
+  data: Snapshot; trip: NonNullable<Adventure['trip']>;
+};

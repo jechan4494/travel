@@ -1,0 +1,76 @@
+import { useEffect } from 'react';
+import { AppState } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
+import * as Network from 'expo-network';
+import { cloud } from '@/lib/cloud';
+import { discard, pending } from '@/services/offline';
+import { send, useActive } from './useAdventure';
+
+export function Sync() {
+  const { trip, id, list } = useActive();
+  const trips = list.data;
+  const client = useQueryClient();
+  const target = trip?.id;
+  useEffect(() => {
+    if (!cloud || !id) return;
+    const db = cloud;
+    let stopped = false;
+    let running = false;
+    const refresh = () => {
+      void client.invalidateQueries({ queryKey: ['trips', id] });
+      if (target) {
+        void client.invalidateQueries({ queryKey: ['adventure', target] });
+        void client.invalidateQueries({ queryKey: ['saved', target] });
+      }
+    };
+    async function flush() {
+      if (stopped || !target || running || AppState.currentState !== 'active') return;
+      running = true;
+      try {
+        for (const row of trips ?? []) {
+          const key = id + '-' + row.id;
+          for (const command of pending(key)) {
+            if (stopped) return;
+            try {
+              await send(row.id, command);
+              discard(key, command.request_id);
+            } catch (error) {
+              if (!(error instanceof Error) || error.message !== 'HTTP 409') break;
+              continue;
+            }
+            if (!stopped) {
+              client.setQueryData(['queue', key], pending(key));
+              void client.invalidateQueries({ queryKey: ['adventure', row.id] });
+            }
+          }
+        }
+      } finally { running = false; }
+    }
+    const channel = db.channel('trips-' + id + '-' + target)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trips' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_members' }, refresh);
+    if (target) channel.on('postgres_changes', {
+      event: 'INSERT', schema: 'public', table: 'trip_activity', filter: 'trip_id=eq.' + target,
+    }, event => {
+      void client.invalidateQueries({ queryKey: ['adventure', target] });
+      if (event.new.action === 'place') void client.invalidateQueries({ queryKey: ['saved', target] });
+    });
+    channel.subscribe();
+    const net = Network.addNetworkStateListener(state => {
+      if (state.isConnected && state.isInternetReachable !== false) { refresh(); void flush(); }
+    });
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') { refresh(); void flush(); }
+    });
+    const timer = setInterval(() => void flush(), 60000);
+    void flush();
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      sub.remove();
+      net.remove();
+      void db.removeChannel(channel);
+    };
+  }, [client, target, id, trips]);
+  return null;
+}

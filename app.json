@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "TripQuest",
+    "slug": "tripquest",
+    "scheme": "tripquest",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "plugins": [
+      "expo-router"
+    ],
+    "ios": {
+      "supportsTablet": false,
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "ko"
+      }
+    }
+  }
+}
