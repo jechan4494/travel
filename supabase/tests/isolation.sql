@@ -78,8 +78,19 @@ begin
  if r->>'allowed'<>'false' or r->>'reason'<>'user_daily_limit' then raise exception 'user limit not atomic'; end if;
  r:=public.take_places_call('nearby_search','nearby_search_pro','00000000-0000-4000-8000-000000000002',10,1,100,100,100,32);
  if r->>'allowed'<>'false' or r->>'reason'<>'global_daily_limit' then raise exception 'global limit not atomic'; end if;
+end $$;
+
+-- Check the rollback as the migration owner; service_role intentionally has no
+-- direct ledger access and must use the narrowly scoped SECURITY DEFINER RPC.
+set local role postgres;
+do $$
+begin
  if exists(select 1 from public.places_api_user_daily_usage where user_id='00000000-0000-4000-8000-000000000002')
  then raise exception 'denied reservation leaked user count'; end if;
+end $$;
+set local role service_role;
+do $$
+begin
  begin
   perform public.take_places_call('text_search','place_details_photos','00000000-0000-4000-8000-000000000001',10,100,100,100,100,7);
   raise exception 'operation/SKU mismatch accepted';
