@@ -75,7 +75,7 @@ docker compose up --build
 # isolated Supabase only; requires Docker Desktop
 supabase start
 supabase db reset
-psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/isolation.sql
+psql "postgresql://postgres:postgres@127.0.0.1:55432/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/isolation.sql
 ```
 
 Do not run the SQL fixtures or load harness against production. To deploy the new migration to an already migrated project, first export/backup the project, verify `supabase migration list --linked`, then explicitly link the intended project with `supabase link --project-ref <project-ref>` and run `supabase db push --linked`. Review the pending migration list before confirming. Never run `supabase db reset` against a linked project. The migration preserves the old operation ledger and conservatively backfills prior counts; it does not delete trips or Places rows.

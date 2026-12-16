@@ -21,7 +21,7 @@ The usage screen reports 70%, 90% and 100% thresholds against the tighter SKU fr
 ```powershell
 supabase start
 supabase db reset
-psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/isolation.sql
+psql "postgresql://postgres:postgres@127.0.0.1:55432/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/isolation.sql
 ```
 
 The script changes only a transaction and rolls it back. A real auth JWT expiration/forgery check requires the local Supabase Auth service; FastAPI always calls `/auth/v1/user` and rejects any 401 before database access. Python unit tests mock this boundary and verify the behavior. No production project was queried or modified. Check grant output with `\dp public.places_api_*` and `\df+ public.take_places_call` when validating a local deployment.
@@ -33,7 +33,7 @@ The k6 test calls only the local Supabase `take_places_call` RPC (no Google requ
 ```powershell
 supabase start
 supabase db reset
-psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f tests/load/fixtures.sql
+psql "postgresql://postgres:postgres@127.0.0.1:55432/postgres" -v ON_ERROR_STOP=1 -f tests/load/fixtures.sql
 $env:SUPABASE_REST_URL = 'http://127.0.0.1:54321/rest/v1'
 $env:SUPABASE_SERVICE_ROLE_KEY = '<local-only service role key from supabase status>'
 k6 run tests/load/places-quota.js
