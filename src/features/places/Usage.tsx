@@ -17,12 +17,12 @@ type Usage = {
 };
 
 const labels: Record<string, string> = {
-  autocomplete_requests: '?�동 ?�성 ?�청',
-  text_search_pro: '?�스??검??Pro',
-  nearby_search_pro: '주�? 검??Pro',
-  place_details_enterprise: '?�소 ?�세 Enterprise',
-  place_details_enterprise_atmosphere: '?�소 ?�세 Enterprise + Atmosphere',
-  place_details_photos: '?�소 ?�진',
+  autocomplete_requests: '자동 완성 요청',
+  text_search_pro: '텍스트 검색 Pro',
+  nearby_search_pro: '주변 검색 Pro',
+  place_details_enterprise: '장소 상세 Enterprise',
+  place_details_enterprise_atmosphere: '장소 상세 Enterprise + Atmosphere',
+  place_details_photos: '장소 사진',
 };
 
 export function PlacesUsage() {
@@ -32,24 +32,24 @@ export function PlacesUsage() {
     queryFn: ({ signal }) => api<Usage>('/places/usage', { signal }),
   });
   return <Card>
-    <Copy title>Google Places API ?�용??/Copy>
-    <Copy>?�도 집계??UTC 기�??�니?? ?�상 비용?� ???�체 계산?�며 Google �?�� ?�역�??��? ???�습?�다.</Copy>
+    <Copy title>Google Places API 사용량</Copy>
+    <Copy>한도 집계는 UTC 기준입니다. 예상 비용은 앱 자체 계산이며 Google 청구 내역과 다를 수 있습니다.</Copy>
     {query.data && <View style={{ gap: 4, paddingVertical: 6 }}>
-      <Text style={{ color: c.ink }}>???�일 ?�청 {query.data.userDailyUsed}/{query.data.limits.userDailyLimit}</Text>
-      <Text style={{ color: c.ink }}>?�비???�일 ?�청 {query.data.globalDailyUsed}/{query.data.limits.globalDailyLimit}</Text>
-      <Text style={{ color: c.ink }}>?�비???�간 ?�청 {query.data.globalMonthlyUsed}/{query.data.limits.globalMonthlyLimit}</Text>
+      <Text style={{ color: c.ink }}>내 일일 요청 {query.data.userDailyUsed}/{query.data.limits.userDailyLimit}</Text>
+      <Text style={{ color: c.ink }}>서비스 일일 요청 {query.data.globalDailyUsed}/{query.data.limits.globalDailyLimit}</Text>
+      <Text style={{ color: c.ink }}>서비스 월간 요청 {query.data.globalMonthlyUsed}/{query.data.limits.globalMonthlyLimit}</Text>
     </View>}
-    {query.data && Object.entries(query.data.skus).map(([sku, count]) => <View
-      key={sku} style={{ gap: 3, paddingVertical: 5 }}>
+    {Object.entries(query.data?.skus ?? {}).map(([sku, count]) => <View key={sku} style={{ gap: 3, paddingVertical: 5 }}>
       <Text style={{ color: c.ink, fontWeight: '700' }}>{labels[sku] ?? sku}</Text>
-      <Text style={{ color: c.muted }}>?�늘 {count.dailyUsed}??· ?�번 ??{count.monthlyUsed}/{count.monthlyLimit}??· 무료 기�? {count.freeLimit}??/Text>
-      <Text style={{ color: c.muted }}>???�상 비용 ${count.estimatedMonthlyCostUsd.toFixed(4)} USD</Text>
+      <Text style={{ color: c.muted }}>오늘 {count.dailyUsed}회, 이번 달 {count.monthlyUsed}/{count.monthlyLimit}회</Text>
+      <Text style={{ color: c.muted }}>무료 사용량 {count.freeUsePercent}% (한도 {count.freeLimit})</Text>
+      <Text style={{ color: c.muted }}>예상 비용 ${count.estimatedMonthlyCostUsd.toFixed(4)} USD</Text>
       {!!count.warnings.length && <Text accessibilityRole="alert" style={{ color: c.accent }}>
-        무료 ?�용??{count.warnings[count.warnings.length - 1]}% ?�달
+        무료 사용량 {count.warnings[count.warnings.length - 1]}% 도달
       </Text>}
     </View>)}
-    {query.isError && <Copy>?�용?�을 불러?��? 못했?�요. 로그?�과 ?�버 ?�결???�인??주세??</Copy>}
-    <Action secondary title={query.isFetching ? '?�로고침 �? : '?�용???�로고침'}
+    {query.isError && <Copy>사용량을 불러오지 못했습니다. 연결을 확인하고 다시 시도해 주세요.</Copy>}
+    <Action secondary title={query.isFetching ? '새로고침 중...' : '사용량 새로고침'}
       disabled={!configured || query.isFetching} onPress={() => { void query.refetch(); }} />
   </Card>;
 }

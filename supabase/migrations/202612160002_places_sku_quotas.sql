@@ -166,7 +166,7 @@ begin
       where period='day' and period_start=utc_day),0),
     'globalMonthlyUsed',coalesce((select calls from public.places_api_global_usage
       where period='month' and period_start=month_start),0),
-    'skus',(select coalesce(jsonb_object_agg(sku,jsonb_build_object(
+    'skus',(select coalesce(jsonb_object_agg(s.sku,jsonb_build_object(
       'dailyUsed',coalesce(d.calls,0),'monthlyUsed',coalesce(m.calls,0)
     )),'{}'::jsonb) from (values
       ('autocomplete_requests'),('text_search_pro'),('nearby_search_pro'),
@@ -174,7 +174,7 @@ begin
     ) as s(sku)
     left join public.places_api_sku_usage d on d.sku=s.sku and d.period='day' and d.period_start=utc_day
     left join public.places_api_sku_usage m on m.sku=s.sku and m.period='month' and m.period_start=month_start),
-    'legacyOperations',(select coalesce(jsonb_object_agg(operation,jsonb_build_object(
+    'legacyOperations',(select coalesce(jsonb_object_agg(o.operation,jsonb_build_object(
       'dailyUsed',coalesce(d.calls,0),'monthlyUsed',coalesce(m.calls,0)
     )),'{}'::jsonb) from (values
       ('text_search'),('nearby_search'),('place_details'),('photo'),('autocomplete')
