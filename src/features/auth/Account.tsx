@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
+import { router } from 'expo-router';
 import { Action, Field } from '@/components/Controls';
 import { useColors } from '@/stores/appearance';
 import { cloud } from '@/lib/cloud';
@@ -12,20 +13,19 @@ export function Account() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  async function submit(mode: 'login' | 'signup' | 'logout') {
+  async function submit(mode: 'login' | 'logout') {
     if (!cloud || busy) return;
     setMessage('');
     setBusy(true);
     try {
       const credentials = { email: email.trim(), password };
       const result = mode === 'logout' ? await cloud.auth.signOut({ scope: 'local' })
-        : mode === 'login' ? await cloud.auth.signInWithPassword(credentials)
-        : await cloud.auth.signUp(credentials);
+        : await cloud.auth.signInWithPassword(credentials);
       if (result.error) throw result.error;
-      if (mode === 'signup') setMessage('가입 확인 메일을 확인한 뒤 로그인하세요.');
       setPassword('');
-    } catch {
-      setMessage('계정 요청을 처리하지 못했어요. 입력 내용과 연결을 확인하세요.');
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : '';
+      setMessage(detail ? `계정 요청 실패: ${detail}` : '계정 요청을 처리하지 못했어요. 입력 내용과 연결을 확인하세요.');
     } finally {
       setBusy(false);
     }
@@ -41,9 +41,7 @@ export function Account() {
           <Field label="이메일" value={email} keyboardType="email-address" onChangeText={setEmail} />
           <Field label="비밀번호" secureTextEntry value={password} onChangeText={setPassword} />
           <Action title="로그인" disabled={disabled} onPress={() => submit('login')} />
-          <Action title="회원가입" secondary disabled={disabled || password.length < 8}
-            onPress={() => submit('signup')} />
-          <Text style={{ color: c.muted }}>가입 시 비밀번호는 8자 이상 입력하세요.</Text>
+          <Action title="회원가입" secondary onPress={() => router.push('/account/signup')} />
         </>}
       {!!message && <Text accessibilityRole="alert" style={{ color: c.ink }}>{message}</Text>}
     </View>

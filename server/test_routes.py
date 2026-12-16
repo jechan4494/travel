@@ -1,7 +1,9 @@
 from unittest import TestCase
 from unittest.mock import Mock
+from unittest.mock import patch
 from fastapi.testclient import TestClient
 from server.main import app, authenticated
+from server.gateway import Failure
 
 
 class Routes(TestCase):
@@ -13,6 +15,25 @@ class Routes(TestCase):
     def test_private(self):
         self.assertEqual(self.client.get("/health").status_code, 200)
         self.assertEqual(self.client.get("/v1/trips").status_code, 401)
+        self.assertEqual(self.client.post("/v1/places/search", json={"text": "Seoul"}).status_code, 401)
+
+    @patch("server.gateway.settings", return_value=("https://test.invalid", "sb_publishable_test"))
+    @patch("server.gateway.send", side_effect=Failure(401))
+    def test_forged_or_expired_bearer_is_rejected_before_route(self, send, _settings):
+        for token in ("expired.signature.token", "forged.signature.token"):
+            response = self.client.get("/v1/trips", headers={"Authorization": f"Bearer {token}"})
+            self.assertEqual(response.status_code, 401)
+        self.assertEqual(send.call_count, 2)
+        self.assertTrue(all(call.args[1].endswith("/auth/v1/user") for call in send.call_args_list))
+
+    def test_quota_returns_friendly_429(self):
+        db = Mock()
+        db.trips.side_effect = Failure(429, "user_daily_limit")
+        app.dependency_overrides[authenticated] = lambda: db
+        response = self.client.get("/v1/trips")
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.json()["error"], "user_daily_limit")
+        self.assertIn("내일", response.json()["message"])
 
     def test_validation(self):
         db = Mock()

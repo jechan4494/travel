@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useUser } from '@/features/auth/DataProvider';
+import { useUser } from '@/features/auth/user';
 import { api, configured } from '@/services/api';
 import { read, remember } from '@/services/offline';
 import { useSelection } from '@/stores/selection';

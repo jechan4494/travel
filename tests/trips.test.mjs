@@ -20,6 +20,11 @@ test('빈 이름, 기간 역전, 시간대 오류 거부', () => {
     assert.ok(validate({ ...draft, ...patch }));
 });
 
+test('여행 시작일은 오늘 또는 이후만 허용', () => {
+  assert.equal(validate(draft, '2028-02-29'), null);
+  assert.match(validate(draft, '2028-03-01'), /오늘 또는 이후/);
+});
+
 test('기기가 인식하지 못하는 시간대여도 목록에서 상태를 표시한다', () => {
   assert.equal(status({ ...draft, timezone: 'invalid/zone' }), '시간대 확인 필요');
 });

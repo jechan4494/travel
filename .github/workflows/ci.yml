@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  database-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v3
+      - run: supabase start
+      - run: supabase db reset
+      - name: RLS, RPC privileges, and atomic quota checks
+        run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/isolation.sql
+      - name: Existing trip collaboration and action checks
+        run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/adventure.sql
+      - name: Create local-only quota load-test users
+        run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < tests/load/fixtures.sql
+      - uses: grafana/setup-k6-action@v1
+      - name: Stress the local quota RPC at 10, 50, 100, and 500 VUs
+        run: |
+          LOCAL_SERVICE_ROLE_KEY="$(supabase status -o env | sed -n 's/^SERVICE_ROLE_KEY="\(.*\)"/\1/p')"
+          SUPABASE_REST_URL=http://127.0.0.1:54321/rest/v1 SUPABASE_SERVICE_ROLE_KEY="$LOCAL_SERVICE_ROLE_KEY" k6 run tests/load/places-quota.js
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci
+      - run: npm run check
+      - run: npx expo export --platform web --output-dir .checks/web
+      - run: npx expo-doctor
+      - run: node scripts/audit-dependencies.mjs
+      - run: node scripts/check-secrets.mjs
+      - run: python -m pip install -r server/requirements-test.txt
+      - run: python -m unittest server.test_services server.test_places_quota server.test_commands server.test_contract server.test_routes
+      - run: docker build -f server/Dockerfile -t tripquest-api:ci .
+      - name: Start container and verify health
+        run: |
+          docker run -d --name tripquest-api-ci -p 8000:8000 tripquest-api:ci
+          python - <<'PY'
+          import time
+          from urllib.request import urlopen
+          for _ in range(20):
+              try:
+                  with urlopen('http://127.0.0.1:8000/health', timeout=2) as response:
+                      assert response.status == 200
+                      break
+              except Exception:
+                  time.sleep(1)
+          else:
+              raise SystemExit('container health check failed')
+          PY
+      - if: always()
+        run: docker rm -f tripquest-api-ci || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-report
+          path: .checks/npm-audit.json
+          if-no-files-found: ignore

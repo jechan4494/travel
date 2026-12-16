@@ -67,6 +67,7 @@ function Explorer({ trip, title, city }: { trip: string; title: string; city: st
   const [selected, select] = useState('');
   const [center, setCenter] = useState<Place['location']>();
   const [request, setRequest] = useState<PlaceRequest | null>(google ? { id: google } : null);
+  const [searchTyping, setSearchTyping] = useState(false);
   const [savedIds, setSavedIds] = useState<string[]>([]);
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
@@ -83,7 +84,7 @@ function Explorer({ trip, title, city }: { trip: string; title: string; city: st
         onRegionChangeComplete={({ latitude, longitude, latitudeDelta }) => {
           setCenter({ latitude, longitude }); setSpan(latitudeDelta);
         }}
-        onPoiClick={event => setRequest({ id: event.nativeEvent.placeId })}>
+        onPoiClick={event => { setSearchTyping(false); setRequest({ id: event.nativeEvent.placeId }); }}>
         {location && <Marker coordinate={location} title="내 위치" pinColor="blue" />}
         {cluster<Place>(results, span).map(({ group, latitude, longitude }) => {
           const p = group[0]!;
@@ -103,6 +104,7 @@ function Explorer({ trip, title, city }: { trip: string; title: string; city: st
       {!!notice && <Text style={{ color: c.ink, padding: 10 }}>{notice}</Text>}
       <Search trip={trip} setResults={setResults} selected={selected} city={city} center={center}
         request={request} setRequest={setRequest} setSavedIds={setSavedIds}
+        typing={searchTyping} setTyping={setSearchTyping}
         focus={p => {
           select(p.id);
           if (request && 'center' in request) return;
@@ -113,9 +115,11 @@ function Explorer({ trip, title, city }: { trip: string; title: string; city: st
   );
 }
 
-function Search({ trip, setResults, focus, selected, city, center, request, setRequest, setSavedIds }: {
+function Search({ trip, setResults, focus, selected, city, center, request, setRequest, setSavedIds,
+  typing, setTyping }: {
   city: string; center?: Place['location']; request: PlaceRequest | null;
   setRequest: (value: PlaceRequest | null) => void; setSavedIds: (ids: string[]) => void;
+  typing: boolean; setTyping: (value: boolean) => void;
   trip: string; setResults: (p: Place[]) => void; focus: (p: Place) => void; selected: string;
 }) {
   const c = useColors();
@@ -124,17 +128,12 @@ function Search({ trip, setResults, focus, selected, city, center, request, setR
   const state = useAdventure(trip);
   const [input, suggest] = useState('');
   const [session, renew] = useState(() => randomUUID());
-  const [typing, type] = useState(false);
   const { height } = useWindowDimensions();
   const [sheet, resize] = useState(0.42);
   const handle = PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 5,
     onPanResponderRelease: (_, g) => resize(g.dy > 0 ? 0.22 : 0.64),
   });
-  useEffect(() => {
-    type(false);
-    suggest('');
-  }, [request]);
   useEffect(() => {
     const timer = setTimeout(() => suggest(typing ? text.trim() : ''), 650);
     return () => clearTimeout(timer);
@@ -149,7 +148,7 @@ function Search({ trip, setResults, focus, selected, city, center, request, setR
     setSavedIds(saved.data?.map(row => row.places.google_id) ?? []);
   }, [saved.data, setSavedIds]);
   const choose = (value: PlaceRequest) => {
-    type(false);
+    setTyping(false);
     suggest('');
     setText('text' in value ? value.text : '');
     setRequest(value);
@@ -163,6 +162,12 @@ function Search({ trip, setResults, focus, selected, city, center, request, setR
   const active = search.data?.find(p => p.id === selected);
   const stored = saved.data?.some(s => s.places.google_id === selected);
   const record = state.data?.places.find(s => s.google_id === selected);
+  const reviews = useQuery({
+    queryKey: ['place-reviews', active?.id], enabled: false, retry: false, gcTime: 0,
+    queryFn: ({ signal }) => api<Place[]>('/places/search', {
+      method: 'POST', body: { id: active!.id, fields: 'reviews' }, signal,
+    }),
+  });
   return (
     <View style={{ height: height * sheet, backgroundColor: c.bg }}>
     <View {...handle.panHandlers} style={{ alignItems: 'center', padding: 12 }}>
@@ -174,7 +179,7 @@ function Search({ trip, setResults, focus, selected, city, center, request, setR
         returnKeyType="search" onSubmitEditing={() => text.trim().length >= 2 && choose({ text: text.trim() })}
         onChangeText={value => {
           setText(value);
-          type(true);
+          setTyping(true);
           suggest('');
         }} />
       {typing && predictions.data?.map(p => <Action secondary key={p.id} title={p.label}
@@ -194,11 +199,38 @@ function Search({ trip, setResults, focus, selected, city, center, request, setR
       {(search.isError || saved.isError || change.isError || predictions.isError) &&
         <Text style={{ color: c.ink }}>장소 요청에 실패했어요. 연결과 사용 한도를 확인하세요.</Text>}
       {active && <>
+        <Text style={{ color: c.muted }}>Google Maps 제공 장소 정보</Text>
         <Text style={{ color: c.ink, fontWeight: '800' }}>{active.displayName.text}</Text>
         <Text style={{ color: c.muted }}>{active.formattedAddress}</Text>
         {request && 'id' in request ? <>
-          {active.rating != null && <Text style={{ color: c.accent }}>★ {active.rating}</Text>}
-          {active.photo && <PlacePhoto key={active.photo.name} photo={active.photo} />}
+          {active.rating != null && <Text style={{ color: c.accent }}>
+            ★ {active.rating}{active.userRatingCount != null ? ` · 평가 ${active.userRatingCount.toLocaleString('ko-KR')}개` : ''}
+          </Text>}
+          {active.photos?.map(photo => <PlacePhoto key={photo.name} photo={photo} />)}
+          <Action secondary title={reviews.isFetching ? '由щ럭 遺덈윭?ㅻ뒗 以묅?'
+            : reviews.isError ? '由щ럭 ?ㅼ떆 遺덈윭?ㅻ린' : '由щ럭 蹂닿린'}
+            disabled={reviews.isFetching} onPress={() => reviews.refetch()} />
+          {reviews.data?.[0]?.reviews?.map((review, index) => <View key={review.googleMapsUri ?? index}
+            style={{ padding: 12, borderRadius: 12, backgroundColor: c.surface, gap: 4 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              {!!review.authorAttribution?.photoUri && <Image source={{ uri: review.authorAttribution.photoUri }}
+                style={{ width: 32, height: 32, borderRadius: 16 }} />}
+              <Text style={{ color: c.ink, fontWeight: '700' }}
+                onPress={() => review.authorAttribution?.uri?.startsWith('https://') &&
+                  Linking.openURL(review.authorAttribution.uri)}>
+                {review.authorAttribution?.displayName ?? 'Google Maps 사용자'}
+                {review.rating != null ? ` · ★ ${review.rating}` : ''}
+              </Text>
+            </View>
+            {!!review.relativePublishTimeDescription && <Text style={{ color: c.muted }}>
+              {review.relativePublishTimeDescription}
+            </Text>}
+            {!!review.text?.text && <Text style={{ color: c.ink }}>{review.text.text}</Text>}
+            {!!review.googleMapsUri && <Text style={{ color: c.accent }}
+              onPress={() => review.googleMapsUri?.startsWith('https://') && Linking.openURL(review.googleMapsUri)}>
+              Google Maps에서 리뷰 보기
+            </Text>}
+          </View>)}
           <Text style={{ color: c.muted }}>{active.regularOpeningHours?.weekdayDescriptions?.join('\n')}</Text>
         </> : <Action secondary title="상세 정보" onPress={() => choose({ id: active.id })} />}
         {record && <Checkin key={record.id} state={state} saved={record} destination={active.location} />}
@@ -221,7 +253,7 @@ function Search({ trip, setResults, focus, selected, city, center, request, setR
   );
 }
 
-function PlacePhoto({ photo }: { photo: NonNullable<Place['photo']> }) {
+function PlacePhoto({ photo }: { photo: NonNullable<Place['photos']>[number] }) {
   const c = useColors();
   const image = useQuery({
     queryKey: ['place-photo', photo.name], enabled: false, retry: false, gcTime: 0,
@@ -235,5 +267,9 @@ function PlacePhoto({ photo }: { photo: NonNullable<Place['photo']> }) {
     <Image source={{ uri: image.data.uri, cache: 'reload' }} style={{ width: '100%', aspectRatio: 1.6 }} />
     {photo.authorAttributions?.map(a => <Text key={a.displayName} style={{ color: c.ink }}
       onPress={() => a.uri?.startsWith('https://') && Linking.openURL(a.uri)}>{a.displayName}</Text>)}
+    {!!photo.googleMapsUri && <Text style={{ color: c.accent }}
+      onPress={() => photo.googleMapsUri?.startsWith('https://') && Linking.openURL(photo.googleMapsUri)}>
+      Google Maps에서 사진 보기
+    </Text>}
   </>;
 }

@@ -14,11 +14,17 @@ export function validDate(value: string) {
   return Number.isFinite(date.valueOf()) && date.toISOString().startsWith(value);
 }
 
-export function validate(draft: Draft) {
+export function localDate(now = new Date()) {
+  return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0')].join('-');
+}
+
+export function validate(draft: Draft, today = localDate()) {
   for (const value of [draft.name, draft.country, draft.city]) {
     if (!value.trim() || value.trim().length > 80) return '여행명, 국가, 도시를 각각 1~80자로 입력하세요.';
   }
   if (!validDate(draft.start_date) || !validDate(draft.end_date)) return '실제 날짜를 YYYY-MM-DD로 입력하세요.';
+  if (draft.start_date < today) return '여행 시작일은 오늘 또는 이후 날짜로 선택하세요.';
   if (draft.start_date > draft.end_date) return '종료일은 시작일보다 빠를 수 없어요.';
   try {
     if (!/^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)*$/.test(draft.timezone)) throw Error();

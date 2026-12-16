@@ -10,8 +10,9 @@ from uuid import UUID
 
 
 class Failure(Exception):
-    def __init__(self, status: int):
+    def __init__(self, status: int, code: str | None = None):
         self.status = status
+        self.code = code
         super().__init__(f"HTTP {status}")
 
 
@@ -64,6 +65,19 @@ class Database:
         if method != "GET" and not resource.startswith("rpc/"):
             headers["Prefer"] = "return=representation"
         return send(method, url, headers, body)
+
+    def reserve_places_call(self, operation, sku, quota_settings):
+        # Only the FastAPI process can reserve the shared project budget. If clients
+        # could call this RPC directly, they could drain the quota without calling Google.
+        key = os.getenv("SUPABASE_SECRET_KEY", "").strip()
+        if not key:
+            raise Failure(503)
+        return send("POST", self.base + "/rest/v1/rpc/take_places_call", {
+            "apikey": key, "Authorization": f"Bearer {key}",
+        }, quota_settings.rpc_payload(operation, sku, self.uid))
+
+    def places_usage(self):
+        return self.call("POST", "rpc/places_usage", body={"p_user_id": self.uid})
 
     def trips(self):
         return self.call("GET", "trips", {"order": "start_date.asc,id.asc"})

@@ -1,11 +1,11 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { AppState, ActivityIndicator } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cloud } from '@/lib/cloud';
 import { Sync } from '@/features/trips/Sync';
+import { User } from './user';
 
-const User = createContext('');
-export const useUser = () => useContext(User);
+export { useUser } from './user';
 
 function Scope({ id, children }: { id: string; children: ReactNode }) {
   const [client] = useState(() => new QueryClient({ defaultOptions: {

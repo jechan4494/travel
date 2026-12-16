@@ -6,8 +6,13 @@ export type Place = {
   displayName: { text: string };
   formattedAddress?: string;
   rating?: number;
+  userRatingCount?: number;
   regularOpeningHours?: { weekdayDescriptions?: string[] };
-  photo?: { name: string; authorAttributions: { displayName: string; uri?: string }[] };
+  photos?: { name: string; authorAttributions: { displayName: string; uri?: string }[];
+    googleMapsUri?: string }[];
+  reviews?: { rating?: number; text?: { text?: string }; relativePublishTimeDescription?: string;
+    authorAttribution?: { displayName?: string; uri?: string; photoUri?: string };
+    googleMapsUri?: string }[];
   location: { latitude: number; longitude: number };
   attributions?: { provider: string; providerUri?: string }[];
 };

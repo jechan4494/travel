@@ -1,1 +1,1 @@
-export { default } from '@/features/trips/Editor';
+export { default } from '../../src/features/trips/Editor';

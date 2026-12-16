@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Animated, PanResponder, View } from 'react-native';
 import { router } from 'expo-router';
 import { Action, Field } from '@/components/Controls';
@@ -80,7 +80,7 @@ function Plan({ state: { data, trip, busy, act } }: { state: Ready }) {
 }
 
 function Handle({ onMove }: { onMove: (delta: number) => void }) {
-  const y = useRef(new Animated.Value(0)).current;
+  const [y] = useState(() => new Animated.Value(0));
   const drag = PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onPanResponderMove: (_, g) => y.setValue(g.dy),

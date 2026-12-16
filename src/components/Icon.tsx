@@ -1,4 +1,5 @@
 import Svg, { Path } from 'react-native-svg';
+import type { ColorValue } from 'react-native';
 
 const paths = {
   index: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M17 7l-3 7-7 3 3-7z',
@@ -13,7 +14,7 @@ const paths = {
 
 export function Icon({ name, color, active }: {
   name: keyof typeof paths;
-  color: string;
+  color: ColorValue;
   active?: boolean;
 }) {
   return (

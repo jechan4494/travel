@@ -1,8 +1,16 @@
 {
   "build": {
-    "preview": {
-      "distribution": "internal"
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "environment": "development"
     },
-    "production": {}
+    "preview": {
+      "distribution": "internal",
+      "environment": "preview"
+    },
+    "production": {
+      "environment": "production"
+    }
   }
 }

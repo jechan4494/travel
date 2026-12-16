@@ -14,6 +14,7 @@ export default function Root() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="settings/index" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="account/signup" options={{ presentation: 'modal' }} />
         <Stack.Screen name="trip/index" options={{ presentation: 'modal' }} />
       </Stack>
       </DataProvider>

@@ -1,0 +1,12 @@
+.git
+.expo
+.checks
+node_modules
+.venv
+dist
+*.log
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example

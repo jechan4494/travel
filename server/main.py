@@ -1,10 +1,12 @@
 from datetime import date
+import os
 from typing import Annotated, Literal
 from uuid import UUID
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import Depends, FastAPI, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -15,12 +17,35 @@ from .commands import validate_action
 from .gateway import Database, Failure
 
 app = FastAPI(title="TripQuest", version="0.2.0")
+production = os.getenv("APP_ENV", "development").lower() == "production"
+cors_origins = [origin.strip() for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if origin.strip()]
+if production and any(not origin.startswith("https://") for origin in cors_origins):
+    raise RuntimeError("CORS_ALLOWED_ORIGINS must contain HTTPS origins in production")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins,
+    allow_origin_regex=None if production else
+        r"https?://(localhost|127\.0\.0\.1|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})(:\d+)?",
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
+)
 bearer = HTTPBearer(auto_error=False)
 
 
 @app.exception_handler(Failure)
 async def failure(_: Request, exc: Failure):
-    return JSONResponse({"error": exc.status}, status_code=exc.status)
+    messages = {
+        "user_daily_limit": "오늘 장소 검색 한도에 도달했어요. 내일 다시 시도해 주세요.",
+        "global_daily_limit": "오늘 서비스 전체 장소 검색 한도에 도달했어요. 내일 다시 시도해 주세요.",
+        "global_monthly_limit": "서비스의 월간 장소 검색 한도에 도달했어요.",
+        "sku_monthly_limit": "이 Google Places 기능의 월간 사용 한도에 도달했어요.",
+        "provider_rate_limit": "Google 장소 검색이 잠시 제한됐어요. 잠시 후 다시 시도해 주세요.",
+        "quota_configuration": "장소 검색 한도 설정을 확인할 수 없어요. 운영자에게 문의해 주세요.",
+    }
+    code = exc.code or "request_failed"
+    message = messages.get(code, "요청을 처리하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.")
+    return JSONResponse({"error": code, "message": message}, status_code=exc.status)
 
 
 @app.exception_handler(RequestValidationError)
@@ -75,6 +100,7 @@ class PlaceId(Input):
 
 class Detail(PlaceId):
     session: UUID | None = None
+    fields: Literal["details", "reviews"] = "details"
 
 
 class Autocomplete(Input):
@@ -148,6 +174,11 @@ class PhotoRequest(Input):
 @app.post("/v1/places/photo")
 def photo(body: PhotoRequest, db: DB):
     return places.photo(db, body.name)
+
+
+@app.get("/v1/places/usage")
+def places_usage(db: DB):
+    return places.usage(db)
 
 
 class Invitation(Input):

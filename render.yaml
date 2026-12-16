@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: tripquest-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: GOOGLE_PLACES_API_KEY
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: PLACES_USER_DAILY_LIMIT
+        value: "100"
+      - key: PLACES_GLOBAL_DAILY_LIMIT
+        value: "500"
+      - key: PLACES_GLOBAL_MONTHLY_LIMIT
+        value: "12000"

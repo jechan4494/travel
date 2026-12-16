@@ -42,6 +42,6 @@ test('주요 텍스트 명암비 4.5 이상', () => {
 
 test('환경변수 예시는 비어 있고 서버 비밀 키를 노출하지 않는다', () => {
   const vars = readFileSync('.env.example', 'utf8').split(/\r?\n/).filter((s) => s && !s.startsWith('#'));
-  assert.equal(new Set(vars).size, 6);
-  for (const v of vars) assert.match(v, /^(IOS_BUNDLE_IDENTIFIER|EXPO_PUBLIC_API_URL|EXPO_PUBLIC_SUPABASE_(URL|PUBLISHABLE_KEY)|GOOGLE_MAPS_(IOS|ANDROID)_API_KEY)=$/);
+  assert.equal(new Set(vars).size, 7);
+  for (const v of vars) assert.match(v, /^(IOS_BUNDLE_IDENTIFIER|ANDROID_PACKAGE|EXPO_PUBLIC_API_URL|EXPO_PUBLIC_SUPABASE_(URL|PUBLISHABLE_KEY)|GOOGLE_MAPS_(IOS|ANDROID)_API_KEY)=$/);
 });
