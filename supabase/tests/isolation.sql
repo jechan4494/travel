@@ -109,4 +109,28 @@ begin
  begin perform public.places_usage('00000000-0000-4000-8000-000000000002'); raise exception 'other usage read';
  exception when insufficient_privilege then null; end;
 end $$;
+
+-- The correction migration must retain function hardening, caller grants, and
+-- RLS on every usage ledger.
+set local role postgres;
+do $$
+declare f record;
+begin
+ select p.prosecdef,p.proconfig into f
+ from pg_catalog.pg_proc p
+ where p.oid='public.places_usage(uuid)'::regprocedure;
+ if not f.prosecdef then raise exception 'places_usage is not SECURITY DEFINER'; end if;
+ if not coalesce(f.proconfig, array[]::text[]) @> array['search_path=""']::text[]
+ then raise exception 'places_usage search_path is not empty'; end if;
+ if has_function_privilege('anon','public.places_usage(uuid)'::regprocedure,'EXECUTE')
+ then raise exception 'anonymous role can execute places_usage'; end if;
+ if not has_function_privilege('authenticated','public.places_usage(uuid)'::regprocedure,'EXECUTE')
+ then raise exception 'authenticated role cannot execute places_usage'; end if;
+ if exists (
+   select 1 from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid=c.relnamespace
+   where n.nspname='public' and c.relname=any(array[
+     'places_api_usage','places_api_sku_usage','places_api_user_daily_usage','places_api_global_usage'
+   ]) and not c.relrowsecurity
+ ) then raise exception 'a Places usage ledger has RLS disabled'; end if;
+end $$;
 rollback;
