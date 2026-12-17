@@ -2,10 +2,10 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { Avatar } from '@/types/adventure';
-import { accents, avatarOf, bodies, hats } from '../characters';
+import { CharacterSprite } from '../CharacterSprite';
+import { accents, avatarOf, models } from '../characters';
 import { useGame } from '../game';
-import { Btn, Card, Chip, Input, P, Row, g } from '../ui';
-import { AvatarView } from './AvatarView';
+import { Btn, Card, Chip, Input, P, Row, font, g } from '../ui';
 
 function Swatches({ colors, value, onChange, label }: { colors: string[]; value: string; onChange: (c: string) => void; label: string }) {
   return <Row>
@@ -33,8 +33,9 @@ export function PartyPanel({ sharing, setSharing, gpsOn, setGpsOn, partners }: {
   return <>
     <Row>
       {data.members.map((m, i) => <View key={m.user_id} style={{ alignItems: 'center', width: 86 }}>
-        <AvatarView avatar={m.user_id === game.me ? look : avatarOf(m, i)} pose={partners.includes(m.user_id) ? 'walk' : 'idle'} />
-        <Text numberOfLines={1} style={{ color: g.ink, fontWeight: '800', fontSize: 12 }}>
+        <CharacterSprite who={(m.user_id === game.me ? look : avatarOf(m, i)).model ?? 'boy'}
+          action={partners.includes(m.user_id) ? 'walk' : 'idle'} facing={partners.includes(m.user_id) ? 'right' : 'front'} scale={0.62} />
+        <Text numberOfLines={1} style={{ color: g.ink, fontFamily: font, fontSize: 13 }}>
           {m.nickname || (m.user_id === game.me ? '나' : '파트너')}</Text>
         <Text style={{ color: g.soft, fontSize: 10 }}>{m.user_id === trip.owner_id ? '👑 대장' : '모험가'}
           {partners.includes(m.user_id) ? ' · 📡' : ''}</Text>
@@ -42,10 +43,10 @@ export function PartyPanel({ sharing, setSharing, gpsOn, setGpsOn, partners }: {
     </Row>
 
     <Card tone="lilac">
-      <P bold>🎨 내 캐릭터 꾸미기</P>
-      <Swatches label="몸" colors={bodies} value={look.body} onChange={body => setLook({ ...look, body })} />
-      <Swatches label="포인트" colors={accents} value={look.accent} onChange={accent => setLook({ ...look, accent })} />
-      <Row>{hats.map(h => <Chip key={h.id} label={h.label} active={look.hat === h.id} onPress={() => setLook({ ...look, hat: h.id })} />)}</Row>
+      <P bold>🎨 내 캐릭터</P>
+      <P soft>지도에서 내가 움직일 캐릭터와 이름표 색을 골라요.</P>
+      <Row>{models.map(m => <Chip key={m.id} label={m.label} active={look.model === m.id} onPress={() => setLook({ ...look, model: m.id })} />)}</Row>
+      <Swatches label="이름표" colors={accents} value={look.accent} onChange={accent => setLook({ ...look, accent })} />
       <Btn tone="lilac" label="캐릭터 저장" disabled={busy} onPress={async () => {
         if (await act('avatar', { avatar: look })) game.toast('🎨 새 모습으로 바뀌었어요');
       }} />

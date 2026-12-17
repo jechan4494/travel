@@ -40,6 +40,13 @@ class Commands(TestCase):
             ("avatar", {"avatar": {"body": "#FFFFFF", "accent": "#FFFFFF", "hat": "helmet"}}),
             ("avatar", {"avatar": {"body": "#FFFFFF", "accent": "#FFFFFF", "hat": "cap", "x": 1}}),
             ("place", {"id": A, "category": "bar"}),
+            ("quest_create", {"name": "A", "kind": "SUB", "priority": 3, "reward": 50, "budget": "100"}),
+            ("quest_create", {"name": "A", "kind": "SUB", "priority": 3, "reward": 50, "menu": "x" * 81}),
+            ("visit", {"saved_id": A, "manual": True, "simulated": "yes"}),
+            ("comment", {"experience_id": A, "body": "x" * 141}),
+            ("comment", {"experience_id": "nope", "body": "ok"}),
+            ("comment", {"experience_id": A, "body": "ok", "user_id": B}),
+            ("avatar", {"avatar": {"body": "#FFFFFF", "accent": "#FFFFFF", "hat": "cap", "model": "cat"}}),
         ]:
             with self.subTest(action=action), self.assertRaises(ValueError):
                 validate_action(action, data)
@@ -62,6 +69,13 @@ class Commands(TestCase):
         validate_action("avatar", {"avatar": {"body": "#F6C1CC", "accent": "#7FB3D5", "hat": "ribbon"}})
         validate_action("photo", {"path": f"{A}/{B}/{A}.jpg", "cover": False, "experience_id": B})
         validate_action("place", {"id": A, "label": "단골", "category": "cafe"})
+        validate_action("quest_create", {"name": "시계 구경", "kind": "SUB", "priority": 3, "reward": 50, "saved_id": A,
+                                         "menu": "타코야키", "activity": "빅카메라", "budget": "3000",
+                                         "budget_currency": "JPY", "day": None})
+        validate_action("visit", {"saved_id": A, "manual": True, "simulated": True, "memo": ""})
+        validate_action("comment", {"experience_id": A, "body": "국물 최고"})
+        validate_action("comment", {"experience_id": A, "body": ""})
+        validate_action("avatar", {"avatar": {"body": "#FFD6A5", "accent": "#7FB3D5", "hat": "none", "model": "boy"}})
 
     @patch("server.places.authorize", return_value="mock")
     @patch("server.places.send")

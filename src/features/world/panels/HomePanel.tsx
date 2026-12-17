@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 import { Account } from '@/features/auth/Account';
 import { configured } from '@/services/api';
 import { cloud } from '@/lib/cloud';
@@ -8,6 +8,7 @@ import { placeName } from '@/types/adventure';
 import { stamps } from '../dex';
 import { useGame } from '../game';
 import { searchPlaces } from '../network';
+import { scene } from '../sprite-assets';
 import { categories, type Picked } from '../places';
 import { Btn, Card, H, Input, P, Row, g } from '../ui';
 
@@ -19,6 +20,8 @@ export function HomePanel() {
     <P soft>.env의 Supabase 주소·공개 키와 FastAPI 주소(EXPO_PUBLIC_API_URL)를 확인하세요.</P>
   </Card>;
   if (!me) return <>
+    <Image source={scene} accessibilityLabel="오사카 벚꽃 아래의 두 사람" resizeMode="cover"
+      style={{ width: '100%', aspectRatio: 1.5, borderRadius: 18, borderWidth: 3, borderColor: '#4E3D55' }} />
     <Card tone="pink">
       <H>둘이 함께하는 여행 모험 🗺️</H>
       <P soft>로그인하면 여행 지도, 퀘스트, 추억 기록이 두 사람의 휴대폰에서 함께 움직여요.</P>

@@ -24,7 +24,7 @@ class Contract(TestCase):
         self.assertEqual(server, set(re.findall("'([a-z_]+)'", ",".join(branches))))
 
     def test_every_feature_table_is_in_rls_loop(self):
-        for name in ("202612150003_adventure.sql", "202612170001_world.sql"):
+        for name in ("202612150003_adventure.sql", "202612170001_world.sql", "202612180002_rpg.sql"):
             with self.subTest(migration=name):
                 sql = (ROOT / "supabase/migrations" / name).read_text(encoding="utf8")
                 tables = set(re.findall(r"create table public\.([a-z_]+)", sql))

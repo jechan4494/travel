@@ -1,6 +1,7 @@
-// Collections, couple achievements and the replay timeline, all derived from the
-// trip snapshot stored in the database. No value imports so Node tests can load it.
-import type { Experience, Saved, Snapshot } from '../../types/adventure';
+// Collections, couple achievements, the replay timeline and the quest tracker choice, all
+// derived from the trip snapshot stored in the database.
+import type { Experience, Quest, Saved, Snapshot } from '../../types/adventure';
+import { metres } from './motion';
 
 type Data = Pick<Snapshot, 'places' | 'visits' | 'experiences' | 'quests' | 'members'>;
 
@@ -9,7 +10,7 @@ export const located = (p: Saved): p is Saved & { lat: number; lng: number } =>
 
 /** One stamp per place, whoever visited first. */
 export function stamps(data: Data) {
-  const byPlace = new Map<string, { place: Saved; at: string; by: string[] }>();
+  const byPlace = new Map<string, { place: Saved; at: string; by: string[]; simulated: boolean }>();
   const events = [
     ...data.visits.map(v => ({ saved: v.saved_id, at: v.created_at, user: v.user_id })),
     ...data.experiences.filter(e => e.saved_id).map(e => ({ saved: e.saved_id!, at: e.visited_at, user: e.user_id })),
@@ -17,7 +18,10 @@ export function stamps(data: Data) {
   for (const event of events) {
     const place = data.places.find(p => p.id === event.saved);
     if (!place) continue;
-    const row = byPlace.get(place.id) ?? { place, at: event.at, by: [] };
+    // A stamp reached only in the travel simulation is kept apart from real visits.
+    const simulated = data.visits.some(v => v.saved_id === place.id && v.simulated)
+      && !data.visits.some(v => v.saved_id === place.id && !v.simulated);
+    const row = byPlace.get(place.id) ?? { place, at: event.at, by: [], simulated };
     if (!row.by.includes(event.user)) row.by.push(event.user);
     byPlace.set(place.id, row);
   }
@@ -131,4 +135,20 @@ export function byDay(experiences: Experience[]) {
     days.set(key, [...(days.get(key) ?? []), e]);
   }
   return [...days.entries()].map(([day, records]) => ({ day, records }));
+}
+
+/**
+ * The quest that matters right now, pinned to the bottom of the screen like a game tracker:
+ * one already in progress, otherwise the nearest open quest with a place, otherwise any.
+ */
+export function currentQuest(quests: Quest[], places: { id: string; lat: number | null; lng: number | null }[],
+  from: [number, number] | null): Quest | undefined {
+  const open = quests.filter(q => q.status === 'NOT_STARTED' || q.status === 'IN_PROGRESS');
+  const started = open.find(q => q.status === 'IN_PROGRESS');
+  if (started) return started;
+  const distance = (q: Quest) => {
+    const p = places.find(x => x.id === q.saved_id);
+    return p && p.lat != null && p.lng != null && from ? metres(from, [p.lng, p.lat]) : Infinity;
+  };
+  return [...open].sort((a, b) => distance(a) - distance(b) || b.priority - a.priority)[0];
 }

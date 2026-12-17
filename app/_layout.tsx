@@ -21,6 +21,7 @@ export default function Root() {
         <Stack.Screen name="journal" options={{ presentation: 'modal' }} />
         <Stack.Screen name="itinerary" options={{ presentation: 'modal' }} />
         <Stack.Screen name="expenses" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="dev/characters" options={{ presentation: 'modal' }} />
         <Stack.Screen name="settings/index" options={{ presentation: 'modal' }} />
         <Stack.Screen name="account/signup" options={{ presentation: 'modal' }} />
         <Stack.Screen name="trip/index" options={{ presentation: 'modal' }} />

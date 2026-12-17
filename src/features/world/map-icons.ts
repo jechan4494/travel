@@ -1,4 +1,5 @@
 import type { Map as MapLibre } from 'maplibre-gl';
+import { heartUrl } from './map-puppets';
 import { categories } from './places';
 import type { Category } from '@/types/adventure';
 
@@ -120,8 +121,14 @@ function draw(id: string): HTMLCanvasElement | null {
 
 /** Icons are generated on demand the first time a layer asks for them (MapLibre 6 resolver API). */
 export function installIcons(map: MapLibre) {
-  map.setMissingStyleImageResolver(id => {
+  map.setMissingStyleImageResolver(async id => {
     if (map.hasImage(id)) return;
+    if (id === 'fav-heart') {
+      // The heart from the couple's own effect sheet marks special places.
+      const image = await map.loadImage(heartUrl());
+      if (!map.hasImage(id)) map.addImage(id, image.data);
+      return;
+    }
     const image = draw(id);
     if (!image) return;
     const ctx = image.getContext('2d')!;

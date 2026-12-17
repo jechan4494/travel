@@ -1,5 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { View } from 'react-native';
+import { validDate } from '@/features/trips/model';
 import { confirmAction } from '@/lib/dialog';
 import { discard, pending } from '@/services/offline';
 import { placeName, type Quest } from '@/types/adventure';
@@ -56,14 +58,18 @@ export function QuestCard({ quest: q, compact }: { quest: Quest; compact?: boole
     () => void act('quest_delete', { id: q.id, revision: q.revision }), '삭제');
   return <Card tone={done ? 'mint' : 'plain'}>
     <P bold>{done ? '✅ ' : ''}{q.name}</P>
-    <P soft>{kinds[q.kind]} · {q.reward} XP{!compact && q.saved_id ? ' · 📍 ' + placeName(data, q.saved_id) : ''}</P>
-    {!!q.description && <P soft>{q.description}</P>}
+    <P soft>{q.status === 'IN_PROGRESS' ? '⭐ 진행 중 · ' : ''}{kinds[q.kind]} · {q.reward} XP{!compact && q.saved_id ? ' · 📍 ' + placeName(data, q.saved_id) : ''}</P>
+    {(!!q.menu || !!q.activity || q.budget != null || !!q.due) && <P soft>
+      {[q.menu && '🍜 ' + q.menu, q.activity && '🎯 ' + q.activity,
+        q.budget != null && '💰 ' + Number(q.budget).toLocaleString('ko-KR') + ' ' + q.budget_currency, q.due && '📅 ' + q.due]
+        .filter(Boolean).join('  ·  ')}</P>}
+    {!!q.description && <P soft>📝 {q.description}</P>}
     <Row>
       {done ? <Btn small tone="plain" label="완료 취소" disabled={busy}
         onPress={() => act('quest_status', { id: q.id, revision: q.revision, status: 'NOT_STARTED' })} />
         : <Btn small tone="mint" label={waiting ? '동기화 대기' : '✅ 완료!'} disabled={busy || waiting} onPress={() => game.complete(q)} />}
-      {!compact && place?.lat != null && place.lng != null && <Btn small tone="sky" label="🧭 이동" disabled={game.stage.busy}
-        onPress={() => game.travelTo({ name: place.label || place.name || '장소', lat: place.lat!, lng: place.lng!, saved: place.id })} />}
+      {!done && !waiting && <Btn small tone="sky" label={q.status === 'IN_PROGRESS' ? '🧭 이동' : '⭐ 시작'} disabled={busy || game.stage.busy}
+        onPress={() => game.begin(q)} />}
       {!done && !waiting && <>
         <Btn small tone="plain" label="✏️" onPress={() => game.open({ type: 'quest-edit', quest: q })} />
         <Btn small tone="plain" label="🗑" disabled={busy} onPress={remove} />
@@ -82,15 +88,23 @@ export function QuestEditor({ quest, saved }: { quest?: Quest; saved?: string | 
   const [kind, setKind] = useState<Quest['kind']>(quest?.kind ?? 'SUB');
   const [reward, setReward] = useState(quest?.reward ?? 100);
   const [place, setPlace] = useState<string | null>(quest?.saved_id ?? saved ?? null);
+  const [menu, setMenu] = useState(quest?.menu ?? '');
+  const [activity, setActivity] = useState(quest?.activity ?? '');
+  const [budget, setBudget] = useState(quest?.budget != null ? String(quest.budget) : '');
+  const [currency, setCurrency] = useState(quest?.budget_currency ?? 'KRW');
+  const [day, setDay] = useState(quest?.due ?? '');
   if (!ready) return <P soft>여행을 선택하면 퀘스트를 만들 수 있어요.</P>;
   const { data, busy, act } = ready;
   const target = game.savedPlace(place);
   const suggestions = ideas[target?.category ?? 'other'] ?? [];
-  const valid = name.trim().length > 0 && name.trim().length <= 80;
+  const dayOk = !day || (validDate(day) && day >= ready.trip.start_date && day <= ready.trip.end_date);
+  const budgetOk = !budget.trim() || (/^\d+(\.\d{1,3})?$/.test(budget.trim()) && +budget > 0 && /^[A-Z]{3}$/.test(currency));
+  const valid = name.trim().length > 0 && name.trim().length <= 80 && dayOk && budgetOk;
   async function save() {
     const result = await act(quest ? 'quest_edit' : 'quest_create', {
       id: quest?.id, revision: quest?.revision, name, description, kind, priority: kind === 'MAIN' ? 5 : 3,
-      reward, saved_id: place, day: quest?.due ?? null,
+      reward, saved_id: place, day: day || null, menu: menu.trim() || null, activity: activity.trim() || null,
+      budget: budget.trim() || null, budget_currency: budget.trim() ? currency : null,
     });
     if (!result) return;
     game.toast(quest ? '퀘스트를 고쳤어요' : '✨ 새 퀘스트가 생겼어요!');
@@ -99,7 +113,17 @@ export function QuestEditor({ quest, saved }: { quest?: Quest; saved?: string | 
   return <>
     <Input label="무엇을 해 볼까요?" value={name} maxLength={80} placeholder="예: 도톤보리에서 라멘 먹기" onChangeText={setName} />
     <Row>{suggestions.map(s => <Chip key={s} label={s} tone="butter" onPress={() => setName(s)} />)}</Row>
-    <Input label="메모 (선택)" value={description} maxLength={2000} multiline onChangeText={setDescription} />
+    <Input label="🍜 먹고 싶은 메뉴 (선택)" value={menu} maxLength={80} placeholder="예: 돈코츠 라멘" onChangeText={setMenu} />
+    <Input label="🎯 하고 싶은 활동 (선택)" value={activity} maxLength={120} placeholder="예: 글리코 간판 앞에서 같이 사진" onChangeText={setActivity} />
+    <Row style={{ flexWrap: 'nowrap' }}>
+      <View style={{ flex: 2 }}><Input label="💰 예상 비용 (선택)" value={budget} keyboardType="decimal-pad" placeholder="0" onChangeText={setBudget} /></View>
+      <View style={{ flex: 1 }}><Input label="통화" value={currency} maxLength={3} autoCapitalize="characters"
+        onChangeText={v => setCurrency(v.toUpperCase())} /></View>
+    </Row>
+    <Input label={`📅 방문 예정일 (선택 · ${ready.trip.start_date} ~ ${ready.trip.end_date})`} value={day} placeholder="YYYY-MM-DD" onChangeText={setDay} />
+    {!dayOk && <P soft>여행 기간 안의 날짜를 YYYY-MM-DD로 입력하세요. 비워 두면 언제든 괜찮아요.</P>}
+    {!budgetOk && <P soft>비용은 숫자로, 통화는 JPY처럼 영문 3자로 입력하세요.</P>}
+    <Input label="📝 메모 (선택)" value={description} maxLength={2000} multiline onChangeText={setDescription} />
     <P soft>종류</P>
     <Row>{(Object.keys(kinds) as Quest['kind'][]).map(k =>
       <Chip key={k} label={kinds[k]} active={kind === k} onPress={() => setKind(k)} />)}</Row>

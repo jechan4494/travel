@@ -9,14 +9,15 @@ import type { Snap } from './ui';
 
 export type Panel =
   | { type: 'home' }
-  | { type: 'place'; saved?: string; picked?: Picked; arrived?: boolean }
+  | { type: 'place'; saved?: string; picked?: Picked; arrived?: boolean; simulated?: boolean }
   | { type: 'quests' }
   | { type: 'quest-edit'; quest?: Quest; saved?: string | null }
-  | { type: 'record'; saved?: string | null; quest?: Quest | null; kind?: RecordKind; existing?: Experience }
+  | { type: 'record'; saved?: string | null; quest?: Quest | null; kind?: RecordKind; existing?: Experience; simulated?: boolean }
   | { type: 'dex' }
   | { type: 'party' }
   | { type: 'replay' }
-  | { type: 'memories' };
+  | { type: 'memories' }
+  | { type: 'inventory' };
 
 export type Reward = { title: string; lines: string[]; xp?: number; levelUp?: boolean };
 
@@ -31,6 +32,8 @@ export type Game = {
   showResults: (results: Picked[]) => void;
   saveSpot: (picked: Picked) => Promise<string | null>;
   travelTo: (place: { name: string; lat: number; lng: number; saved?: string; picked?: Picked }) => Promise<void>;
+  /** Start a quest: mark it in progress and walk there in the simulation. */
+  begin: (quest: Quest) => Promise<void>;
   complete: (quest: Quest) => Promise<void>;
   celebrate: (reward: Reward) => void;
   toast: (message: string) => void;
@@ -43,6 +46,13 @@ export function useGame() {
   if (!game) throw Error('Game context missing');
   return game;
 }
+
+/** Celebration overlay queue (level up, achievement, quest clear). A store so effects can post. */
+export const useReward = create<{ reward: Reward | null; show: (reward: Reward) => void; clear: () => void }>(set => ({
+  reward: null,
+  show: reward => set({ reward }),
+  clear: () => set({ reward: null }),
+}));
 
 /** Short on-map notices. A store (not component state) so effects and async code can post them. */
 export const useToast = create<{ message: string; at: number; show: (message: string) => void; clear: () => void }>(set => ({

@@ -1,13 +1,15 @@
-import { Image, Platform } from 'react-native';
-import { SvgXml } from 'react-native-svg';
-import type { Avatar } from '@/types/adventure';
-import { dataUri, frameSvg } from '../characters';
-import type { Pose } from '../motion';
+import { Image } from 'react-native';
+import type { Model } from '../characters';
+import { extras, type Extra } from '../sprite-assets';
 
-/** Still frame of a character for lists and the customisation preview. */
-export function AvatarView({ avatar, pose = 'idle', size = 1 }: { avatar: Avatar; pose?: Pose; size?: number }) {
-  const xml = frameSvg(avatar, pose, 0);
-  if (Platform.OS === 'web') return <Image accessibilityLabel="캐릭터" source={{ uri: dataUri(xml) }}
-    style={{ width: 48 * size, height: 60 * size }} />;
-  return <SvgXml xml={xml} width={48 * size} height={60 * size} />;
+export type Mood = 'basic' | 'happy' | 'sleepy' | 'surprised';
+const faces: Record<Model, Record<Mood, Extra>> = {
+  boy: { basic: 'boy-basic', happy: 'boy-excited', sleepy: 'boy-sleepy', surprised: 'boy-flustered' },
+  girl: { basic: 'girl-basic', happy: 'girl-smile', sleepy: 'girl-wink', surprised: 'girl-surprised' },
+};
+
+/** Pixel-art face from the couple's expression sheet, used for profiles and speech. */
+export function Portrait({ model, mood = 'basic', size = 40 }: { model: Model; mood?: Mood; size?: number }) {
+  return <Image accessibilityLabel={model === 'boy' ? '정찬 얼굴' : '여자친구 얼굴'} source={extras[faces[model][mood]]}
+    style={{ width: size, height: size }} />;
 }

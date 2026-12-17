@@ -54,6 +54,13 @@ def validate_action(operation, payload):
             integer("revision", 1, 2147483647)
         if operation in ("quest_edit", "quest_create"):
             text("name", 80)
+            for key, size in (("menu", 80), ("activity", 120)):
+                if payload.get(key) is not None:
+                    check(isinstance(payload[key], str) and len(payload[key]) <= size)
+            if payload.get("budget") is not None or payload.get("budget_currency") is not None:
+                decimal("budget", 3)
+                check(isinstance(payload.get("budget_currency"), str)
+                      and re.fullmatch("[A-Z]{3}", payload["budget_currency"]))
             integer("priority", 1, 5)
             integer("reward", 1, 10000)
             check(payload.get("kind") in ("MAIN", "SUB", "HIDDEN"))
@@ -122,9 +129,15 @@ def validate_action(operation, payload):
                 check(moment.tzinfo is not None)
                 check(datetime(2000, 1, 1, tzinfo=timezone.utc) <= moment
                       <= datetime.now(timezone.utc) + timedelta(days=2))
+        if operation in ("visit", "record") and payload.get("simulated") is not None:
+            check(type(payload["simulated"]) is bool)
+        if operation == "comment":
+            uid(payload.get("experience_id"))
+            check(isinstance(payload.get("body"), str) and len(payload["body"]) <= 140 and len(payload) == 2)
         if operation == "avatar":
             avatar = payload.get("avatar")
-            check(isinstance(avatar, dict) and set(avatar) <= {"body", "accent", "hat"} and len(payload) == 1)
+            check(isinstance(avatar, dict) and set(avatar) <= {"body", "accent", "hat", "model"} and len(payload) == 1)
+            check(avatar.get("model") in (None, "boy", "girl"))
             for key in ("body", "accent"):
                 check(isinstance(avatar.get(key), str) and re.fullmatch("#[0-9A-Fa-f]{6}", avatar[key]))
             check(avatar.get("hat") in HATS)

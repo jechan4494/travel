@@ -16,6 +16,8 @@
 
 지도 기술 선택: Google Maps Platform 약관은 Places 데이터를 Google 지도가 아닌 지도에 표시하는 것을 금지한다. 커스텀 게임 스타일과 캐릭터 애니메이션을 위해 웹은 MapLibre + OpenStreetMap 데이터로 바꾸고, 장소 검색은 Photon(OSM), 도보 경로는 FOSSGIS OSRM(fair use, 실패 시 직선 연출)을 쓴다. 모두 키와 비용이 없다. 경로 계산은 Turf.js 대신 `motion.ts`의 작은 함수로, 애니메이션은 PixiJS·Three.js 대신 CSS 스프라이트로 처리해 번들과 모바일 Safari 부담을 줄였다. 기존 Google Places 서버 엔드포인트와 한도 RPC는 남아 있지만 앱은 더 이상 호출하지 않는다. 예전에 Google Place ID로만 저장한 장소는 좌표가 없어 지도 핀 없이 목록에만 보인다.
 
+캐릭터: 실제 두 사람을 모델로 한 픽셀아트 시트에서 프레임을 자동 추출해 쓴다(`python scripts/sprites/extract_sprites.py`, 자세한 내용은 [캐릭터 스프라이트](docs/characters.md)). 지도에서는 두 캐릭터가 각자 렌더링되며 짧은 시간차와 최대 8m 간격으로 함께 걷고, 이동 방향에 맞춰 돌아서며, 탭하면 말풍선 대사를 한다. 목적지 이동은 시뮬레이션(1×·2×·4×, 건너뛰기)이고 실제 이동은 GPS 모드다. GPS는 오차 범위 안의 흔들림을 무시하고 퀘스트 장소 반경에 들어오면 완료를 안내한다. 시뮬레이션으로 도착한 방문은 '가상 방문'으로 따로 기록되며 경험치가 없다. 실제 방문은 30 XP를 준다.
+
 화면 구성: 위쪽에 두 사람의 캐릭터 카드(각자 레벨·경험치)와 여행 칩, 오른쪽에 지도 도구(따라가기·내 위치), 아래 시트 머리에 게임 메뉴(탐험·퀘스트·도감·추억)가 있다. 지도 핀은 상태별로 다르다: 저장한 장소는 분류 아이콘, 진행 중 퀘스트는 노란 `!`, 퀘스트를 모두 끝낸 곳은 초록 체크, 방문한 곳은 금색 스탬프. 오후 7시부터 오전 6시까지는 밤 월드 팔레트를 쓴다. 글꼴은 OFL 라이선스의 Jua다.
 
 참고한 [waypoint](https://github.com/the-geeky-couldron/waypoint)는 GPL-3.0인 Kotlin Android 앱이라 코드·스타일·아이콘을 가져오지 않았다. MapLibre에 직접 만든 게임형 스타일을 얹는 방식, 고정된 카메라 기울기, 하단 도구 메뉴, 낮·밤 변형 같은 아이디어만 참고해 독자적으로 구현했다. 지도 색은 개발 서버 브라우저 콘솔에서 `copy(JSON.stringify(__tripquest.style()))`로 스타일 JSON을 복사해 [Maputnik](https://maputnik.github.io/editor)에서 열어 다듬은 뒤 `src/features/world/style.ts`의 팔레트에 옮기면 된다.

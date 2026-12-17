@@ -1,0 +1,84 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Animated, Easing, Image, Pressable, View } from 'react-native';
+import { clip, rowOf, type Action, type Facing } from './character-anim';
+import { sheets, extras } from './sprite-assets';
+import { BASELINE, CELL, atlas, type Who } from './sprite-frames';
+
+const fxIcon = { hearts: extras.heart, zzz: extras.zzz, sparkles: extras.sparkle } as const;
+
+/** Moving offset/scale for the auxiliary motions that stand in for missing frames. */
+function useAux(aux: string) {
+  const [t] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (aux === 'none') { t.setValue(0); return; }
+    const ms = aux === 'bob-fast' ? 220 : aux === 'bob' ? 320 : aux === 'hop' ? 380 : 1100;
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(t, { toValue: 1, duration: ms, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      Animated.timing(t, { toValue: 0, duration: ms, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [aux, t]);
+  if (aux === 'bob' || aux === 'bob-fast' || aux === 'hop') {
+    const lift = aux === 'hop' ? -10 : aux === 'bob-fast' ? -4 : -3;
+    return [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [0, lift] }) }];
+  }
+  if (aux === 'float') return [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [0, -3] }) }];
+  if (aux === 'breathe') return [{ scaleY: t.interpolate({ inputRange: [0, 1], outputRange: [1, 0.975] }) }];
+  return [];
+}
+
+function Floater({ icon, delay, scale }: { icon: number; delay: number; scale: number }) {
+  const [t] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    const loop = Animated.loop(Animated.sequence([
+      Animated.delay(delay),
+      Animated.timing(t, { toValue: 1, duration: 1300, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.timing(t, { toValue: 0, duration: 0, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [t, delay]);
+  return <Animated.Image source={icon} style={{ position: 'absolute', width: 22 * scale, height: 22 * scale,
+    left: (delay ? 18 : 62) * scale, top: 22 * scale,
+    opacity: t.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 1, 0] }),
+    transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [0, -26 * scale] }) }] }} />;
+}
+
+/**
+ * One character frame cut from the atlas. Frames advance on a timer, so only this small
+ * view re-renders; the map underneath never does.
+ */
+export function CharacterSprite({ who, action, facing, scale = 0.6, onPress, shadow = true }: {
+  who: Who; action: Action; facing: Facing; scale?: number; onPress?: () => void; shadow?: boolean;
+}) {
+  const c = useMemo(() => clip(who, action, facing), [who, action, facing]);
+  const [frame, setFrame] = useState(0);
+  useEffect(() => {
+    setFrame(0); // eslint-disable-line react-hooks/set-state-in-effect -- restart the clip when it changes
+    if (c.count <= 1) return;
+    const timer = setInterval(() => setFrame(f => (c.loop ? (f + 1) % c.count : Math.min(f + 1, c.count - 1))), 1000 / c.fps);
+    return () => clearInterval(timer);
+  }, [c]);
+  const transform = useAux(c.aux);
+  const [width, height] = atlas[who]._size;
+  const row = rowOf(who, c.row).row;
+  const size = CELL * scale;
+  const body = (
+    <View style={{ width: size, height: size }}>
+      {shadow && <View style={{ position: 'absolute', left: size * 0.3, width: size * 0.4, height: size * 0.07,
+        top: (BASELINE - 4) * scale, borderRadius: size, backgroundColor: 'rgba(60,40,60,0.28)' }} />}
+      <Animated.View style={{ width: size, height: size, overflow: 'hidden', transform: [...transform, { scaleX: c.flip ? -1 : 1 }] }}>
+        <Image source={sheets[who]} resizeMode="stretch" fadeDuration={0}
+          style={{ position: 'absolute', width: width * scale, height: height * scale,
+            left: -frame * CELL * scale, top: -row * CELL * scale }} />
+      </Animated.View>
+      {c.fx !== 'none' && <>
+        <Floater icon={fxIcon[c.fx]} delay={0} scale={scale} />
+        <Floater icon={fxIcon[c.fx]} delay={600} scale={scale} />
+      </>}
+    </View>
+  );
+  return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={who === 'boy' ? '남자 캐릭터' : '여자 캐릭터'}
+    onPress={onPress}>{body}</Pressable> : body;
+}

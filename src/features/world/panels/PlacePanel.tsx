@@ -13,10 +13,10 @@ import { Btn, Card, Chip, H, Input, P, Row } from '../ui';
 import { QuestCard } from './QuestPanel';
 import { RecordCard } from './RecordForm';
 
-export function PlacePanel({ saved, picked, arrived }: { saved?: string; picked?: Picked; arrived?: boolean }) {
+export function PlacePanel({ saved, picked, arrived, simulated }: { saved?: string; picked?: Picked; arrived?: boolean; simulated?: boolean }) {
   const game = useGame();
   const place = game.savedPlace(saved);
-  if (place) return <SavedPlace place={place} arrived={arrived} />;
+  if (place) return <SavedPlace place={place} arrived={arrived} simulated={simulated} />;
   if (picked) return <NewPlace picked={picked} arrived={arrived} />;
   return <P soft>장소를 찾을 수 없어요. 다른 멤버가 삭제했을 수 있어요.</P>;
 }
@@ -64,7 +64,7 @@ function NewPlace({ picked, arrived }: { picked: Picked; arrived?: boolean }) {
   </>;
 }
 
-function SavedPlace({ place, arrived }: { place: Saved; arrived?: boolean }) {
+function SavedPlace({ place, arrived, simulated }: { place: Saved; arrived?: boolean; simulated?: boolean }) {
   const game = useGame();
   const ready = game.ready!;
   const { data, trip, busy, act } = ready;
@@ -96,40 +96,56 @@ function SavedPlace({ place, arrived }: { place: Saved; arrived?: boolean }) {
           : `아직 ${far} 떨어져 있어요. 체크인 범위는 ${data.radius}m예요.`);
         return;
       }
-      if (await act('visit', { saved_id: place.id, manual: false, memo: '' })) arrivedHere('📍 GPS 체크인 성공!');
+      const result = await act('visit', { saved_id: place.id, manual: false, memo: '' });
+      if (result) arrivedHere('📍 GPS 체크인 성공!', result.delta);
     } catch (error) {
       const problem = (error as { problem?: GeoProblem }).problem;
       game.toast(problem ? gpsMessage(problem, null) : '현재 위치를 확인하지 못했어요. 수동 방문으로 기록해 보세요.');
     } finally { setMeasuring(false); }
   }
-  function arrivedHere(text: string) {
-    game.stage.place([game.me], [place.lng!, place.lat!]);
-    game.stage.cheer([game.me]);
-    game.celebrate({ title: '스탬프 획득!', lines: [cat.emoji + ' ' + title, text] });
+  function arrivedHere(text: string, delta?: number) {
+    const pair = game.stage.frame().actors.map(a => a.id);
+    if (!game.stage.busy) game.stage.place(pair, [place.lng!, place.lat!]);
+    game.stage.perform(pair, 'jump', 800);
+    setTimeout(() => game.stage.cheer(pair), 800);
+    if (delta) game.stage.pop(game.me, `+${delta} XP`);
+    game.celebrate({ title: delta ? '스탬프 획득!' : '가상 스탬프', lines: [cat.emoji + ' ' + title, text], xp: delta });
+  }
+  /** Simulated arrivals can be kept as a "virtual" visit that earns no XP and stays apart from real stamps. */
+  async function visit(manual: boolean, virtual: boolean, text: string) {
+    const result = await act('visit', { saved_id: place.id, manual, memo: '', simulated: virtual });
+    if (result) arrivedHere(text, result.delta);
   }
   const canDelete = place.created_by === game.me || trip.owner_id === game.me;
 
   return <>
-    {arrived && <Card tone="butter"><P bold>🎉 도착했어요! 체크인하고 오늘의 이야기를 남겨요.</P></Card>}
+    {arrived && !simulated && <Card tone="butter"><P bold>🎉 도착했어요! 체크인하고 오늘의 이야기를 남겨요.</P></Card>}
+    {arrived && simulated && !mineVisited && <Card tone="lilac">
+      <P bold>🧭 이동 연출로 도착했어요</P>
+      <P soft>실제로 와 있다면 방문으로, 미리 둘러본 것이라면 가상 방문으로 남겨요. 가상 방문은 경험치 없이 따로 표시돼요.</P>
+      <Row>
+        <Btn small tone="mint" label="✋ 실제로 왔어요" disabled={busy} onPress={() => visit(true, false, '✋ 실제 방문 기록')} />
+        <Btn small tone="lilac" label="🧭 가상 방문으로" disabled={busy} onPress={() => visit(true, true, '🧭 가상 방문 (경험치 없음)')} />
+      </Row>
+    </Card>}
     <H>{cat.emoji} {title}</H>
     {placePhotos.length > 0 && <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
       {placePhotos.map(p => <PhotoView key={p.id} photo={p} thumb />)}
     </ScrollView>}
     <P soft>{cat.label}{place.label && place.name ? ' · ' + place.name : ''}{away != null ? ` · 내 캐릭터에서 ${away < 1000 ? Math.round(away) + 'm' : (away / 1000).toFixed(1) + 'km'}` : ''}</P>
-    <P soft>{visits.length ? '🏅 ' + visits.map(v => member(data, v.user_id) + (v.manual ? '(수동)' : '(GPS)')).join(', ') + ' 방문' : '아직 아무도 방문하지 않았어요'}</P>
+    <P soft>{visits.length ? '🏅 ' + visits.map(v => member(data, v.user_id) + (v.simulated ? '(가상)' : v.manual ? '(수동)' : '(GPS)')).join(', ') + ' 방문' : '아직 아무도 방문하지 않았어요'}</P>
     {!located && <P soft>이전 버전에서 저장한 Google 장소라 지도 좌표가 없어요.</P>}
     <Row>
       {located && <Btn grow tone="sky" label="🧭 목적지로 이동" disabled={game.stage.busy}
         onPress={() => game.travelTo({ name: title, lat: place.lat!, lng: place.lng!, saved: place.id })} />}
-      <Btn grow tone="mint" label="✍️ 경험 기록" onPress={() => game.open({ type: 'record', saved: place.id, kind: cat.record })} />
+      <Btn grow tone="mint" label="✍️ 경험 기록" onPress={() => game.open({ type: 'record', saved: place.id, kind: cat.record,
+        simulated: arrived && simulated && !mineVisited })} />
     </Row>
     {!mineVisited && <Row>
       {located && <Btn grow small tone="plain" label={measuring ? '위치 확인 중…' : '📡 GPS 체크인'} disabled={busy || measuring}
         onPress={gpsCheckin} />}
       <Btn grow small tone="plain" label="✋ 수동 방문" disabled={busy} onPress={() =>
-        confirm('수동으로 방문을 기록할까요?', '위치 확인 없이 스탬프를 찍어요.', async () => {
-          if (await act('visit', { saved_id: place.id, manual: true, memo: '' })) arrivedHere('✋ 수동 방문 기록');
-        })} />
+        confirm('수동으로 방문을 기록할까요?', '위치 확인 없이 스탬프를 찍어요.', () => void visit(true, false, '✋ 수동 방문 기록'))} />
     </Row>}
 
     <View style={{ gap: 8 }}>

@@ -2,6 +2,7 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import type { Panel } from '../game';
 import { DexPanel } from './DexPanel';
 import { HomePanel } from './HomePanel';
+import { InventoryPanel } from './InventoryPanel';
 import { MemoriesPanel } from './MemoriesPanel';
 import { PartyPanel } from './PartyPanel';
 import { PlacePanel } from './PlacePanel';
@@ -12,7 +13,7 @@ import { ReplayPanel } from './ReplayPanel';
 export function panelTitle(panel: Panel) {
   return {
     home: '🌏 탐험', place: '📍 장소', quests: '📜 퀘스트', 'quest-edit': '✨ 퀘스트 만들기', record: '✍️ 경험 기록',
-    dex: '📖 도감', party: '👫 파티', replay: '🎬 여행 리플레이', memories: '💌 추억',
+    dex: '📖 도감', party: '👫 파티', replay: '🎬 여행 리플레이', memories: '📸 추억 앨범', inventory: '🎒 가방',
   }[panel.type];
 }
 
@@ -35,5 +36,6 @@ function PanelBody({ panel, ...live }: { panel: Panel; sharing: boolean; setShar
     case 'party': return <PartyPanel {...live} />;
     case 'replay': return <ReplayPanel />;
     case 'memories': return <MemoriesPanel />;
+    case 'inventory': return <InventoryPanel />;
   }
 }

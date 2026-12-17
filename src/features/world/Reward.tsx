@@ -3,9 +3,10 @@ import { Pressable, Text, View } from 'react-native';
 import Animated, { Easing, FadeOut, ZoomIn, useAnimatedStyle, useSharedValue, withDelay, withTiming }
   from 'react-native-reanimated';
 import type { Reward } from './game';
+import { extras } from './sprite-assets';
 import { g } from './ui';
 
-function Particle({ angle, glyph, delay }: { angle: number; glyph: string; delay: number }) {
+function Particle({ angle, icon, delay }: { angle: number; icon: number; delay: number }) {
   const t = useSharedValue(0);
   useEffect(() => {
     t.value = withDelay(delay, withTiming(1, { duration: 1100, easing: Easing.out(Easing.cubic) }));
@@ -15,7 +16,7 @@ function Particle({ angle, glyph, delay }: { angle: number; glyph: string; delay
     transform: [{ translateX: Math.cos(angle) * 150 * t.value }, { translateY: Math.sin(angle) * 150 * t.value - 40 * t.value },
       { scale: 0.6 + t.value * 0.8 }],
   }));
-  return <Animated.Text style={[{ position: 'absolute', fontSize: 24 }, style]}>{glyph}</Animated.Text>;
+  return <Animated.Image source={icon} style={[{ position: 'absolute', width: 30, height: 30 }, style]} />;
 }
 
 export function RewardBurst({ reward, onClose }: { reward: Reward; onClose: () => void }) {
@@ -25,7 +26,7 @@ export function RewardBurst({ reward, onClose }: { reward: Reward; onClose: () =
   }, [reward, onClose]);
   const particles = useMemo(() => Array.from({ length: 14 }, (_, i) => ({
     angle: (i / 14) * Math.PI * 2 + ((i * 37) % 10) / 30,
-    glyph: ['✨', '💖', '⭐', '🎉', '💛'][i % 5]!, delay: (i * 53) % 180,
+    icon: [extras.sparkle, extras.heart, extras.exclaim2, extras.note][i % 4]!, delay: (i * 53) % 180,
   })), []);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="보상 닫기" onPress={onClose}

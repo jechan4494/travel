@@ -24,4 +24,8 @@ export type WorldMapProps = {
   onPickPlace: (place: Picked) => void;
   onPickPoint: (lat: number, lng: number) => void;
   onMove: (center: LngLat) => void;
+  /** Tapping a character (random line in a speech bubble). */
+  onCharacterTap: (id: string) => void;
+  /** Places glowing as "in progress" (quests started there). */
+  active: LngLat[];
 };

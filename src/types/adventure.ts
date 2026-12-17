@@ -3,6 +3,8 @@ export type Quest = {
   id: string; name: string; description: string; reward: number; priority: number;
   status: Status; revision: number; kind: 'MAIN' | 'SUB' | 'HIDDEN';
   due: string | null; saved_id: string | null;
+  /** Free-form plan (202612180002); absent on older servers. */
+  menu?: string | null; activity?: string | null; budget?: number | null; budget_currency?: string | null;
 };
 export type Category = 'food' | 'cafe' | 'sight' | 'shop' | 'other';
 export type Saved = {
@@ -25,21 +27,22 @@ export type Experience = Entry & {
   amount: number | null; currency: string | null; visited_at: string;
 };
 export type Hat = 'none' | 'cap' | 'ribbon' | 'flower' | 'beanie' | 'crown';
-export type Avatar = { body: string; accent: string; hat: Hat };
+export type Avatar = { body: string; accent: string; hat: Hat; model?: 'boy' | 'girl' };
 /** xp is per member (added by 202612180001); older snapshots omit it. */
 export type Member = { user_id: string; nickname: string | null; avatar: Avatar | null; xp?: number };
-export type Visit = Entry & { saved_id: string; memo: string; manual: boolean };
+export type Visit = Entry & { saved_id: string; memo: string; manual: boolean; simulated?: boolean };
+export type Comment = Entry & { experience_id: string; body: string };
 export type Snapshot = {
   members: Member[];
   quests: Quest[]; xp: number; badges: string[];
-  places: Saved[]; visits: Visit[]; experiences: Experience[];
+  places: Saved[]; visits: Visit[]; experiences: Experience[]; comments?: Comment[];
   items: Item[]; expenses: Expense[]; notes: (Entry & { body: string })[];
   photos: Photo[]; activity: (Entry & { action: string })[]; radius: number; budget: number;
 };
 export type Operation = 'invite' | 'remove_member' | 'nickname' | 'options' | 'place' | 'visit'
   | 'quest_create' | 'quest_edit' | 'quest_delete' | 'quest_status' | 'schedule' | 'reorder'
   | 'item_done' | 'item_delete' | 'note' | 'note_delete' | 'photo' | 'expense' | 'expense_delete'
-  | 'avatar' | 'spot' | 'spot_delete' | 'record' | 'record_edit' | 'record_delete';
+  | 'avatar' | 'spot' | 'spot_delete' | 'record' | 'record_edit' | 'record_delete' | 'comment';
 export type Command = { request_id: string; operation: Operation; payload: Record<string, unknown> };
 export type Outcome = { code?: string; delta?: number; replayed?: boolean; queued?: boolean; id?: string };
 export function member(data: Snapshot, id: string) {

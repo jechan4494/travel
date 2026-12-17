@@ -10,12 +10,12 @@ import { Btn, Card, Chip, Input, P, Row, Stars } from '../ui';
 
 const kinds: Record<RecordKind, { label: string; title?: string; titleHint?: string; rating?: string; body: string;
   bodyHint: string; amount?: string }> = {
-  food: { label: '🍜 음식', title: '주문한 메뉴', titleHint: '예: 돈코츠 라멘', rating: '맛', body: '한 줄 후기',
-    bodyHint: '국물이 진하고 면이 쫄깃했다', amount: '가격' },
-  sight: { label: '🏯 관광', title: '실제로 한 활동', titleHint: '예: 글리코 사인 앞에서 사진', rating: '만족도', body: '소감',
+  food: { label: '🍜 음식', title: '실제 먹은 메뉴', titleHint: '예: 돈코츠 라멘', rating: '별점', body: '여행 추억 메모',
+    bodyHint: '줄 서서 기다린 보람이 있었다', amount: '실제 지출 금액' },
+  sight: { label: '🏯 관광', title: '실제로 한 활동', titleHint: '예: 글리코 사인 앞에서 사진', rating: '별점', body: '소감 · 추억 메모',
     bodyHint: '밤 풍경이 정말 예뻤다' },
-  shop: { label: '🛍️ 쇼핑', title: '구매한 물건', titleHint: '예: 손목시계', body: '메모', bodyHint: '선물용으로 포장',
-    amount: '지출 금액' },
+  shop: { label: '🛍️ 쇼핑', title: '구매한 물건', titleHint: '예: 손목시계', rating: '별점', body: '추억 메모',
+    bodyHint: '선물용으로 포장', amount: '실제 지출 금액' },
   other: { label: '✏️ 기타', body: '자유 기록', bodyHint: '오늘 있었던 일을 자유롭게 남겨요' },
 };
 
@@ -32,18 +32,20 @@ function parseStamp(text: string) {
   return Number.isFinite(d.valueOf()) && d.getMonth() === +m[2]! - 1 ? d.toISOString() : null;
 }
 
-export function RecordForm({ saved, quest, kind: initialKind, existing }: {
-  saved?: string | null; quest?: Quest | null; kind?: RecordKind; existing?: Experience;
+export function RecordForm({ saved, quest, kind: initialKind, existing, simulated }: {
+  saved?: string | null; quest?: Quest | null; kind?: RecordKind; existing?: Experience; simulated?: boolean;
 }) {
   const game = useGame();
   const ready = game.ready;
   const currencyKey = 'currency-' + ready?.trip.id;
   const [kind, setKind] = useState<RecordKind>(existing?.kind ?? initialKind ?? 'other');
-  const [title, setTitle] = useState(existing?.title ?? '');
+  // A quest's plan (menu, activity, budget) pre-fills what actually happened; edit freely.
+  const planned = initialKind === 'food' ? quest?.menu : quest?.activity;
+  const [title, setTitle] = useState(existing?.title ?? planned ?? '');
   const [body, setBody] = useState(existing?.body ?? '');
   const [rating, setRating] = useState<number | null>(existing?.rating ?? null);
   const [amount, setAmount] = useState(existing?.amount != null ? String(existing.amount) : '');
-  const [currency, setCurrency] = useState(existing?.currency ?? read<string>(currencyKey) ?? 'KRW');
+  const [currency, setCurrency] = useState(existing?.currency ?? quest?.budget_currency ?? read<string>(currencyKey) ?? 'KRW');
   const [together, setTogether] = useState(existing?.together ?? (ready ? ready.data.members.length > 1 : false));
   const [when, setWhen] = useState(localStamp(existing?.visited_at ?? new Date().toISOString()));
   if (!ready) return <P soft>여행을 선택하면 기록을 남길 수 있어요.</P>;
@@ -69,7 +71,9 @@ export function RecordForm({ saved, quest, kind: initialKind, existing }: {
     }
     const firstTime = payload.title && (kind === 'food' || kind === 'sight' || kind === 'shop')
       && !dex(data.experiences, kind).some(e => e.key === payload.title!.toLowerCase().replace(/\s+/g, ' '));
-    const result = await act('record', { ...payload, saved_id: place, quest_id: quest?.id ?? null, manual: true });
+    const result = await act('record', { ...payload, saved_id: place, quest_id: quest?.id ?? null, manual: true,
+      simulated: !!simulated });
+    if (result?.delta) game.stage.pop(game.me, `+${result.delta} XP`);
     if (!result?.id) return;
     const ids = game.stage.frame().actors.map(a => together ? a.id : a.me ? a.id : '').filter(Boolean);
     game.stage.cheer(ids);
@@ -104,8 +108,29 @@ export function RecordForm({ saved, quest, kind: initialKind, existing }: {
       <Btn grow tone="mint" label={existing ? '수정 저장' : '기록 저장'} disabled={busy || !valid} onPress={save} />
       <Btn tone="plain" label="닫기" onPress={() => game.open(place ? { type: 'place', saved: place } : { type: 'home' })} />
     </Row>
+    {simulated && !existing && <P soft>🧭 이동 연출로 도착한 곳이라 가상 방문으로 기록돼요 (경험치 없음).</P>}
+    {existing && <Reviews record={existing} />}
     {existing && <RecordPhotos record={existing} />}
   </>;
+}
+
+/** 각자의 한줄평: one short line per person on the same memory. */
+function Reviews({ record }: { record: Experience }) {
+  const game = useGame();
+  const { data, busy, act } = game.ready!;
+  const comments = data.comments ?? [];
+  const mine = comments.find(c => c.experience_id === record.id && c.user_id === game.me);
+  const [text, setText] = useState(mine?.body ?? '');
+  return <View style={{ gap: 8 }}>
+    <P bold>💬 각자의 한줄평</P>
+    {data.members.filter(m => m.user_id !== game.me).map(m => {
+      const theirs = comments.find(c => c.experience_id === record.id && c.user_id === m.user_id);
+      return <P key={m.user_id} soft>{member(data, m.user_id)}: {theirs ? theirs.body : '아직 안 남겼어요'}</P>;
+    })}
+    <Input label="내 한줄평" value={text} maxLength={140} placeholder="예: 국물 한 방울도 안 남김!" onChangeText={setText} />
+    <Btn small tone="pink" label={mine ? '한줄평 고치기' : '한줄평 남기기'} disabled={busy || text === (mine?.body ?? '')}
+      onPress={async () => { if (await act('comment', { experience_id: record.id, body: text })) game.toast('💬 한줄평을 남겼어요'); }} />
+  </View>;
 }
 
 function RecordPhotos({ record }: { record: Experience }) {
@@ -134,6 +159,8 @@ export function RecordCard({ record: r }: { record: Experience }) {
       {r.amount != null ? `  ·  ${Number(r.amount).toLocaleString('ko-KR')} ${r.currency}` : ''}</P>
     {r.rating != null && <Stars label={kinds[r.kind].rating ?? '평점'} value={r.rating} />}
     {!!r.body && <P>{r.body}</P>}
+    {(data.comments ?? []).filter(c => c.experience_id === r.id).map(c =>
+      <P key={c.id} soft>💬 {member(data, c.user_id)}: {c.body}</P>)}
     <P soft>{r.together ? '👫 함께 · ' : ''}{member(data, r.user_id)} · {localStamp(r.visited_at)}</P>
     {photos.slice(0, 1).map(p => <PhotoView key={p.id} photo={p} />)}
     {mine && <Row>

@@ -1,40 +1,18 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource, type MapGeoJSONFeature, type PointLike,
+import { Map as MapLibre, setWorkerUrl, type GeoJSONSource, type MapGeoJSONFeature, type PointLike,
   type StyleSpecification } from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
 import type { Category } from '@/types/adventure';
-import { FRAMES, FRAME_W, dataUri, stripSvg } from './characters';
 import { installIcons } from './map-icons';
+import { Puppet, glowMarker, injectPuppetCss, puppetScale } from './map-puppets';
 import type { WorldMapProps } from './map-types';
-import { facing, metres, sideBySide, type LngLat, type Pose } from './motion';
+import { metres, type LngLat } from './motion';
 import { fromTile, tileRef, type Picked } from './places';
-import type { Actor, Frame } from './stage';
+import type { Frame } from './stage';
 import { worldStyle, worldTime } from './style';
 
 // The bundled library cannot find its worker next to itself; scripts/copy-maplibre-worker.mjs serves it from the web root.
 if (typeof location !== 'undefined') setWorkerUrl(new URL('/maplibre-gl-worker.js', location.origin).href);
-
-const CSS = `
-.tq-char{position:relative;width:${FRAME_W}px;height:78px;pointer-events:none;will-change:transform}
-.tq-sprite{position:absolute;left:0;top:4px;width:${FRAME_W}px;height:60px;background-repeat:no-repeat;
- background-size:auto 60px;filter:drop-shadow(0 2px 0 rgba(91,74,94,.18))}
-.tq-flip{position:absolute;inset:0;transform:scale(1.3);transform-origin:50% 88%}.tq-flip.left{transform:scale(-1.3,1.3)}
-.tq-shadow{position:absolute;left:12px;top:56px;width:24px;height:7px;border-radius:50%;background:rgba(91,74,94,.22)}
-.tq-name{position:absolute;left:50%;top:68px;transform:translateX(-50%);white-space:nowrap;
- font:700 10px/1.3 -apple-system,system-ui,sans-serif;color:#5B4A5E;background:#fff;border-radius:8px;
- padding:1px 6px;box-shadow:0 1px 0 rgba(91,74,94,.3)}
-.tq-me .tq-name{background:#FFE08A}
-.tq-heart{position:absolute;left:30px;top:0;font-size:14px;opacity:0}
-.tq-joy .tq-heart{animation:tq-float 1.2s ease-out infinite}
-.tq-joy .tq-heart.b{left:6px;animation-delay:.45s}
-@keyframes tq-float{0%{opacity:0;transform:translateY(6px) scale(.6)}25%{opacity:1}
- 100%{opacity:0;transform:translateY(-22px) scale(1.1)}}
-${(Object.keys(FRAMES) as Pose[]).map(p => `@keyframes tq-${p}{to{background-position:-${FRAMES[p].count * FRAME_W}px 0}}
-.tq-p-${p}{animation:tq-${p} ${FRAMES[p].ms}ms steps(${FRAMES[p].count}) ${p === 'arrive' ? '1 forwards' : 'infinite'}}`).join('\n')}
-`;
-
-type Puppet = { marker: Marker; root: HTMLDivElement; flip: HTMLDivElement; sprite: HTMLDivElement;
-  name: HTMLDivElement; pose?: Pose; look?: string };
 
 /** Accuracy circle as a polygon so it scales with zoom. */
 function accuracyCircle(lat: number, lng: number, radius: number): GeoJSON.Feature {
@@ -51,37 +29,6 @@ const featureCollection = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollecti
 const line = (coords: LngLat[] | null): GeoJSON.FeatureCollection => featureCollection(coords && coords.length > 1
   ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } }] : []);
 
-function injectCss() {
-  if (document.getElementById('tq-sprites')) return;
-  const style = document.createElement('style');
-  style.id = 'tq-sprites';
-  style.textContent = CSS;
-  document.head.appendChild(style);
-}
-
-function puppet(map: MapLibre, actor: Actor): Puppet {
-  const root = document.createElement('div');
-  root.className = 'tq-char' + (actor.me ? ' tq-me' : '');
-  root.innerHTML = '<div class="tq-flip"><div class="tq-shadow"></div><div class="tq-sprite"></div>' +
-    '<div class="tq-heart">💖</div><div class="tq-heart b">💗</div></div><div class="tq-name"></div>';
-  const marker = new Marker({ element: root, anchor: 'bottom', pitchAlignment: 'viewport' })
-    .setLngLat(actor.point).addTo(map);
-  return { marker, root, flip: root.firstChild as HTMLDivElement,
-    sprite: root.querySelector('.tq-sprite') as HTMLDivElement, name: root.querySelector('.tq-name') as HTMLDivElement };
-}
-
-function dress(p: Puppet, actor: Actor) {
-  const look = JSON.stringify(actor.avatar) + actor.pose;
-  if (p.look !== look) {
-    p.sprite.style.backgroundImage = `url("${dataUri(stripSvg(actor.avatar, actor.pose))}")`;
-    p.sprite.className = 'tq-sprite tq-p-' + actor.pose;
-    p.root.classList.toggle('tq-joy', actor.pose === 'joy');
-    p.look = look;
-  }
-  if (p.name.textContent !== actor.name) p.name.textContent = actor.name;
-  p.flip.className = 'tq-flip ' + facing(actor.heading);
-}
-
 export default function WorldMap(props: WorldMapProps) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibre | null>(null);
@@ -92,7 +39,7 @@ export default function WorldMap(props: WorldMapProps) {
   // Create the map once; everything else updates it imperatively.
   useEffect(() => {
     if (!container.current) return;
-    injectCss();
+    injectPuppetCss();
     const map = new MapLibre({
       container: container.current, style: worldStyle(worldTime()) as StyleSpecification,
       center: latest.current.home, zoom: 15.6, pitch: 42, bearing: -12, maxPitch: 60,
@@ -100,8 +47,14 @@ export default function WorldMap(props: WorldMapProps) {
       attributionControl: false,
     });
     mapRef.current = map;
+    if (__DEV__) (globalThis as { __tripquestMap?: unknown }).__tripquestMap = map;
     installIcons(map);
     const puppets = new Map<string, Puppet>();
+    const glows: ReturnType<typeof glowMarker>[] = [];
+    let glowKey = '';
+    const scaleChars = () => container.current?.style.setProperty('--tq-s', puppetScale(map.getZoom()).toFixed(3));
+    scaleChars();
+    map.on('zoom', scaleChars);
     let route: LngLat[] | null = null;
     let frames = 0;
 
@@ -137,11 +90,15 @@ export default function WorldMap(props: WorldMapProps) {
           'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 0.3], 'text-optional': true,
           'symbol-sort-key': ['case', ['get', 'selected'], 1, 0] },
         paint: { 'text-color': '#5B4A5E', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2 } });
-      // Open quests show "!", places whose quests are all done show a green check.
+      // Quest state on each pin: yellow "!" while something is left to do there, green
+      // check once visited or done, and a heart for places marked special.
       map.addLayer({ id: 'saved-quests', type: 'symbol', source: 'saved',
-        filter: ['any', ['>', ['get', 'quests'], 0], ['>', ['get', 'done'], 0]],
+        filter: ['any', ['>', ['get', 'quests'], 0], ['>', ['get', 'done'], 0], ['get', 'visited']],
         layout: { 'icon-image': ['case', ['>', ['get', 'quests'], 0], 'quest-mark', 'quest-done'],
           'icon-anchor': 'bottom', 'icon-offset': [17, -40], 'icon-allow-overlap': true } });
+      map.addLayer({ id: 'saved-heart', type: 'symbol', source: 'saved', filter: ['get', 'favorite'],
+        layout: { 'icon-image': 'fav-heart', 'icon-size': 0.42, 'icon-anchor': 'bottom', 'icon-offset': [-44, -92],
+          'icon-allow-overlap': true } });
       ready.current = true;
       sync();
     });
@@ -169,21 +126,45 @@ export default function WorldMap(props: WorldMapProps) {
       map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
     }
     map.on('dragstart', () => latest.current.onFollowChange(false));
+    // Long press (touch) or right click opens the "new place" popup at that spot.
+    let press: ReturnType<typeof setTimeout> | null = null;
+    let pressAt = { x: 0, y: 0 };
+    const cancelPress = () => { if (press) clearTimeout(press); press = null; };
+    map.on('touchstart', e => {
+      cancelPress();
+      if (e.originalEvent.touches.length !== 1) return;
+      pressAt = { x: e.point.x, y: e.point.y };
+      const at = e.lngLat;
+      press = setTimeout(() => { press = null; latest.current.onPickPoint(at.lat, at.lng); }, 550);
+    });
+    map.on('touchmove', e => { if (Math.hypot(e.point.x - pressAt.x, e.point.y - pressAt.y) > 8) cancelPress(); });
+    map.on('touchend', cancelPress);
+    map.on('contextmenu', e => latest.current.onPickPoint(e.lngLat.lat, e.lngLat.lng));
     map.on('moveend', () => { const c = map.getCenter(); latest.current.onMove([c.lng, c.lat]); });
 
     const draw = (frame: Frame) => {
       const seen = new Set<string>();
+      const bearing = map.getBearing();
       frame.actors.forEach(actor => {
         seen.add(actor.id);
-        const p = puppets.get(actor.id) ?? puppet(map, actor);
+        const p = puppets.get(actor.id) ?? new Puppet(map, actor, id => latest.current.onCharacterTap(id));
         puppets.set(actor.id, p);
-        dress(p, actor);
+        p.update(actor, bearing);
         // Characters standing close together share the spot side by side.
-        const near = frame.actors.filter(o => metres(o.point, actor.point) < 25).map(o => o.id).sort();
-        const [dx, dy] = sideBySide(actor.heading, near.indexOf(actor.id), near.length);
-        p.marker.setLngLat(actor.point).setOffset([dx, 14 + dy]);
+        // Screen-horizontal so the pair reads as standing next to each other from any heading.
+        const near = frame.actors.filter(o => metres(o.point, actor.point) < 12).map(o => o.id).sort();
+        const slot = near.indexOf(actor.id) - (near.length - 1) / 2;
+        p.marker.setLngLat(actor.point).setOffset([Math.round(slot * 44), 0]);
       });
-      for (const [id, p] of puppets) if (!seen.has(id)) { p.marker.remove(); puppets.delete(id); }
+      for (const [id, p] of puppets) if (!seen.has(id)) { p.remove(); puppets.delete(id); }
+      // Glowing rings: the simulated destination plus places with quests in progress.
+      const points = [...(frame.destination ? [frame.destination] : []), ...latest.current.active];
+      const key = points.map(pt => pt.join(',')).join(';');
+      if (key !== glowKey) {
+        glowKey = key;
+        glows.splice(0).forEach(g => g.remove());
+        points.forEach(pt => glows.push(glowMarker(map, pt)));
+      }
       if (!ready.current) return;
       if (frame.route !== route) {
         route = frame.route;
@@ -203,6 +184,7 @@ export default function WorldMap(props: WorldMapProps) {
     return () => {
       unsubscribe();
       stopCamera();
+      cancelPress();
       ready.current = false;
       map.remove();
       mapRef.current = null;
@@ -228,6 +210,7 @@ export default function WorldMap(props: WorldMapProps) {
     ] : []));
   }
   useEffect(sync, [props.places, props.results, props.selected, props.gps]);
+  useEffect(() => { props.stage.refresh(); }, [props.active, props.stage]);
 
   useEffect(() => {
     const map = mapRef.current;

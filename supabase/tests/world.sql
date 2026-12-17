@@ -123,8 +123,34 @@ begin
  q:=(select x from jsonb_array_elements(s->'quests') x where x->>'name'='라멘 먹기');
  perform public.trip_action(t,gen_random_uuid(),'quest_status',jsonb_build_object('id',q->>'id','revision',(q->>'revision')::int,'status','COMPLETED'));
  s:=public.trip_snapshot(t);
- if (select (m->>'xp')::int from jsonb_array_elements(s->'members') m where m->>'user_id'='00000000-0000-4000-8000-000000000021')<>100
+ if (select (m->>'xp')::int from jsonb_array_elements(s->'members') m where m->>'user_id'='00000000-0000-4000-8000-000000000021')<>130
    or (select (m->>'xp')::int from jsonb_array_elements(s->'members') m where m->>'user_id'='00000000-0000-4000-8000-000000000022')<>0
-   or (s->>'xp')::int<>100 then raise exception 'member xp: %', s->'members'; end if;
+   or (s->>'xp')::int<>130 then raise exception 'member xp: %', s->'members'; end if;
+end $$;
+
+-- RPG layer: quest plans, simulated visits without XP, and one review per person.
+do $$
+declare t uuid:=(select id from ids where name='trip'); b uuid:=(select id from ids where name='spot_b');
+ r uuid:=(select id from ids where name='together'); s jsonb; q uuid; before int;
+begin
+ q:=(public.trip_action(t,gen_random_uuid(),'quest_create',jsonb_build_object('name','시계 구경','kind','SUB','priority',3,
+   'reward',50,'saved_id',b,'menu','타코야키','activity','빅카메라 시계 코너','budget','3000','budget_currency','JPY'))->>'id')::uuid;
+ s:=public.trip_snapshot(t);
+ if not exists(select from jsonb_array_elements(s->'quests') x where x->>'id'=q::text and x->>'menu'='타코야키'
+   and x->>'activity'='빅카메라 시계 코너' and (x->>'budget')::numeric=3000 and x->>'budget_currency'='JPY')
+ then raise exception 'quest plan fields'; end if;
+ before:=(s->>'xp')::int;
+ if (public.trip_action(t,gen_random_uuid(),'visit',jsonb_build_object('saved_id',b,'manual',true,'simulated',true))) ? 'delta'
+ then raise exception 'simulated visit earned xp'; end if;
+ s:=public.trip_snapshot(t);
+ if (s->>'xp')::int<>before then raise exception 'simulated visit changed xp'; end if;
+ if not exists(select from jsonb_array_elements(s->'visits') v where v->>'saved_id'=b::text and (v->>'simulated')::boolean)
+ then raise exception 'simulated flag'; end if;
+ perform public.trip_action(t,gen_random_uuid(),'comment',jsonb_build_object('experience_id',r,'body','국물 최고'));
+ perform public.trip_action(t,gen_random_uuid(),'comment',jsonb_build_object('experience_id',r,'body','면이 쫄깃'));
+ s:=public.trip_snapshot(t);
+ if jsonb_array_length(s->'comments')<>1 or s#>>'{comments,0,body}'<>'면이 쫄깃' then raise exception 'one review per person: %', s->'comments'; end if;
+ perform public.trip_action(t,gen_random_uuid(),'comment',jsonb_build_object('experience_id',r,'body',''));
+ if jsonb_array_length(public.trip_snapshot(t)->'comments')<>0 then raise exception 'empty review should remove it'; end if;
 end $$;
 rollback;

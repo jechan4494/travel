@@ -2,10 +2,10 @@ import Constants from 'expo-constants';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
-import { SvgXml } from 'react-native-svg';
-import { FRAMES, frameSvg } from './characters';
+import { facingFor } from './character-anim';
+import { CharacterSprite } from './CharacterSprite';
 import type { WorldMapProps } from './map-types';
-import { facing, metres, type LngLat } from './motion';
+import { metres, type LngLat } from './motion';
 import { categories } from './places';
 import type { Frame } from './stage';
 
@@ -20,7 +20,6 @@ const delta = (zoom: number) => 360 / 2 ** zoom;
 export default function WorldMap(props: WorldMapProps) {
   const map = useRef<MapView>(null);
   const [frame, setFrame] = useState<Frame>(() => props.stage.frame());
-  const [tick, setTick] = useState(0);
   const last = useRef(0);
   const latest = useRef(props);
   useEffect(() => { latest.current = props; });
@@ -38,11 +37,6 @@ export default function WorldMap(props: WorldMapProps) {
     }
   }), [props.stage]);
 
-  const moving = frame.actors.some(a => a.pose !== 'idle');
-  useEffect(() => {
-    const timer = setInterval(() => setTick(n => n + 1), moving ? 110 : 550);
-    return () => clearInterval(timer);
-  }, [moving]);
 
   useEffect(() => props.stage.onCamera(({ center, zoom = 16 }) =>
     map.current?.animateToRegion({ ...coord(center), latitudeDelta: delta(zoom), longitudeDelta: delta(zoom) }, 800)),
@@ -59,6 +53,7 @@ export default function WorldMap(props: WorldMapProps) {
       initialRegion={{ ...coord(props.home), latitudeDelta: delta(15.5), longitudeDelta: delta(15.5) }}
       pitchEnabled showsPointsOfInterests showsBuildings showsUserLocation={!!props.gps}
       onPanDrag={() => latest.current.onFollowChange(false)}
+      onLongPress={e => latest.current.onPickPoint(e.nativeEvent.coordinate.latitude, e.nativeEvent.coordinate.longitude)}
       onRegionChangeComplete={r => latest.current.onMove([r.longitude, r.latitude])}
       onPress={e => {
         if ((e.nativeEvent as { action?: string }).action === 'marker-press') return;
@@ -86,19 +81,26 @@ export default function WorldMap(props: WorldMapProps) {
         <Marker key={'r' + (r.osm_ref ?? r.name + r.lat)} coordinate={{ latitude: r.lat, longitude: r.lng }}
           pinColor="#9D8DF1" title={r.name} onPress={() => latest.current.onPickPlace(r)} />
       ))}
+      {[...(frame.destination ? [frame.destination] : []), ...props.active].map(pt => (
+        <Marker key={'glow' + pt.join(',')} coordinate={coord(pt)} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false}>
+          <View style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 3, borderColor: '#FFD166',
+            backgroundColor: 'rgba(255,209,102,0.35)' }} />
+        </Marker>
+      ))}
       {frame.actors.map(a => {
-        const near = frame.actors.filter(o => metres(o.point, a.point) < 25).map(o => o.id).sort();
+        const near = frame.actors.filter(o => metres(o.point, a.point) < 12).map(o => o.id).sort();
         // Side by side: a few metres apart across the map, matching the web layout.
         const dx = (near.indexOf(a.id) - (near.length - 1) / 2) * 0.00009;
         return (
-          <Marker key={a.id} coordinate={coord([a.point[0] + dx, a.point[1]])} anchor={{ x: 0.5, y: 0.9 }}
-            tracksViewChanges>
+          <Marker key={a.id} coordinate={coord([a.point[0] + dx, a.point[1]])} anchor={{ x: 0.5, y: 0.92 }}
+            tracksViewChanges onPress={() => latest.current.onCharacterTap(a.id)}>
             <View style={{ alignItems: 'center' }}>
-              <View style={{ transform: [{ scaleX: facing(a.heading) === 'left' ? -1 : 1 }] }}>
-                <SvgXml xml={frameSvg(a.avatar, a.pose, tick % FRAMES[a.pose].count)} width={48} height={60} />
-              </View>
-              <Text style={{ fontSize: 10, fontWeight: '800', color: '#5B4A5E', backgroundColor: a.me ? '#FFE08A' : '#FFFFFF',
-                borderRadius: 8, paddingHorizontal: 6, overflow: 'hidden' }}>{a.name}</Text>
+              {!!a.speech && <Text style={{ backgroundColor: '#FFFDF6', borderWidth: 2, borderColor: '#4E3D55', borderRadius: 6,
+                paddingHorizontal: 8, paddingVertical: 3, color: '#4E3D55', fontFamily: 'Jua', maxWidth: 180 }}>{a.speech.text}</Text>}
+              {!!a.float && <Text style={{ color: '#E8A400', fontFamily: 'Jua', fontSize: 16 }}>{a.float.text}</Text>}
+              <CharacterSprite who={a.who} action={a.action} facing={facingFor(a.heading)} scale={0.5} />
+              <Text style={{ fontSize: 11, fontFamily: 'Jua', color: '#5B4A5E', backgroundColor: '#FFFFFF', borderWidth: 2,
+                borderColor: a.avatar.accent, borderRadius: 8, paddingHorizontal: 6, overflow: 'hidden' }}>{a.name}</Text>
             </View>
           </Marker>
         );
