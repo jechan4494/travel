@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { ARRIVE_MS, JOY_MS, bearing, facing, glide, measure, metres, plan, sample, sideBySide, straight, walked }
   from '../src/features/world/motion.ts';
 import { fromOsm, fromPhoton, fromTile, tileRef } from '../src/features/world/places.ts';
-import { dex, lastSpot, openQuests, stamps, teamGoals, timeline } from '../src/features/world/dex.ts';
+import { byDay, dex, doneQuests, lastSpot, openQuests, stamps, teamGoals, timeline } from '../src/features/world/dex.ts';
 import { FRAMES, avatarOf, frameSvg, stripSvg } from '../src/features/world/characters.ts';
 
 const dotonbori = [135.5013, 34.6687];
@@ -120,6 +120,7 @@ test('스탬프와 도감은 실제 방문·기록에서 계산된다', () => {
   assert.equal(food[0].first, '2026-12-20T02:00:00Z');
   assert.equal(dex(data.experiences, 'sight')[0].title, '야경 보기');
   assert.deepEqual([...openQuests(data)], [['p1', 2]]);
+  assert.deepEqual([...doneQuests(data)], [['p2', 1]], '완료 퀘스트는 초록 체크 표시로');
 });
 
 test('공동 업적, 마지막 위치, 리플레이 타임라인', () => {
@@ -157,4 +158,12 @@ test('플랫폼별 지도 구현은 네이티브 모듈을 웹 번들에 섞지 
     const source = readFileSync('src/features/world/' + file, 'utf8');
     assert.ok(!source.includes('expo-file-system'), file + ' must go through platform services');
   }
+});
+
+test('추억은 날짜별로 최신순 묶음이 된다', () => {
+  const days = byDay(data.experiences);
+  assert.equal(days.length, 2);
+  assert.ok(days[0].day > days[1].day);
+  assert.equal(days.flatMap(d => d.records).length, data.experiences.length);
+  assert.ok(days[1].records[0].visited_at >= days[1].records.at(-1).visited_at);
 });

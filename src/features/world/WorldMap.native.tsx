@@ -71,8 +71,9 @@ export default function WorldMap(props: WorldMapProps) {
         <Marker key={p.id} coordinate={{ latitude: p.lat, longitude: p.lng }} anchor={{ x: 0.5, y: 1 }}
           tracksViewChanges={false} onPress={() => latest.current.onPickSaved(p.id)}>
           <View style={{ alignItems: 'center' }}>
-            {p.quests > 0 && <Text style={{ backgroundColor: '#FFD166', borderRadius: 8, paddingHorizontal: 6,
-              fontWeight: '900', color: '#5B4A5E', overflow: 'hidden' }}>!</Text>}
+            {(p.quests > 0 || p.done > 0) && <Text style={{ backgroundColor: p.quests > 0 ? '#FFD166' : '#7ACFAB',
+              borderRadius: 8, paddingHorizontal: 6, fontWeight: '900', color: p.quests > 0 ? '#5B4A5E' : '#FFFFFF',
+              overflow: 'hidden' }}>{p.quests > 0 ? '!' : '✓'}</Text>}
             <View style={{ backgroundColor: p.visited ? '#FFE08A' : categories[p.category].color, borderRadius: 20,
               borderWidth: props.selected === p.id ? 3 : 2, borderColor: props.selected === p.id ? '#FF6B8B' : '#5B4A5E', padding: 6 }}>
               <Text style={{ fontSize: 18 }}>{p.visited ? '✅' : categories[p.category].emoji}</Text>

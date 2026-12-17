@@ -16,6 +16,10 @@
 
 지도 기술 선택: Google Maps Platform 약관은 Places 데이터를 Google 지도가 아닌 지도에 표시하는 것을 금지한다. 커스텀 게임 스타일과 캐릭터 애니메이션을 위해 웹은 MapLibre + OpenStreetMap 데이터로 바꾸고, 장소 검색은 Photon(OSM), 도보 경로는 FOSSGIS OSRM(fair use, 실패 시 직선 연출)을 쓴다. 모두 키와 비용이 없다. 경로 계산은 Turf.js 대신 `motion.ts`의 작은 함수로, 애니메이션은 PixiJS·Three.js 대신 CSS 스프라이트로 처리해 번들과 모바일 Safari 부담을 줄였다. 기존 Google Places 서버 엔드포인트와 한도 RPC는 남아 있지만 앱은 더 이상 호출하지 않는다. 예전에 Google Place ID로만 저장한 장소는 좌표가 없어 지도 핀 없이 목록에만 보인다.
 
+화면 구성: 위쪽에 두 사람의 캐릭터 카드(각자 레벨·경험치)와 여행 칩, 오른쪽에 지도 도구(따라가기·내 위치), 아래 시트 머리에 게임 메뉴(탐험·퀘스트·도감·추억)가 있다. 지도 핀은 상태별로 다르다: 저장한 장소는 분류 아이콘, 진행 중 퀘스트는 노란 `!`, 퀘스트를 모두 끝낸 곳은 초록 체크, 방문한 곳은 금색 스탬프. 오후 7시부터 오전 6시까지는 밤 월드 팔레트를 쓴다. 글꼴은 OFL 라이선스의 Jua다.
+
+참고한 [waypoint](https://github.com/the-geeky-couldron/waypoint)는 GPL-3.0인 Kotlin Android 앱이라 코드·스타일·아이콘을 가져오지 않았다. MapLibre에 직접 만든 게임형 스타일을 얹는 방식, 고정된 카메라 기울기, 하단 도구 메뉴, 낮·밤 변형 같은 아이디어만 참고해 독자적으로 구현했다. 지도 색은 개발 서버 브라우저 콘솔에서 `copy(JSON.stringify(__tripquest.style()))`로 스타일 JSON을 복사해 [Maputnik](https://maputnik.github.io/editor)에서 열어 다듬은 뒤 `src/features/world/style.ts`의 팔레트에 옮기면 된다.
+
 MapLibre 6은 워커 파일을 자기 모듈 옆에서 찾기 때문에 Metro 번들에서는 경로가 사라진다. `npm install` 때 `scripts/copy-maplibre-worker.mjs`가 워커를 `public/maplibre-gl-worker.js`로 복사하고 `setWorkerUrl`이 그 파일을 가리킨다(git 제외 파일).
 
 웹 위치 기능(GPS 체크인, 실시간 추적, 위치 공유)은 브라우저 정책상 HTTPS에서만 동작한다. LAN의 http 주소로 Safari를 테스트할 때는 수동 방문 기록과 목적지 연출 이동을 사용한다.

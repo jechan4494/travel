@@ -1,3 +1,5 @@
+import { Jua_400Regular } from '@expo-google-fonts/jua';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { DataProvider } from '@/features/auth/DataProvider';
 import { StatusBar } from 'expo-status-bar';
@@ -7,6 +9,8 @@ import { light } from '@/theme/tokens';
 
 export default function Root() {
   const c = useColors();
+  // The rounded game font loads in the background; text uses the system font until it arrives.
+  useFonts({ Jua: Jua_400Regular });
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: c.bg }}>
       <StatusBar style={c === light ? 'dark' : 'light'} />

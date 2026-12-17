@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { PhotoView } from '@/features/collection/Photos';
 import { canVisit, distance } from '@/features/checkin/distance';
 import { confirmAction as confirm } from '@/lib/dialog';
 import { currentLocation, type GeoProblem } from '@/services/geo';
@@ -77,6 +78,7 @@ function SavedPlace({ place, arrived }: { place: Saved; arrived?: boolean }) {
   const mineVisited = visits.some(v => v.user_id === game.me);
   const quests = data.quests.filter(q => q.saved_id === place.id);
   const records = data.experiences.filter(e => e.saved_id === place.id);
+  const placePhotos = data.photos.filter(p => p.saved_id === place.id);
   const located = place.lat != null && place.lng != null;
   const me = game.stage.get(game.me);
   const away = located && me ? metres(me.point, [place.lng!, place.lat!]) : null;
@@ -110,6 +112,9 @@ function SavedPlace({ place, arrived }: { place: Saved; arrived?: boolean }) {
   return <>
     {arrived && <Card tone="butter"><P bold>🎉 도착했어요! 체크인하고 오늘의 이야기를 남겨요.</P></Card>}
     <H>{cat.emoji} {title}</H>
+    {placePhotos.length > 0 && <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
+      {placePhotos.map(p => <PhotoView key={p.id} photo={p} thumb />)}
+    </ScrollView>}
     <P soft>{cat.label}{place.label && place.name ? ' · ' + place.name : ''}{away != null ? ` · 내 캐릭터에서 ${away < 1000 ? Math.round(away) + 'm' : (away / 1000).toFixed(1) + 'km'}` : ''}</P>
     <P soft>{visits.length ? '🏅 ' + visits.map(v => member(data, v.user_id) + (v.manual ? '(수동)' : '(GPS)')).join(', ') + ' 방문' : '아직 아무도 방문하지 않았어요'}</P>
     {!located && <P soft>이전 버전에서 저장한 Google 장소라 지도 좌표가 없어요.</P>}

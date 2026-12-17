@@ -26,7 +26,8 @@ export type Experience = Entry & {
 };
 export type Hat = 'none' | 'cap' | 'ribbon' | 'flower' | 'beanie' | 'crown';
 export type Avatar = { body: string; accent: string; hat: Hat };
-export type Member = { user_id: string; nickname: string | null; avatar: Avatar | null };
+/** xp is per member (added by 202612180001); older snapshots omit it. */
+export type Member = { user_id: string; nickname: string | null; avatar: Avatar | null; xp?: number };
 export type Visit = Entry & { saved_id: string; memo: string; manual: boolean };
 export type Snapshot = {
   members: Member[];

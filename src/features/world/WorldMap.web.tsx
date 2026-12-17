@@ -9,7 +9,7 @@ import type { WorldMapProps } from './map-types';
 import { facing, metres, sideBySide, type LngLat, type Pose } from './motion';
 import { fromTile, tileRef, type Picked } from './places';
 import type { Actor, Frame } from './stage';
-import { worldStyle } from './style';
+import { worldStyle, worldTime } from './style';
 
 // The bundled library cannot find its worker next to itself; scripts/copy-maplibre-worker.mjs serves it from the web root.
 if (typeof location !== 'undefined') setWorkerUrl(new URL('/maplibre-gl-worker.js', location.origin).href);
@@ -94,7 +94,7 @@ export default function WorldMap(props: WorldMapProps) {
     if (!container.current) return;
     injectCss();
     const map = new MapLibre({
-      container: container.current, style: worldStyle() as StyleSpecification,
+      container: container.current, style: worldStyle(worldTime()) as StyleSpecification,
       center: latest.current.home, zoom: 15.6, pitch: 42, bearing: -12, maxPitch: 60,
       // Attribution is shown in the sheet header (World.tsx) so the sheet never covers it.
       attributionControl: false,
@@ -137,8 +137,11 @@ export default function WorldMap(props: WorldMapProps) {
           'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 0.3], 'text-optional': true,
           'symbol-sort-key': ['case', ['get', 'selected'], 1, 0] },
         paint: { 'text-color': '#5B4A5E', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2 } });
-      map.addLayer({ id: 'saved-quests', type: 'symbol', source: 'saved', filter: ['>', ['get', 'quests'], 0],
-        layout: { 'icon-image': 'quest-mark', 'icon-anchor': 'bottom', 'icon-offset': [17, -40], 'icon-allow-overlap': true } });
+      // Open quests show "!", places whose quests are all done show a green check.
+      map.addLayer({ id: 'saved-quests', type: 'symbol', source: 'saved',
+        filter: ['any', ['>', ['get', 'quests'], 0], ['>', ['get', 'done'], 0]],
+        layout: { 'icon-image': ['case', ['>', ['get', 'quests'], 0], 'quest-mark', 'quest-done'],
+          'icon-anchor': 'bottom', 'icon-offset': [17, -40], 'icon-allow-overlap': true } });
       ready.current = true;
       sync();
     });

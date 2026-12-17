@@ -7,6 +7,8 @@ export const g = {
   pink: '#FF8FAB', pinkSoft: '#FFE3EB', mint: '#5DBB94', mintSoft: '#DDF3E8', sky: '#6FA8D0', skySoft: '#E1F0FA',
   butter: '#FFC94D', butterSoft: '#FFF3CC', lilac: '#9D8DF1', lilacSoft: '#ECE8FD', shadow: '#E3CDB3',
 };
+/** Rounded Korean display font (OFL, loaded in app/_layout.tsx). */
+export const font = 'Jua';
 export type Tone = 'pink' | 'mint' | 'sky' | 'butter' | 'lilac' | 'plain';
 const tones: Record<Tone, { bg: string; edge: string; fg: string }> = {
   pink: { bg: '#FF9DB6', edge: '#E57393', fg: '#FFFFFF' },
@@ -29,7 +31,7 @@ export function Btn({ label, onPress, tone = 'pink', disabled, small, grow }: {
         <View style={{ backgroundColor: t.bg, borderRadius: 16, borderBottomWidth: pressed ? 1 : 4,
           borderColor: t.edge, borderWidth: tone === 'plain' ? 1.5 : 0, paddingVertical: small ? 8 : 12,
           paddingHorizontal: small ? 12 : 16, alignItems: 'center' }}>
-          <Text style={{ color: t.fg, fontWeight: '800', fontSize: small ? 13 : 15 }}>{label}</Text>
+          <Text style={{ color: t.fg, fontFamily: font, fontSize: small ? 14 : 16 }}>{label}</Text>
         </View>
       )}
     </Pressable>
@@ -51,7 +53,7 @@ export function Fab({ emoji, label, onPress, active, badge }: {
           <Text style={{ color: '#FFF', fontSize: 11, fontWeight: '900' }}>{badge}</Text>
         </View>}
       </View>
-      <Text style={{ fontSize: 10, fontWeight: '800', color: g.ink, marginTop: 2, backgroundColor: 'rgba(255,248,236,0.85)',
+      <Text style={{ fontSize: 11, fontFamily: font, color: g.ink, marginTop: 2, backgroundColor: 'rgba(255,248,236,0.85)',
         borderRadius: 6, paddingHorizontal: 4, overflow: 'hidden' }}>{label}</Text>
     </Pressable>
   );
@@ -63,7 +65,7 @@ export function Chip({ label, active, onPress, tone = 'lilac' }: { label: string
     <Pressable accessibilityRole="button" accessibilityState={{ selected: !!active }} onPress={onPress}
       style={{ backgroundColor: active ? t.bg : g.paper, borderColor: active ? t.edge : g.line, borderWidth: 1.5,
         borderRadius: 14, paddingHorizontal: 12, paddingVertical: 7 }}>
-      <Text style={{ color: active ? t.fg : g.ink, fontWeight: '700', fontSize: 13 }}>{label}</Text>
+      <Text style={{ color: active ? t.fg : g.ink, fontFamily: font, fontSize: 14 }}>{label}</Text>
     </Pressable>
   );
 }
@@ -71,9 +73,10 @@ export function Chip({ label, active, onPress, tone = 'lilac' }: { label: string
 export const Row = ({ children, style }: { children: ReactNode; style?: ViewStyle }) =>
   <View style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }, style]}>{children}</View>;
 export const H = ({ children }: { children: ReactNode }) =>
-  <Text accessibilityRole="header" style={{ color: g.ink, fontSize: 20, fontWeight: '900' }}>{children}</Text>;
+  <Text accessibilityRole="header" style={{ color: g.ink, fontSize: 22, fontFamily: font }}>{children}</Text>;
 export const P = ({ children, soft, bold }: { children: ReactNode; soft?: boolean; bold?: boolean }) =>
-  <Text style={{ color: soft ? g.soft : g.ink, fontSize: 14, lineHeight: 20, fontWeight: bold ? '800' : '500' }}>{children}</Text>;
+  <Text style={{ color: soft ? g.soft : g.ink, fontSize: bold ? 15 : 14, lineHeight: 21,
+    ...(bold ? { fontFamily: font } : { fontWeight: '500' as const }) }}>{children}</Text>;
 
 export function Card({ children, tone = 'plain' }: { children: ReactNode; tone?: 'plain' | 'pink' | 'mint' | 'sky' | 'butter' | 'lilac' }) {
   const bg = { plain: g.paper, pink: g.pinkSoft, mint: g.mintSoft, sky: g.skySoft, butter: g.butterSoft, lilac: g.lilacSoft }[tone];
@@ -115,7 +118,7 @@ export function Meter({ value, color = g.pink }: { value: number; color?: string
 
 export type Snap = 'peek' | 'half' | 'full';
 const sheetHeights = (height: number): Record<Snap, number> =>
-  ({ peek: 150, half: Math.round(height * 0.5), full: Math.round(height * 0.86) });
+  ({ peek: 132, half: Math.round(height * 0.5), full: Math.round(height * 0.86) });
 
 /** Draggable bottom sheet that leaves as much of the map visible as possible. */
 export function Sheet({ snap, onSnap, header, children }: {

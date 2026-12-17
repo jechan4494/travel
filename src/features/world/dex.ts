@@ -112,3 +112,23 @@ export function openQuests(data: Pick<Snapshot, 'quests'>) {
   }
   return counts;
 }
+
+/** Number of completed quests attached to each place (for the green check marker). */
+export function doneQuests(data: Pick<Snapshot, 'quests'>) {
+  const counts = new Map<string, number>();
+  for (const q of data.quests) {
+    if (q.saved_id && q.status === 'COMPLETED') counts.set(q.saved_id, (counts.get(q.saved_id) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** Records grouped by local day, newest first, for the memories panel. */
+export function byDay(experiences: Experience[]) {
+  const days = new Map<string, Experience[]>();
+  for (const e of [...experiences].sort((a, b) => b.visited_at.localeCompare(a.visited_at))) {
+    const d = new Date(e.visited_at);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    days.set(key, [...(days.get(key) ?? []), e]);
+  }
+  return [...days.entries()].map(([day, records]) => ({ day, records }));
+}

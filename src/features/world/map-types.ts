@@ -6,7 +6,8 @@ import type { Stage } from './stage';
 
 export type MapPlace = {
   id: string; name: string; category: Category; lat: number; lng: number;
-  visited: boolean; quests: number; favorite: boolean;
+  /** quests: unfinished quests here; done: completed quests here. */
+  visited: boolean; quests: number; done: number; favorite: boolean;
 };
 
 export type WorldMapProps = {

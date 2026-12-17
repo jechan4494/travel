@@ -9,17 +9,19 @@ import { useUser } from '@/features/auth/user';
 import { read, remember } from '@/services/offline';
 import { member, type Quest } from '@/types/adventure';
 import { avatarOf } from './characters';
-import { lastSpot, located, openQuests, stamps } from './dex';
+import { doneQuests, lastSpot, located, openQuests, stamps } from './dex';
 import { GameContext, useToast, type Game, type Panel, type Reward } from './game';
 import { gpsMessage, useGps, useLiveShare } from './live';
 import type { MapPlace } from './map-types';
 import { metres, type LngLat } from './motion';
 import { cityCentre, walkingRoute } from './network';
 import { categories, type Picked } from './places';
+import { Dock, PartyHud, type Hero } from './Hud';
 import { Panels, panelTitle } from './panels/Panels';
 import { RewardBurst } from './Reward';
 import { Stage } from './stage';
-import { Fab, Meter, Sheet, g, type Snap } from './ui';
+import { worldStyle, worldTime } from './style';
+import { Fab, Sheet, font, g, type Snap } from './ui';
 import WorldMap from './WorldMap';
 
 const SEOUL: LngLat = [126.978, 37.5665];
@@ -34,7 +36,8 @@ export default function World() {
   const params = useLocalSearchParams<{ place?: string }>();
   // Development-only handle for driving the stage from browser devtools.
   useEffect(() => {
-    if (__DEV__ && Platform.OS === 'web') (globalThis as { __tripquest?: unknown }).__tripquest = { stage };
+    if (__DEV__ && Platform.OS === 'web') (globalThis as { __tripquest?: unknown }).__tripquest = {
+      stage, style: () => worldStyle(worldTime()) };
   }, [stage]);
 
   const [panel, setPanel] = useState<Panel>({ type: 'home' });
@@ -136,10 +139,12 @@ export default function World() {
 
   const visited = useMemo(() => new Set(data ? stamps(data).map(s => s.place.id) : []), [data]);
   const quests = useMemo(() => data ? openQuests(data) : new Map<string, number>(), [data]);
+  const finished = useMemo(() => data ? doneQuests(data) : new Map<string, number>(), [data]);
   const places: MapPlace[] = useMemo(() => (data?.places ?? []).filter(located).map(p => ({
     id: p.id, name: p.label || p.name || categories[p.category].label, category: p.category,
-    lat: p.lat, lng: p.lng, visited: visited.has(p.id), quests: quests.get(p.id) ?? 0, favorite: p.favorite,
-  })), [data?.places, visited, quests]);
+    lat: p.lat, lng: p.lng, visited: visited.has(p.id), quests: quests.get(p.id) ?? 0,
+    done: finished.get(p.id) ?? 0, favorite: p.favorite,
+  })), [data?.places, visited, quests, finished]);
 
   // Deep link from other screens (e.g. the itinerary) shows that place until the player opens something else.
   const [linkSeen, setLinkSeen] = useState<string | undefined>();
@@ -204,7 +209,13 @@ export default function World() {
     },
   };
 
-  const lv = data ? level(data.xp) : null;
+  // Me first, then my partner. Per-member XP comes from the snapshot; older servers only send the trip total.
+  const heroes: Hero[] = data && me ? data.members.map((m, i) => ({
+    id: m.user_id, name: m.nickname || (m.user_id === me ? '나' : '파트너'), avatar: avatarOf(m, i),
+    xp: m.xp ?? data.xp, me: m.user_id === me, live: live.partners.includes(m.user_id),
+  })).sort((a, b) => Number(b.me) - Number(a.me))
+    : [{ id: 'guest', name: '나', avatar: avatarOf(undefined, 0), xp: null, me: true, live: false }];
+  const together = data ? level(data.xp) : null;
   const closeReward = useCallback(() => setReward(null), []);
   const pending = data ? data.quests.filter(q => q.status !== 'COMPLETED' && q.status !== 'SKIPPED').length : 0;
 
@@ -224,26 +235,26 @@ export default function World() {
             open({ type: 'place', picked: { name: '', category: 'other', lat, lng, osm_ref: null } });
           }} />
 
-        {/* HUD */}
-        <View pointerEvents="box-none" style={{ position: 'absolute', top: insets.top + 8, left: 12, right: 12,
-          flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="여행 선택" onPress={() => router.push('/trips')}
-            style={{ flexShrink: 1, backgroundColor: g.paper, borderRadius: 18, borderWidth: 2, borderColor: g.line,
-              paddingHorizontal: 12, paddingVertical: 8, gap: 4, minWidth: 150, maxWidth: 300 }}>
-            <Text numberOfLines={1} style={{ color: g.ink, fontWeight: '900', fontSize: 15 }}>
-              🗺️ {trip ? trip.name : me ? '여행을 골라 주세요' : 'TripQuest'} ▾
-            </Text>
-            {lv && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Text style={{ color: '#C98A00', fontWeight: '900', fontSize: 12 }}>Lv.{lv.rank}</Text>
-              <Meter value={lv.fraction} color={g.butter} />
-              <Text style={{ color: g.soft, fontSize: 11, fontWeight: '700' }}>{lv.points}/500</Text>
-            </View>}
-          </Pressable>
-          <View style={{ flex: 1 }} />
-          <Fab emoji="⚙️" label="설정" onPress={() => router.push('/settings')} />
+        {/* HUD: trip, the two explorers, settings. Map tools sit on the right edge. */}
+        <View pointerEvents="box-none" style={{ position: 'absolute', top: insets.top + 8, left: 10, right: 10, gap: 8 }}>
+          <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="여행 선택" onPress={() => router.push('/trips')}
+              style={{ flexShrink: 1, backgroundColor: 'rgba(255,253,247,0.94)', borderRadius: 16, borderWidth: 2,
+                borderColor: g.line, paddingHorizontal: 12, paddingVertical: 6 }}>
+              <Text numberOfLines={1} style={{ color: g.ink, fontFamily: font, fontSize: 15 }}>
+                🗺️ {trip ? trip.name : me ? '여행을 골라 주세요' : 'TripQuest'} ▾
+                {together ? <Text style={{ color: '#C98A00', fontSize: 12 }}>{'  '}👫 Lv.{together.rank}</Text> : null}
+              </Text>
+            </Pressable>
+            <View style={{ flex: 1 }} />
+            <Fab emoji="⚙️" label="설정" onPress={() => router.push('/settings')} />
+          </View>
+          <View pointerEvents="box-none" style={{ flexDirection: 'row' }}>
+            <PartyHud heroes={heroes} onPress={() => ready ? open({ type: 'party' }) : open({ type: 'home' })} />
+          </View>
         </View>
 
-        <View pointerEvents="box-none" style={{ position: 'absolute', right: 12, top: insets.top + 78, gap: 10 }}>
+        <View pointerEvents="box-none" style={{ position: 'absolute', right: 10, top: insets.top + 140, gap: 10 }}>
           <Fab emoji="🎯" label="따라가기" active={follow} onPress={() => {
             const next = !follow;
             setFollow(next);
@@ -252,20 +263,19 @@ export default function World() {
           }} />
           <Fab emoji="📡" label={gps.state === 'on' && gps.fix?.accuracy != null ? '±' + Math.round(gps.fix.accuracy) + 'm'
             : gps.state === 'asking' || gps.state === 'weak' ? '찾는 중' : '내 위치'} active={gpsOn} onPress={() => switchGps(!gpsOn)} />
-          {ready && <>
-            <Fab emoji="📜" label="퀘스트" badge={pending} onPress={() => open({ type: 'quests' })} />
-            <Fab emoji="📖" label="도감" onPress={() => open({ type: 'dex' })} />
-            <Fab emoji="👫" label="파티" badge={live.partners.length || undefined} onPress={() => open({ type: 'party' })} />
-          </>}
         </View>
 
-        <Toast top={insets.top + 76} extra={gpsOn ? gpsNotice : ''} />
+        <Toast top={insets.top + 140} extra={gpsOn ? gpsNotice : ''} />
 
-        <Sheet snap={shownSnap} onSnap={resize} header={<View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text style={{ color: g.ink, fontWeight: '900', fontSize: 16, flex: 1 }}>{panelTitle(shownPanel)}</Text>
-          <Text accessibilityRole="link" onPress={() => Linking.openURL('https://www.openstreetmap.org/copyright')}
-            style={{ color: g.soft, fontSize: 10 }}>
-            © OpenStreetMap{Platform.OS === 'web' ? ' · OpenFreeMap · OpenMapTiles' : ''}</Text>
+        <Sheet snap={shownSnap} onSnap={resize} header={<View style={{ gap: 4 }}>
+          <Dock panel={shownPanel} badge={pending} disabled={!ready} onOpen={next => open(next)} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={{ color: g.ink, fontFamily: font, fontSize: 15, flex: 1 }}>
+              {['home', 'quests', 'dex', 'memories'].includes(shownPanel.type) ? '' : panelTitle(shownPanel)}</Text>
+            <Text accessibilityRole="link" onPress={() => Linking.openURL('https://www.openstreetmap.org/copyright')}
+              style={{ color: g.soft, fontSize: 9 }}>
+              © OpenStreetMap{Platform.OS === 'web' ? ' · OpenFreeMap · OpenMapTiles' : ''}</Text>
+          </View>
         </View>}>
           <Panels panel={shownPanel} sharing={sharing} setSharing={setSharing} gpsOn={gpsOn} setGpsOn={switchGps}
             partners={live.partners} />

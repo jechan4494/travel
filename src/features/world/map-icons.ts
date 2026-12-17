@@ -69,6 +69,18 @@ function questMark() {
   return c;
 }
 
+function questDone() {
+  const { c, ctx } = canvas(24, 28);
+  ctx.fillStyle = '#7ACFAB'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(2, 2, 20, 18, 7);
+  ctx.moveTo(9, 20); ctx.lineTo(12, 26); ctx.lineTo(15, 20);
+  ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(7, 11); ctx.lineTo(11, 15); ctx.lineTo(17, 7); ctx.stroke();
+  return c;
+}
+
 function searchPin() {
   const { c, ctx } = canvas(30, 30);
   ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = '#9D8DF1'; ctx.lineWidth = 3;
@@ -97,6 +109,7 @@ function draw(id: string): HTMLCanvasElement | null {
   const cats = Object.keys(categories) as Category[];
   if (id === 'tree-tile') return trees();
   if (id === 'quest-mark') return questMark();
+  if (id === 'quest-done') return questDone();
   if (id === 'search-pin') return searchPin();
   const poiMatch = id.match(/^poi-(\w+)$/);
   if (poiMatch && cats.includes(poiMatch[1] as Category)) return poi(poiMatch[1] as Category);

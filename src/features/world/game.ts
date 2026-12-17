@@ -15,7 +15,8 @@ export type Panel =
   | { type: 'record'; saved?: string | null; quest?: Quest | null; kind?: RecordKind; existing?: Experience }
   | { type: 'dex' }
   | { type: 'party' }
-  | { type: 'replay' };
+  | { type: 'replay' }
+  | { type: 'memories' };
 
 export type Reward = { title: string; lines: string[]; xp?: number; levelUp?: boolean };
 

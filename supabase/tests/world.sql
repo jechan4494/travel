@@ -113,4 +113,18 @@ begin
  exception when insufficient_privilege then null;
  end;
 end $$;
+
+-- Per-member XP: A earned 100 for the quest, B nothing.
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000021',true);
+do $$
+declare t uuid:=(select id from ids where name='trip'); s jsonb; q jsonb;
+begin
+ s:=public.trip_snapshot(t);
+ q:=(select x from jsonb_array_elements(s->'quests') x where x->>'name'='라멘 먹기');
+ perform public.trip_action(t,gen_random_uuid(),'quest_status',jsonb_build_object('id',q->>'id','revision',(q->>'revision')::int,'status','COMPLETED'));
+ s:=public.trip_snapshot(t);
+ if (select (m->>'xp')::int from jsonb_array_elements(s->'members') m where m->>'user_id'='00000000-0000-4000-8000-000000000021')<>100
+   or (select (m->>'xp')::int from jsonb_array_elements(s->'members') m where m->>'user_id'='00000000-0000-4000-8000-000000000022')<>0
+   or (s->>'xp')::int<>100 then raise exception 'member xp: %', s->'members'; end if;
+end $$;
 rollback;

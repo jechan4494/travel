@@ -49,7 +49,7 @@ export function PhotoButton({ state, saved, cover = false }: {
     disabled={loading || state.busy} onPress={upload} />;
 }
 
-export function PhotoView({ photo }: { photo?: Photo }) {
+export function PhotoView({ photo, thumb }: { photo?: Photo; thumb?: boolean }) {
   const query = useQuery({
     queryKey: ['photo', photo?.path], enabled: !!photo, staleTime: 240000, refetchInterval: 240000,
     queryFn: async () => {
@@ -61,5 +61,5 @@ export function PhotoView({ photo }: { photo?: Photo }) {
   });
   if (query.isError) return <Copy>사진을 불러오지 못했어요.</Copy>;
   return query.data ? <Image source={{ uri: query.data }} accessibilityLabel="여행 사진"
-    style={{ width: '100%', aspectRatio: 1.6, borderRadius: 16 }} /> : null;
+    style={thumb ? { width: 150, height: 110, borderRadius: 14 } : { width: '100%', aspectRatio: 1.6, borderRadius: 16 }} /> : null;
 }
