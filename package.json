@@ -6,14 +6,15 @@
   "scripts": {
     "start": "expo start",
     "web": "expo start --web --host lan",
-    "build:web": "expo export --platform web",
+    "build:web": "node scripts/copy-maplibre-worker.mjs && expo export --platform web",
     "verify:server": "node --env-file-if-exists=.env scripts/verify-server.mjs",
     "lint": "eslint app src",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs",
     "verify:offline": "npm test && python -m unittest server.test_services server.test_commands server.test_contract",
     "format": "prettier --write app src tests",
-    "check": "npm run typecheck && npm run lint && npm test"
+    "check": "npm run typecheck && npm run lint && npm test",
+    "postinstall": "node scripts/copy-maplibre-worker.mjs"
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.19",
@@ -33,6 +34,7 @@
     "expo-secure-store": "~58.0.4",
     "expo-status-bar": "~58.0.6",
     "expo-system-ui": "~58.0.7",
+    "maplibre-gl": "6.20.0",
     "react": "19.3.0",
     "react-dom": "^19.3.0",
     "react-native": "0.88.2",

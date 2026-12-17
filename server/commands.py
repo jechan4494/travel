@@ -1,8 +1,12 @@
 """Validation shared by all FastAPI trip actions before calling PostgREST."""
-from datetime import date, time
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
+import math
 import re
+
+CATEGORIES = ("food", "cafe", "sight", "shop", "other")
+HATS = ("none", "cap", "ribbon", "flower", "beanie", "crown")
 
 
 def check(condition):
@@ -36,10 +40,13 @@ def validate_action(operation, payload):
 
     try:
         if operation in ("remove_member", "quest_edit", "quest_delete", "quest_status",
-                         "item_done", "item_delete", "expense_delete", "note_delete", "place"):
+                         "item_done", "item_delete", "expense_delete", "note_delete", "place",
+                         "spot_delete", "record_edit", "record_delete"):
             uid(payload.get("id"))
         if operation in ("visit", "schedule") or payload.get("saved_id") is not None:
             uid(payload.get("saved_id"))
+        if payload.get("quest_id") is not None:
+            uid(payload.get("quest_id"))
         if operation in ("schedule", "reorder") or payload.get("day") is not None:
             day = payload.get("day")
             check(isinstance(day, str) and date.fromisoformat(day).isoformat() == day)
@@ -84,6 +91,45 @@ def validate_action(operation, payload):
             uid(parts[0])
             uid(parts[1])
             uid(parts[2][:-4])
+        if operation == "spot":
+            text("name", 80)
+            check(payload.get("category") in CATEGORIES)
+            for key, limit in (("lat", 90), ("lng", 180)):
+                value = payload.get(key)
+                check(type(value) in (int, float) and math.isfinite(value) and -limit <= value <= limit)
+            ref = payload.get("osm_ref")
+            check(ref is None or (isinstance(ref, str) and re.fullmatch(r"[A-Za-z0-9:._,-]{1,96}", ref)))
+        if operation == "place" and "category" in payload:
+            check(payload["category"] in CATEGORIES)
+        if operation in ("record", "record_edit"):
+            check(payload.get("kind") in ("food", "sight", "shop", "other"))
+            check(type(payload.get("together")) is bool)
+            if payload.get("title") is not None:
+                text("title", 80)
+            if payload.get("body") is not None:
+                check(isinstance(payload["body"], str) and len(payload["body"]) <= 2000)
+            if payload.get("rating") is not None:
+                integer("rating", 1, 5)
+            if payload.get("amount") is not None or payload.get("currency") is not None:
+                decimal("amount", 3)
+                check(isinstance(payload.get("currency"), str) and re.fullmatch("[A-Z]{3}", payload["currency"]))
+            if payload.get("manual") is not None:
+                check(type(payload["manual"]) is bool)
+            if payload.get("visited_at") is not None:
+                value = payload["visited_at"]
+                check(isinstance(value, str) and len(value) <= 40)
+                moment = datetime.fromisoformat(value)
+                check(moment.tzinfo is not None)
+                check(datetime(2000, 1, 1, tzinfo=timezone.utc) <= moment
+                      <= datetime.now(timezone.utc) + timedelta(days=2))
+        if operation == "avatar":
+            avatar = payload.get("avatar")
+            check(isinstance(avatar, dict) and set(avatar) <= {"body", "accent", "hat"} and len(payload) == 1)
+            for key in ("body", "accent"):
+                check(isinstance(avatar.get(key), str) and re.fullmatch("#[0-9A-Fa-f]{6}", avatar[key]))
+            check(avatar.get("hat") in HATS)
+        if operation == "photo" and payload.get("experience_id") is not None:
+            uid(payload["experience_id"])
         if operation == "nickname":
             text("name", 40)
         if operation == "note":
@@ -94,6 +140,7 @@ def validate_action(operation, payload):
         for key in ("memo", "description", "label"):
             if key in payload:
                 check(isinstance(payload[key], str) and len(payload[key]) <= (80 if key == "label" else 2000))
-        check(not ({"user_id", "owner_id", "trip_id", "delta", "xp", "participants"} & payload.keys()))
+        check(not ({"user_id", "owner_id", "trip_id", "delta", "xp", "participants", "created_by"}
+                   & payload.keys()))
     except (TypeError, KeyError, ValueError, OverflowError):
         raise ValueError("invalid command") from None

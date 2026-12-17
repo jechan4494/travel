@@ -1,19 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { tabs } from '../src/constants/navigation.ts';
+import { screens } from '../src/constants/navigation.ts';
 import { palette, light } from '../src/theme/tokens.ts';
 
-test('탭 순서와 라우트별 화면 연결', () => {
-  assert.deepEqual(tabs.map(([, label]) => label), ['탐험', '퀘스트', '일정', '경비', '도감']);
-  assert.equal(new Set(tabs.map(([name]) => name)).size, 5);
-  tabs.forEach(([name], index) => {
-    const route = readFileSync(`app/(tabs)/${name}.tsx`, 'utf8');
+test('지도가 첫 화면이고 보조 화면은 모달 라우트로 연결된다', () => {
+  assert.ok(!existsSync('app/(tabs)'), '탭 레이아웃 없이 지도 중심으로 시작한다');
+  assert.match(readFileSync('app/index.tsx', 'utf8'), /features\/world\/World/);
+  assert.deepEqual(screens.map(([, label]) => label), ['추억 앨범', '일정', '경비']);
+  const layout = readFileSync('app/_layout.tsx', 'utf8');
+  for (const [name] of [...screens, ['trips']]) {
+    const route = readFileSync(`app/${name}.tsx`, 'utf8');
     const path = route.match(/from '@\/(.+)'/)[1];
-    const screen = readFileSync(`src/${path}.tsx`, 'utf8');
-    if (index === 0) assert.ok(screen.includes('@/features/trips/TripList'));
-    else assert.ok(screen.includes(`tab={tabs[${index}]}`));
-  });
+    assert.ok(existsSync(`src/${path}.tsx`), name);
+    assert.match(layout, new RegExp(`name="${name}" options=\{\{ presentation: 'modal' \}\}`));
+  }
   for (const name of ['trip', 'settings']) assert.ok(existsSync(`app/${name}/index.tsx`));
 });
 

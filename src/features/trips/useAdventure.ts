@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
-import { Alert } from 'react-native';
-import { api, configured } from '@/services/api';
+import { notify } from '@/lib/dialog';
+import { ApiError, api, configured } from '@/services/api';
 import { enqueue, pending, read, remember } from '@/services/offline';
 import { useTripId } from '@/stores/selection';
 import type { Command, Operation, Outcome, Snapshot } from '@/types/adventure';
+import { queueable } from './retry';
 import { useTrips } from './useTrips';
 
 export function useActive() {
@@ -40,9 +41,8 @@ export function useAdventure(explicit?: string) {
       try {
         return await send(trip.id, command);
       } catch (error) {
-        if (command.operation !== 'quest_status' || command.payload.status !== 'COMPLETED' ||
-          !(error instanceof Error) || (!['TypeError', 'AbortError'].includes(error.name) &&
-            !/^HTTP 50[234]$/.test(error.message))) throw error;
+        // Only completions are queued, and only when the server was unreachable or briefly down.
+        if (!queueable(command.operation, command.payload.status, error instanceof ApiError ? error.status : undefined)) throw error;
         enqueue(key, command);
         client.setQueryData(['queue', key], pending(key));
         return { queued: true } as Outcome;
@@ -56,8 +56,8 @@ export function useAdventure(explicit?: string) {
     try {
       return await mutation.mutateAsync({ operation, payload, request_id: randomUUID() });
     } catch (error) {
-      const conflict = error instanceof Error && error.message === 'HTTP 409';
-      Alert.alert(conflict ? '다른 변경이 먼저 저장됐어요' : '저장하지 못했어요',
+      const conflict = error instanceof ApiError && error.status === 409;
+      notify(conflict ? '다른 변경이 먼저 저장됐어요' : '저장하지 못했어요',
         conflict ? '최신 정보를 확인하고 다시 시도하세요.' : '입력값, 연결 상태와 권한을 확인하세요.');
       return null;
     }

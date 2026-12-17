@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, Text } from 'react-native';
+import { Text } from 'react-native';
+import { confirmAction, notify } from '@/lib/dialog';
 import { useQueryClient } from '@tanstack/react-query';
 import { Card, Copy, Row } from '@/components/Adventure';
 import { Action, Field } from '@/components/Controls';
@@ -22,7 +23,7 @@ export function Party({ state }: { state: Adventure }) {
       select(state.id, trip);
       await client.invalidateQueries({ queryKey: ['trips', state.id] });
       setCode('');
-    } catch { Alert.alert('참여 실패', '연결과 코드 유효기간, 기존 참여 여부를 확인하세요.'); }
+    } catch { notify('참여 실패', '연결과 코드 유효기간, 기존 참여 여부를 확인하세요.'); }
     finally { setJoining(false); }
   }
   return <>
@@ -47,9 +48,8 @@ function Members({ state: { id, trip, data, busy, act } }: { state: Adventure })
     {data.members.map(m => <Row key={m.user_id}>
       <Copy>{member(data, m.user_id)} {m.user_id === id && '· 나'} {m.user_id === trip.owner_id && '· 소유자'}</Copy>
       {owner && m.user_id !== id && <Action secondary title="제외" disabled={busy} onPress={() =>
-        Alert.alert('멤버를 제외할까요?', '이 여행에 대한 접근이 중지됩니다.', [
-          { text: '취소' }, { text: '제외', style: 'destructive', onPress: () => void act('remove_member', { id: m.user_id }) },
-        ])} />}
+        confirmAction('멤버를 제외할까요?', '이 여행에 대한 접근이 중지됩니다.',
+          () => void act('remove_member', { id: m.user_id }), '제외')} />}
     </Row>)}
     <Field label="내 여행 별명" maxLength={40} value={name} onChangeText={setName} />
     <Action title="별명 저장" secondary disabled={busy || !name.trim()} onPress={() => act('nickname', { name })} />

@@ -1,0 +1,286 @@
+import * as Haptics from 'expo-haptics';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Linking, Platform, Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { level } from '@/features/gamification/rules';
+import { useAdventure, type Ready } from '@/features/trips/useAdventure';
+import { useUser } from '@/features/auth/user';
+import { read, remember } from '@/services/offline';
+import { member, type Quest } from '@/types/adventure';
+import { avatarOf } from './characters';
+import { lastSpot, located, openQuests, stamps } from './dex';
+import { GameContext, useToast, type Game, type Panel, type Reward } from './game';
+import { useGps, useLiveShare } from './live';
+import type { MapPlace } from './map-types';
+import type { LngLat } from './motion';
+import { cityCentre, walkingRoute } from './network';
+import { categories, type Picked } from './places';
+import { Panels, panelTitle } from './panels/Panels';
+import { RewardBurst } from './Reward';
+import { Stage } from './stage';
+import { Fab, Meter, Sheet, g, type Snap } from './ui';
+import WorldMap from './WorldMap';
+
+const SEOUL: LngLat = [126.978, 37.5665];
+const buzz = () => void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+
+export default function World() {
+  const me = useUser();
+  const state = useAdventure();
+  const { trip, data } = state;
+  const insets = useSafeAreaInsets();
+  const stage = useMemo(() => new Stage(), []);
+  const params = useLocalSearchParams<{ place?: string }>();
+  // Development-only handle for driving the stage from browser devtools.
+  useEffect(() => {
+    if (__DEV__ && Platform.OS === 'web') (globalThis as { __tripquest?: unknown }).__tripquest = { stage };
+  }, [stage]);
+
+  const [panel, setPanel] = useState<Panel>({ type: 'home' });
+  const [snap, setSnap] = useState<Snap>('peek');
+  const [follow, setFollow] = useState(false);
+  const [results, setResults] = useState<Picked[]>([]);
+  const [center, setCenter] = useState<LngLat | null>(null);
+  const [reward, setReward] = useState<Reward | null>(null);
+  const toast = useToast(s => s.show);
+  const [gpsOn, setGpsOn] = useState(false);
+  // Location sharing is an explicit per-trip opt-in remembered on this device.
+  const sharingKey = 'share-' + me + '-' + trip?.id;
+  const [sharingChoice, setSharingChoice] = useState<Record<string, boolean>>({});
+  const sharing = sharingChoice[sharingKey] ?? read<boolean>(sharingKey) === true;
+  const setSharing = useCallback((on: boolean) => {
+    remember(sharingKey, on);
+    setSharingChoice(prev => ({ ...prev, [sharingKey]: on }));
+  }, [sharingKey]);
+
+  // Where the world opens: my last stamp, any saved place, the trip city, then Seoul.
+  const [cities, setCities] = useState<Record<string, LngLat>>({});
+  const city = trip ? cities[trip.id] ?? read<LngLat>('centre-' + trip.id) ?? null : null;
+  useEffect(() => {
+    if (!trip || city) return;
+    let live = true;
+    cityCentre(trip.city, trip.country).then(c => {
+      if (!c || !live) return;
+      remember('centre-' + trip.id, c);
+      setCities(prev => ({ ...prev, [trip.id]: c }));
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [trip, city]);
+  const mine = data && me ? lastSpot(data, me) : undefined;
+  const anyPlace = data?.places.find(located);
+  const home: LngLat = mine ? [mine.lng!, mine.lat!] : anyPlace ? [anyPlace.lng!, anyPlace.lat!] : city ?? SEOUL;
+
+  const focusOn = useCallback((point: LngLat, zoom?: number) => stage.look(point, zoom), [stage]);
+  // Re-centre once per trip as better information arrives (snapshot, then geocoded city).
+  const homeShown = useRef('');
+  const homeKey = home.join(',') + trip?.id;
+  const homeStage = (trip?.id ?? '') + (data ? 'd' : '') + (city ? 'c' : '');
+  useEffect(() => {
+    if (homeShown.current === homeStage) return;
+    homeShown.current = homeStage;
+    focusOn(home, 15.6);
+  }, [homeStage]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Members become characters; each starts at the last place they visited.
+  const placed = useRef('');
+  useEffect(() => {
+    const cast = data && me ? data.members.map((m, i) => ({
+      id: m.user_id, avatar: avatarOf(m, i), me: m.user_id === me,
+      name: m.nickname || (m.user_id === me ? '나' : '파트너'),
+    })) : [{ id: me || 'guest', name: '나', avatar: avatarOf(undefined, 0), me: true }];
+    stage.cast(cast, home);
+    if (data && trip && placed.current !== trip.id) {
+      placed.current = trip.id;
+      for (const m of data.members) {
+        const spot = lastSpot(data, m.user_id);
+        stage.place([m.user_id], spot ? [spot.lng, spot.lat] : home);
+      }
+    } else if (!data) stage.place([me || 'guest'], home);
+  }, [data?.members, me, trip?.id, stage, homeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const live = useLiveShare(trip?.id, me, sharing, stage);
+  const gps = useGps(gpsOn, (point, accuracy) => {
+    if (me) stage.gps(me, point);
+    live.publish(point, accuracy);
+  });
+  const switchGps = (on: boolean) => {
+    if (!on && me) stage.release(me);
+    if (on) toast('📡 실시간 위치로 내 캐릭터를 움직여요');
+    setGpsOn(on);
+  };
+  const gpsNotice = gps.state === 'denied' ? '위치 권한이 꺼져 있어요. 방문은 수동으로 기록할 수 있어요.'
+    : gps.state === 'error' ? '이 브라우저에서 위치를 쓸 수 없어요(HTTPS 필요). 수동 기록은 가능해요.' : '';
+
+  // When the partner completes or records something, their character cheers on my map too.
+  const lastSeen = useRef<string | null>(null);
+  useEffect(() => {
+    const latest = data?.activity[0];
+    if (!latest || !data) return;
+    if (lastSeen.current === null) { lastSeen.current = latest.id; return; }
+    if (latest.id === lastSeen.current) return;
+    lastSeen.current = latest.id;
+    if (latest.user_id === me) return;
+    const who = member(data, latest.user_id);
+    const what = { quest_status: '퀘스트를 진행했어요', record: '새 추억을 기록했어요', visit: '장소에 도착했어요',
+      spot: '새 장소를 지도에 추가했어요', quest_create: '새 퀘스트를 만들었어요' }[latest.action];
+    if (what) { toast(`${who}: ${what}`); stage.cheer([latest.user_id]); }
+  }, [data, me, stage, toast]);
+
+  const visited = useMemo(() => new Set(data ? stamps(data).map(s => s.place.id) : []), [data]);
+  const quests = useMemo(() => data ? openQuests(data) : new Map<string, number>(), [data]);
+  const places: MapPlace[] = useMemo(() => (data?.places ?? []).filter(located).map(p => ({
+    id: p.id, name: p.label || p.name || categories[p.category].label, category: p.category,
+    lat: p.lat, lng: p.lng, visited: visited.has(p.id), quests: quests.get(p.id) ?? 0, favorite: p.favorite,
+  })), [data?.places, visited, quests]);
+
+  // Deep link from other screens (e.g. the itinerary) shows that place until the player opens something else.
+  const [linkSeen, setLinkSeen] = useState<string | undefined>();
+  const linked = params.place && params.place !== linkSeen ? data?.places.find(p => p.id === params.place) : undefined;
+  const shownPanel: Panel = linked ? { type: 'place', saved: linked.id } : panel;
+  const shownSnap: Snap = linked && snap === 'peek' ? 'half' : snap;
+  useEffect(() => {
+    if (linked && located(linked)) focusOn([linked.lng, linked.lat], 17);
+  }, [linked, focusOn]);
+  const open = useCallback((next: Panel, size: Snap = 'half') => {
+    setLinkSeen(params.place);
+    setPanel(next);
+    setSnap(size);
+  }, [params.place]);
+  const resize = useCallback((size: Snap) => { setLinkSeen(params.place); setSnap(size); }, [params.place]);
+  const ready: Ready | null = trip && data ? { ...state, trip, data } : null;
+
+  const game: Game = {
+    state, ready, me, stage, center,
+    open, focus: focusOn, toast,
+    showResults: setResults,
+    savedPlace: id => id ? data?.places.find(p => p.id === id) : undefined,
+    celebrate: r => { setReward(r); buzz(); },
+    async saveSpot(picked) {
+      const existing = picked.osm_ref ? data?.places.find(p => p.osm_ref === picked.osm_ref) : undefined;
+      if (existing) return existing.id;
+      const result = await state.act('spot', { name: picked.name, category: picked.category,
+        lat: picked.lat, lng: picked.lng, osm_ref: picked.osm_ref ?? undefined });
+      if (!result?.id) return null;
+      await state.query.refetch();
+      return result.id;
+    },
+    async travelTo(place) {
+      const actor = me ? stage.get(me) : undefined;
+      const from = actor?.point ?? home;
+      const to: LngLat = [place.lng, place.lat];
+      const travellers = stage.frame().actors.filter(a => a.me || a.mode !== 'gps').map(a => a.id);
+      toast('🧭 ' + place.name + '(으)로 출발!');
+      setFollow(true);
+      resize('peek');
+      const { path, routed } = await walkingRoute(from, to);
+      if (!routed && path.length > 3) toast('도보 경로를 찾지 못해 직선으로 이동해요');
+      stage.travel(travellers, path, () => {
+        buzz();
+        toast(`🎉 ${place.name} 도착!`);
+        open({ type: 'place', saved: place.saved, picked: place.picked, arrived: true });
+      });
+    },
+    async complete(quest: Quest) {
+      const before = data?.xp ?? 0;
+      const result = await state.act('quest_status', { id: quest.id, revision: quest.revision, status: 'COMPLETED' });
+      if (result?.queued) { toast('📶 오프라인이에요. 연결되면 완료가 반영돼요.'); return; }
+      if (!result?.delta) return;
+      const ids = stage.frame().actors.map(a => a.id);
+      stage.cheer(ids);
+      setReward({ title: '퀘스트 완료!', lines: [quest.name], xp: result.delta,
+        levelUp: level(before + result.delta).rank > level(before).rank });
+      buzz();
+      const place = quest.saved_id ? data?.places.find(p => p.id === quest.saved_id) : undefined;
+      open({ type: 'record', saved: quest.saved_id, quest,
+        kind: place ? categories[place.category].record : 'other' });
+    },
+  };
+
+  const lv = data ? level(data.xp) : null;
+  const closeReward = useCallback(() => setReward(null), []);
+  const pending = data ? data.quests.filter(q => q.status !== 'COMPLETED' && q.status !== 'SKIPPED').length : 0;
+
+  return (
+    <GameContext.Provider value={game}>
+      <View style={{ flex: 1, backgroundColor: '#F8F1E2' }}>
+        <WorldMap stage={stage} home={home} places={places} results={results}
+          selected={shownPanel.type === 'place' ? shownPanel.saved ?? null : null}
+          follow={follow} onFollowChange={setFollow} onMove={setCenter}
+          onPickSaved={id => open({ type: 'place', saved: id })}
+          onPickPlace={picked => {
+            const existing = picked.osm_ref ? data?.places.find(p => p.osm_ref === picked.osm_ref) : undefined;
+            open(existing ? { type: 'place', saved: existing.id } : { type: 'place', picked });
+          }}
+          onPickPoint={(lat, lng) => {
+            if (!ready) return;
+            open({ type: 'place', picked: { name: '', category: 'other', lat, lng, osm_ref: null } });
+          }} />
+
+        {/* HUD */}
+        <View pointerEvents="box-none" style={{ position: 'absolute', top: insets.top + 8, left: 12, right: 12,
+          flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="여행 선택" onPress={() => router.push('/trips')}
+            style={{ flexShrink: 1, backgroundColor: g.paper, borderRadius: 18, borderWidth: 2, borderColor: g.line,
+              paddingHorizontal: 12, paddingVertical: 8, gap: 4, minWidth: 150, maxWidth: 300 }}>
+            <Text numberOfLines={1} style={{ color: g.ink, fontWeight: '900', fontSize: 15 }}>
+              🗺️ {trip ? trip.name : me ? '여행을 골라 주세요' : 'TripQuest'} ▾
+            </Text>
+            {lv && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={{ color: '#C98A00', fontWeight: '900', fontSize: 12 }}>Lv.{lv.rank}</Text>
+              <Meter value={lv.fraction} color={g.butter} />
+              <Text style={{ color: g.soft, fontSize: 11, fontWeight: '700' }}>{lv.points}/500</Text>
+            </View>}
+          </Pressable>
+          <View style={{ flex: 1 }} />
+          <Fab emoji="⚙️" label="설정" onPress={() => router.push('/settings')} />
+        </View>
+
+        <View pointerEvents="box-none" style={{ position: 'absolute', right: 12, top: insets.top + 78, gap: 10 }}>
+          <Fab emoji="🎯" label="따라가기" active={follow} onPress={() => {
+            const next = !follow;
+            setFollow(next);
+            const leader = stage.frame().leader;
+            if (next && leader) focusOn(leader);
+          }} />
+          <Fab emoji="📡" label={gps.state === 'on' ? '실시간' : 'GPS'} active={gpsOn} onPress={() => switchGps(!gpsOn)} />
+          {ready && <>
+            <Fab emoji="📜" label="퀘스트" badge={pending} onPress={() => open({ type: 'quests' })} />
+            <Fab emoji="📖" label="도감" onPress={() => open({ type: 'dex' })} />
+            <Fab emoji="👫" label="파티" badge={live.partners.length || undefined} onPress={() => open({ type: 'party' })} />
+          </>}
+        </View>
+
+        <Toast top={insets.top + 76} extra={gpsOn ? gpsNotice : ''} />
+
+        <Sheet snap={shownSnap} onSnap={resize} header={<View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text style={{ color: g.ink, fontWeight: '900', fontSize: 16, flex: 1 }}>{panelTitle(shownPanel)}</Text>
+          <Text accessibilityRole="link" onPress={() => Linking.openURL('https://www.openstreetmap.org/copyright')}
+            style={{ color: g.soft, fontSize: 10 }}>
+            © OpenStreetMap{Platform.OS === 'web' ? ' · OpenFreeMap · OpenMapTiles' : ''}</Text>
+        </View>}>
+          <Panels panel={shownPanel} sharing={sharing} setSharing={setSharing} gpsOn={gpsOn} setGpsOn={switchGps}
+            partners={live.partners} />
+        </Sheet>
+        {reward && <RewardBurst reward={reward} onClose={closeReward} />}
+      </View>
+    </GameContext.Provider>
+  );
+}
+
+function Toast({ top, extra }: { top: number; extra: string }) {
+  const { message, at, clear } = useToast();
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(clear, 2800);
+    return () => clearTimeout(timer);
+  }, [message, at, clear]);
+  const text = message || extra;
+  if (!text) return null;
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top, left: 16, right: 76, alignItems: 'flex-start' }}>
+      <Text accessibilityLiveRegion="polite" style={{ backgroundColor: 'rgba(78,61,85,0.9)', color: '#FFF', fontWeight: '800',
+        paddingHorizontal: 14, paddingVertical: 9, borderRadius: 16, overflow: 'hidden' }}>{text}</Text>
+    </View>
+  );
+}

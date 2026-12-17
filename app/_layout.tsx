@@ -12,7 +12,11 @@ export default function Root() {
       <StatusBar style={c === light ? 'dark' : 'light'} />
       <DataProvider>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
-        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="index" />
+        <Stack.Screen name="trips" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="journal" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="itinerary" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="expenses" options={{ presentation: 'modal' }} />
         <Stack.Screen name="settings/index" options={{ presentation: 'modal' }} />
         <Stack.Screen name="account/signup" options={{ presentation: 'modal' }} />
         <Stack.Screen name="trip/index" options={{ presentation: 'modal' }} />

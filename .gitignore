@@ -19,3 +19,5 @@ dist/
 ios/
 android/
 expo-env.d.ts
+# Copied from node_modules on install (scripts/copy-maplibre-worker.mjs)
+public/maplibre-gl-worker.js

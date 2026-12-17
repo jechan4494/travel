@@ -2,10 +2,13 @@
 
 ## 경계와 데이터 흐름
 
-- app은 Expo Router 경로와 화면 조합만 담당한다. Root Stack 아래 여행별 탭, 인증, 여행 선택, 장소와 퀘스트 상세, 설정을 배치한다. 탭을 바꿔도 선택한 여행은 유지한다.
+- app은 Expo Router 경로와 화면 조합만 담당한다. 첫 화면(`app/index.tsx`)은 전체 화면 월드맵이고 탭은 없다. 장소·퀘스트·기록·도감·파티는 지도 위 하단 시트에서 열리고, 여행 선택·추억 앨범·일정·경비·설정은 Root Stack의 모달이다.
+- 지도 렌더링은 플랫폼별로 분리한다(`WorldMap.web.tsx` = MapLibre, `WorldMap.native.tsx` = react-native-maps). 캐릭터 위치는 React 상태가 아닌 `Stage`가 소유하고, 지도 구현이 프레임마다 마커만 옮긴다. 카메라 이동도 `Stage.look`으로 전달한다.
+- 장소는 `saved_places`에 이름·분류·좌표·OSM 참조로 저장한다(기존 Google Place ID 행과 공존). 경험 기록은 `experiences`, 사진은 `travel_photos.experience_id`로 연결한다. 모든 쓰기는 `trip_action` RPC 하나를 거친다.
+- 실시간 위치는 저장하지 않는다. `trip:<여행 ID>` 비공개 Realtime 브로드캐스트를 쓰고, `realtime.messages` 정책이 여행 멤버만 송수신하도록 제한한다.
 - src/components와 theme는 접근성, 여백, 색, 공통 상태를 담당한다. features는 도메인별 화면과 순수 규칙을 소유한다. 다른 기능의 내부 구현 대신 공개 훅과 식별자를 사용한다.
 - Zustand는 테마와 이후 선택 여행 ID, 필터 등 UI 상태에 사용한다. Phase 2부터 TanStack Query 키에 사용자 ID, 여행 ID, 리소스, 필터를 포함한다. Realtime 이벤트는 해당 키만 갱신하고 화면 이탈 시 위치 감시, 여행 전환 시 채널, 로그아웃 시 개인 캐시를 정리한다.
-- services는 Supabase, 위치, Google API 어댑터를 격리한다. lib는 클라이언트 초기화, hooks는 공유 생명주기, utils는 순수 함수, types와 constants는 공통 계약과 상수를 둔다. 키가 없으면 해당 기능 진입을 제한한다.
+- services는 Supabase, 위치, 플랫폼별 저장소(`offline.*`, `photo-data.*`) 어댑터를 격리한다. 플랫폼 파일은 자기 기본 이름을 import하지 않는다(테스트로 검사). lib는 클라이언트 초기화, hooks는 공유 생명주기, utils는 순수 함수, types와 constants는 공통 계약과 상수를 둔다. 키가 없으면 해당 기능 진입을 제한한다.
 
 ## FastAPI 서버
 

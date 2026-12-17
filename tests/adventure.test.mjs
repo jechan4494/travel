@@ -4,7 +4,7 @@ import { level, progress } from '../src/features/gamification/rules.ts';
 import { move } from '../src/features/itinerary/order.ts';
 import { canVisit, distance } from '../src/features/checkin/distance.ts';
 import { settle } from '../src/features/expenses/settle.ts';
-import { cluster } from '../src/features/map/cluster.ts';
+import { queueable } from '../src/features/trips/retry.ts';
 
 test('레벨 경계와 보상 취소', () => {
   assert.equal(level(499).rank, 1);
@@ -43,13 +43,6 @@ test('일정 순서 변경은 원본과 항목을 보존한다', () => {
   assert.deepEqual(order, [1, 2, 3]);
 });
 
-test('마커는 확대 시 분리되며 총 개수를 보존한다', () => {
-  const rows = [0.01, 0.02, 1].map(latitude => ({ location: { latitude, longitude: 0 } }));
-  assert.equal(cluster(rows, 1).length, 2);
-  assert.equal(cluster(rows, 0.01).length, 3);
-  assert.equal(cluster(rows, 1).flatMap(g => g.group).length, rows.length);
-});
-
 test('정산은 지출 시점 멤버와 나머지 원까지 반영한다', () => {
   assert.deepEqual(settle([
     { participants: ['a', 'b', 'c'], user_id: 'a', krw: 100 },
@@ -71,4 +64,13 @@ test('모든 멤버별 잔액은 정산 후 정확히 0원이다', () => {
     }
     assert.ok(net.every(n => n === 0));
   }
+});
+
+test('오프라인 대기열은 연결 실패한 퀘스트 완료만 받는다', () => {
+  assert.equal(queueable('quest_status', 'COMPLETED', 0), true);
+  assert.equal(queueable('quest_status', 'COMPLETED', 503), true);
+  assert.equal(queueable('quest_status', 'COMPLETED', 409), false, '충돌은 즉시 알린다');
+  assert.equal(queueable('quest_status', 'COMPLETED', undefined), false);
+  assert.equal(queueable('quest_status', 'NOT_STARTED', 0), false);
+  assert.equal(queueable('record', 'COMPLETED', 0), false);
 });

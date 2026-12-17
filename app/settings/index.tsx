@@ -1,7 +1,6 @@
 import { Pressable, Text } from 'react-native';
 import { Screen } from '@/components/Screen';
 import { Account } from '@/features/auth/Account';
-import { PlacesUsage } from '@/features/places/Usage';
 import { Icon } from '@/components/Icon';
 import { useAppearance, useColors } from '@/stores/appearance';
 import { modes } from '@/theme/tokens';
@@ -12,7 +11,6 @@ export default function Settings() {
   return (
     <Screen title="설정" modal>
       <Account />
-      <PlacesUsage />
       <Text style={{ color: c.ink, fontSize: 20, fontWeight: '800' }}>화면 모드</Text>
       {modes.map((option) => (
         <Pressable key={option} accessibilityRole="radio"

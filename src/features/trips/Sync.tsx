@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Network from 'expo-network';
 import { cloud } from '@/lib/cloud';
+import { ApiError } from '@/services/api';
 import { discard, pending } from '@/services/offline';
 import { send, useActive } from './useAdventure';
 
@@ -35,7 +36,9 @@ export function Sync() {
               await send(row.id, command);
               discard(key, command.request_id);
             } catch (error) {
-              if (!(error instanceof Error) || error.message !== 'HTTP 409') break;
+              // A conflict means someone changed the quest first: drop it. Anything else: retry later.
+              if (!(error instanceof ApiError) || error.status !== 409) break;
+              discard(key, command.request_id);
               continue;
             }
             if (!stopped) {
