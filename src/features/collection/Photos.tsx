@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { Alert, Image } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
-import { File } from 'expo-file-system';
 import * as Picker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { cloud } from '@/lib/cloud';
+import { readJpeg } from '@/services/photo-data';
 import type { Photo } from '@/types/adventure';
 import { Action } from '@/components/Controls';
 import { Copy } from '@/components/Adventure';
@@ -27,11 +27,7 @@ export function PhotoButton({ state, saved, cover = false }: {
       if (Math.max(image.width, image.height) > 1600)
         context.resize(image.width > image.height ? { width: 1600 } : { height: 1600 });
       const result = await (await context.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.78 });
-      const file = new File(result.uri);
-      if (file.size > 5242880) throw Error();
-      const buffer = await file.arrayBuffer();
-      const bytes = new Uint8Array(buffer);
-      if (bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255) throw Error();
+      const buffer = await readJpeg(result.uri);
       const path = state.trip.id + '/' + state.id + '/' + randomUUID() + '.jpg';
       const bucket = cloud.storage.from('trip-photos');
       const { error } = await bucket.upload(path, buffer, { contentType: 'image/jpeg' });
