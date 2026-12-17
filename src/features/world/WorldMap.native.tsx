@@ -57,7 +57,7 @@ export default function WorldMap(props: WorldMapProps) {
   return (
     <MapView ref={map} style={{ flex: 1 }} provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
       initialRegion={{ ...coord(props.home), latitudeDelta: delta(15.5), longitudeDelta: delta(15.5) }}
-      pitchEnabled showsPointsOfInterests showsBuildings
+      pitchEnabled showsPointsOfInterests showsBuildings showsUserLocation={!!props.gps}
       onPanDrag={() => latest.current.onFollowChange(false)}
       onRegionChangeComplete={r => latest.current.onMove([r.longitude, r.latitude])}
       onPress={e => {

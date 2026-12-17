@@ -1,3 +1,4 @@
+import type { Fix } from '@/services/geo';
 import type { Category } from '@/types/adventure';
 import type { Picked } from './places';
 import type { LngLat } from './motion';
@@ -15,6 +16,8 @@ export type WorldMapProps = {
   results: Picked[];
   selected: string | null;
   follow: boolean;
+  /** Latest real GPS reading, drawn as a dot with an accuracy circle. */
+  gps: Fix | null;
   onFollowChange: (follow: boolean) => void;
   onPickSaved: (id: string) => void;
   onPickPlace: (place: Picked) => void;

@@ -11,9 +11,9 @@ import { member, type Quest } from '@/types/adventure';
 import { avatarOf } from './characters';
 import { lastSpot, located, openQuests, stamps } from './dex';
 import { GameContext, useToast, type Game, type Panel, type Reward } from './game';
-import { useGps, useLiveShare } from './live';
+import { gpsMessage, useGps, useLiveShare } from './live';
 import type { MapPlace } from './map-types';
-import type { LngLat } from './motion';
+import { metres, type LngLat } from './motion';
 import { cityCentre, walkingRoute } from './network';
 import { categories, type Picked } from './places';
 import { Panels, panelTitle } from './panels/Panels';
@@ -44,7 +44,6 @@ export default function World() {
   const [center, setCenter] = useState<LngLat | null>(null);
   const [reward, setReward] = useState<Reward | null>(null);
   const toast = useToast(s => s.show);
-  const [gpsOn, setGpsOn] = useState(false);
   // Location sharing is an explicit per-trip opt-in remembered on this device.
   const sharingKey = 'share-' + me + '-' + trip?.id;
   const [sharingChoice, setSharingChoice] = useState<Record<string, boolean>>({});
@@ -100,17 +99,25 @@ export default function World() {
   }, [data?.members, me, trip?.id, stage, homeKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const live = useLiveShare(trip?.id, me, sharing, stage);
-  const gps = useGps(gpsOn, (point, accuracy) => {
-    if (me) stage.gps(me, point);
-    live.publish(point, accuracy);
+  const myId = me || 'guest';
+  const gps = useGps((fix, first) => {
+    const point: LngLat = [fix.longitude, fix.latitude];
+    stage.gps(myId, point);
+    live.publish(point, fix.accuracy);
+    if (!first) return;
+    // First fix: bring the camera to where I really am, even if that is far from the trip city.
+    setFollow(true);
+    focusOn(point, 17);
+    if (trip && metres(point, home) > 30000) toast(`📍 지금은 ${trip.city}에서 멀리 있어요. 캐릭터를 현재 위치로 옮겼어요.`);
   });
+  const gpsOn = gps.on;
   const switchGps = (on: boolean) => {
-    if (!on && me) stage.release(me);
-    if (on) toast('📡 실시간 위치로 내 캐릭터를 움직여요');
-    setGpsOn(on);
+    if (on) { gps.start(); return; }
+    gps.stop();
+    stage.release(myId);
   };
-  const gpsNotice = gps.state === 'denied' ? '위치 권한이 꺼져 있어요. 방문은 수동으로 기록할 수 있어요.'
-    : gps.state === 'error' ? '이 브라우저에서 위치를 쓸 수 없어요(HTTPS 필요). 수동 기록은 가능해요.' : '';
+  const precise = gps.state === 'on' && (gps.fix?.accuracy ?? 0) <= 100;
+  const gpsNotice = precise ? '' : gpsMessage(gps.state, gps.fix);
 
   // When the partner completes or records something, their character cheers on my map too.
   const lastSeen = useRef<string | null>(null);
@@ -206,7 +213,7 @@ export default function World() {
       <View style={{ flex: 1, backgroundColor: '#F8F1E2' }}>
         <WorldMap stage={stage} home={home} places={places} results={results}
           selected={shownPanel.type === 'place' ? shownPanel.saved ?? null : null}
-          follow={follow} onFollowChange={setFollow} onMove={setCenter}
+          follow={follow} onFollowChange={setFollow} onMove={setCenter} gps={gps.fix}
           onPickSaved={id => open({ type: 'place', saved: id })}
           onPickPlace={picked => {
             const existing = picked.osm_ref ? data?.places.find(p => p.osm_ref === picked.osm_ref) : undefined;
@@ -243,7 +250,8 @@ export default function World() {
             const leader = stage.frame().leader;
             if (next && leader) focusOn(leader);
           }} />
-          <Fab emoji="📡" label={gps.state === 'on' ? '실시간' : 'GPS'} active={gpsOn} onPress={() => switchGps(!gpsOn)} />
+          <Fab emoji="📡" label={gps.state === 'on' && gps.fix?.accuracy != null ? '±' + Math.round(gps.fix.accuracy) + 'm'
+            : gps.state === 'asking' || gps.state === 'weak' ? '찾는 중' : '내 위치'} active={gpsOn} onPress={() => switchGps(!gpsOn)} />
           {ready && <>
             <Fab emoji="📜" label="퀘스트" badge={pending} onPress={() => open({ type: 'quests' })} />
             <Fab emoji="📖" label="도감" onPress={() => open({ type: 'dex' })} />

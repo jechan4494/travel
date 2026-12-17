@@ -1,10 +1,11 @@
-import * as Location from 'expo-location';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { canVisit, distance } from '@/features/checkin/distance';
 import { confirmAction as confirm } from '@/lib/dialog';
+import { currentLocation, type GeoProblem } from '@/services/geo';
 import { member, type Category, type Saved } from '@/types/adventure';
 import { useGame } from '../game';
+import { gpsMessage } from '../live';
 import { metres } from '../motion';
 import { categories, type Picked } from '../places';
 import { Btn, Card, Chip, H, Input, P, Row } from '../ui';
@@ -84,19 +85,19 @@ function SavedPlace({ place, arrived }: { place: Saved; arrived?: boolean }) {
     if (!located) return;
     setMeasuring(true);
     try {
-      if (!(await Location.requestForegroundPermissionsAsync()).granted) {
-        game.toast('위치 권한이 없어요. 수동 방문으로 기록할 수 있어요.');
-        return;
-      }
-      const reading = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-      const m = distance(reading.coords, { latitude: place.lat!, longitude: place.lng! });
-      if (!canVisit(m, reading.coords.accuracy, data.radius)) {
-        game.toast(`아직 ${Math.round(m)}m 떨어져 있어요 (오차 ±${Math.round(reading.coords.accuracy ?? 0)}m). 수동 방문도 가능해요.`);
+      const reading = await currentLocation();
+      const m = distance(reading, { latitude: place.lat!, longitude: place.lng! });
+      if (!canVisit(m, reading.accuracy, data.radius)) {
+        const far = m >= 1000 ? (m / 1000).toFixed(1) + 'km' : Math.round(m) + 'm';
+        game.toast(reading.accuracy != null && reading.accuracy > Math.min(100, data.radius)
+          ? `위치 오차가 커요 (±${Math.round(reading.accuracy)}m). 밖에서 다시 시도하거나 수동 방문을 써 주세요.`
+          : `아직 ${far} 떨어져 있어요. 체크인 범위는 ${data.radius}m예요.`);
         return;
       }
       if (await act('visit', { saved_id: place.id, manual: false, memo: '' })) arrivedHere('📍 GPS 체크인 성공!');
-    } catch {
-      game.toast('현재 위치를 확인하지 못했어요. 수동 방문으로 기록해 보세요.');
+    } catch (error) {
+      const problem = (error as { problem?: GeoProblem }).problem;
+      game.toast(problem ? gpsMessage(problem, null) : '현재 위치를 확인하지 못했어요. 수동 방문으로 기록해 보세요.');
     } finally { setMeasuring(false); }
   }
   function arrivedHere(text: string) {

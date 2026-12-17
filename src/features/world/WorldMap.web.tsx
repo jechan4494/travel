@@ -36,6 +36,17 @@ ${(Object.keys(FRAMES) as Pose[]).map(p => `@keyframes tq-${p}{to{background-pos
 type Puppet = { marker: Marker; root: HTMLDivElement; flip: HTMLDivElement; sprite: HTMLDivElement;
   name: HTMLDivElement; pose?: Pose; look?: string };
 
+/** Accuracy circle as a polygon so it scales with zoom. */
+function accuracyCircle(lat: number, lng: number, radius: number): GeoJSON.Feature {
+  const r = Math.max(5, Math.min(radius, 3000));
+  const ring: number[][] = [];
+  for (let i = 0; i <= 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    ring.push([lng + (r * Math.cos(a)) / (111320 * Math.cos(lat * Math.PI / 180)), lat + (r * Math.sin(a)) / 111320]);
+  }
+  return { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } };
+}
+
 const featureCollection = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features });
 const line = (coords: LngLat[] | null): GeoJSON.FeatureCollection => featureCollection(coords && coords.length > 1
   ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } }] : []);
@@ -99,6 +110,14 @@ export default function WorldMap(props: WorldMapProps) {
       map.addSource('results', { type: 'geojson', data: featureCollection([]) });
       map.addSource('route', { type: 'geojson', data: line(null) });
       map.addSource('route-done', { type: 'geojson', data: line(null) });
+      map.addSource('me', { type: 'geojson', data: featureCollection([]) });
+      map.addLayer({ id: 'me-accuracy', type: 'fill', source: 'me', filter: ['==', ['geometry-type'], 'Polygon'],
+        paint: { 'fill-color': '#6FA8D0', 'fill-opacity': 0.16 } });
+      map.addLayer({ id: 'me-accuracy-edge', type: 'line', source: 'me', filter: ['==', ['geometry-type'], 'Polygon'],
+        paint: { 'line-color': '#6FA8D0', 'line-width': 1.5, 'line-opacity': 0.6 } });
+      map.addLayer({ id: 'me-dot', type: 'circle', source: 'me', filter: ['==', ['geometry-type'], 'Point'],
+        paint: { 'circle-radius': 7, 'circle-color': '#3D8BD9', 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 3,
+          'circle-pitch-alignment': 'map' } });
       map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': '#FFFFFF', 'line-width': 9, 'line-opacity': 0.9 } });
       map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
@@ -199,8 +218,13 @@ export default function WorldMap(props: WorldMapProps) {
       type: 'Feature', geometry: { type: 'Point', coordinates: [r.lng, r.lat] },
       properties: { name: r.name, raw: JSON.stringify(r) },
     }))));
+    const fix = p.gps;
+    (map.getSource('me') as GeoJSONSource).setData(featureCollection(fix ? [
+      accuracyCircle(fix.latitude, fix.longitude, fix.accuracy ?? 30),
+      { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [fix.longitude, fix.latitude] } },
+    ] : []));
   }
-  useEffect(sync, [props.places, props.results, props.selected]);
+  useEffect(sync, [props.places, props.results, props.selected, props.gps]);
 
   useEffect(() => {
     const map = mapRef.current;
