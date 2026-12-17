@@ -1,10 +1,30 @@
 # TripQuest
 
-한국어 iPhone 여행 탐험 앱의 개발 소스다. FastAPI가 여행 데이터와 Google Places 요청을 처리하고 Supabase가 인증, PostgreSQL, 실시간 변경 알림, 비공개 사진 저장을 담당한다. 첫 로그인과 여행 생성은 인터넷이 필요하다. 이전에 열어 본 여행의 데이터와 퀘스트 완료 대기는 기기 파일에 보관한다.
+두 사람이 실제 지도 위에서 함께 플레이하는 여행 RPG다. 앱을 열면 대시보드 대신 파스텔 월드맵이 전체 화면으로 열리고, 두 사람의 캐릭터가 지도 위에 서 있다. 지도에서 가게·명소 아이콘이나 빈 곳을 눌러 장소를 만들고, 그 자리에 자유롭게 퀘스트를 붙이고, 목적지를 정하면 캐릭터가 경로를 따라 걸어간다. 도착하면 체크인하고 먹은 메뉴, 한 활동, 산 물건을 기록하면 스탬프·도감·업적이 채워진다. FastAPI가 쓰기 요청을 검증하고 Supabase가 인증, PostgreSQL, 실시간 변경 알림, 비공개 사진 저장을 담당한다.
 
-국가와 도시는 직접 입력한다. 여행지 IANA 시간대를 확인하고 YYYY-MM-DD 형식으로 기간을 지정한다. 지도 키가 없으면 여행 카드에서 외부 Google 지도를 열 수 있다. 앱 내 지도와 일회성 현재 위치 확인은 키를 넣은 네이티브 빌드가 필요하다. 장소 검색과 저장은 로그인한 계정 여행에서만 사용한다.
+### 지도 게임 구조 (src/features/world)
 
-지도에서 중심을 옮긴 후 음식점, 상점, 관광지를 선택하면 [Nearby Search](https://developers.google.com/maps/documentation/places/web-service/nearby-search)에 중심 좌표를 보내 반경 1km 안에서 최대 12곳을 요청한다. Google Place ID를 저장한 뒤 별명을 정하고 GPS 또는 수동으로 방문을 기록할 수 있다. 탐험에서 선택한 여행이 퀘스트, 일정, 경비, 도감에 연결된다.
+| 부분 | 역할 |
+|---|---|
+| `World.tsx` | 전체 화면 지도, 상단 HUD(여행·레벨), 플로팅 버튼, 하단 시트, 보상 연출 |
+| `WorldMap.web.tsx` | 웹(Safari): MapLibre GL JS + OpenFreeMap(OSM) 벡터 타일, 파스텔 스타일(`style.ts`), 캐릭터는 CSS 스프라이트 마커 |
+| `WorldMap.native.tsx` | iOS·Android: react-native-maps. iOS는 Apple 지도(키 불필요, Expo Go 가능), Android는 Google Maps 키 필요 |
+| `stage.ts`, `motion.ts` | 캐릭터 위치를 프레임마다 보간. 목적지 연출 이동(걷기·달리기→도착→기쁨)과 실시간 GPS 추적을 분리 |
+| `characters.ts` | 직접 그린 2D 캐릭터 SVG 스프라이트(대기·걷기·달리기·도착·기쁨, 색과 모자 꾸미기) |
+| `live.ts` | 동의한 경우에만 Supabase Realtime 비공개 채널로 위치 공유. 위치는 DB에 저장하지 않음 |
+| `panels/` | 장소, 자유 퀘스트, 경험 기록, 도감(스탬프·음식·관광·쇼핑·업적), 파티(꾸미기·초대·위치), 여행 리플레이 |
+
+지도 기술 선택: Google Maps Platform 약관은 Places 데이터를 Google 지도가 아닌 지도에 표시하는 것을 금지한다. 커스텀 게임 스타일과 캐릭터 애니메이션을 위해 웹은 MapLibre + OpenStreetMap 데이터로 바꾸고, 장소 검색은 Photon(OSM), 도보 경로는 FOSSGIS OSRM(fair use, 실패 시 직선 연출)을 쓴다. 모두 키와 비용이 없다. 경로 계산은 Turf.js 대신 `motion.ts`의 작은 함수로, 애니메이션은 PixiJS·Three.js 대신 CSS 스프라이트로 처리해 번들과 모바일 Safari 부담을 줄였다. 기존 Google Places 서버 엔드포인트와 한도 RPC는 남아 있지만 앱은 더 이상 호출하지 않는다. 예전에 Google Place ID로만 저장한 장소는 좌표가 없어 지도 핀 없이 목록에만 보인다.
+
+캐릭터: 실제 두 사람을 모델로 한 픽셀아트 시트에서 프레임을 자동 추출해 쓴다(`python scripts/sprites/extract_sprites.py`, 자세한 내용은 [캐릭터 스프라이트](docs/characters.md)). 지도에서는 두 캐릭터가 각자 렌더링되며 짧은 시간차와 최대 8m 간격으로 함께 걷고, 이동 방향에 맞춰 돌아서며, 탭하면 말풍선 대사를 한다. 목적지 이동은 시뮬레이션(1×·2×·4×, 건너뛰기)이고 실제 이동은 GPS 모드다. GPS는 오차 범위 안의 흔들림을 무시하고 퀘스트 장소 반경에 들어오면 완료를 안내한다. 시뮬레이션으로 도착한 방문은 '가상 방문'으로 따로 기록되며 경험치가 없다. 실제 방문은 30 XP를 준다.
+
+화면 구성: 위쪽에 두 사람의 캐릭터 카드(각자 레벨·경험치)와 여행 칩, 오른쪽에 지도 도구(따라가기·내 위치), 아래 시트 머리에 게임 메뉴(탐험·퀘스트·도감·추억)가 있다. 지도 핀은 상태별로 다르다: 저장한 장소는 분류 아이콘, 진행 중 퀘스트는 노란 `!`, 퀘스트를 모두 끝낸 곳은 초록 체크, 방문한 곳은 금색 스탬프. 오후 7시부터 오전 6시까지는 밤 월드 팔레트를 쓴다. 글꼴은 OFL 라이선스의 Jua다.
+
+참고한 [waypoint](https://github.com/the-geeky-couldron/waypoint)는 GPL-3.0인 Kotlin Android 앱이라 코드·스타일·아이콘을 가져오지 않았다. MapLibre에 직접 만든 게임형 스타일을 얹는 방식, 고정된 카메라 기울기, 하단 도구 메뉴, 낮·밤 변형 같은 아이디어만 참고해 독자적으로 구현했다. 지도 색은 개발 서버 브라우저 콘솔에서 `copy(JSON.stringify(__tripquest.style()))`로 스타일 JSON을 복사해 [Maputnik](https://maputnik.github.io/editor)에서 열어 다듬은 뒤 `src/features/world/style.ts`의 팔레트에 옮기면 된다.
+
+MapLibre 6은 워커 파일을 자기 모듈 옆에서 찾기 때문에 Metro 번들에서는 경로가 사라진다. `npm install` 때 `scripts/copy-maplibre-worker.mjs`가 워커를 `public/maplibre-gl-worker.js`로 복사하고 `setWorkerUrl`이 그 파일을 가리킨다(git 제외 파일).
+
+웹 위치 기능(GPS 체크인, 실시간 추적, 위치 공유)은 브라우저 정책상 HTTPS에서만 동작한다. LAN의 http 주소로 Safari를 테스트할 때는 수동 방문 기록과 목적지 연출 이동을 사용한다.
 
 코드 작성과 실제 서비스 검증은 구분한다. [최종 점검표 및 현재 제약](docs/final-check.md)에 서버, DB, iPhone 검증 항목과 오프라인·사진 저장 범위를 정리했다. 서버를 띄우지 않는 검사는 npm.cmd run verify:offline 으로 실행한다.
 
@@ -28,13 +48,13 @@ Safari 웹 테스트는 `npm.cmd run web`으로 시작한다. PC와 iPhone을 �
 
 - npm.cmd test는 모듈 설치 없이 Node 내장 테스트로 실행한다. npm.cmd run format은 Prettier로 소스를 정리한다.
 - 실기기에서 탐험 → 나머지 탭 순서와 레이블, 가이드 열기와 닫기, 상단 설정에서 세 모드 변경 및 시스템 전환, 작은 화면과 큰 글씨에서 스크롤과 하단 안전 영역을 확인한다.
-- 웹 번들은 `npx.cmd expo export --platform web`으로 확인한다. 현재 전체 ESLint는 `src/features/itinerary/Overview.tsx`의 기존 ref 접근 오류로 실패한다. 실제 Supabase 권한과 Google API 동작은 별도 계정으로 검증해야 한다.
+- 웹 번들은 `npx.cmd expo export --platform web`으로 확인한다. 실제 Supabase 권한과 Google API 동작은 별도 계정으로 검증해야 한다.
 
 ## 버전 선택 근거
 
 [Expo SDK 58 템플릿](https://github.com/expo/expo/blob/sdk-58/templates/expo-template-default/package.json)과 [네이티브 모듈 목록](https://github.com/expo/expo/blob/sdk-58/packages/expo/bundledNativeModules.json)에 맞춰 React 19.3.0, React Native 0.88.2, TypeScript 6.0.3, Gesture Handler 3.3, Reanimated 4.7.1, Worklets 0.13.0과 SVG 15.16.0을 지정했다. 실제 npm 의존성 해석은 미확인이다.
 
-[Router 설치](https://docs.expo.dev/router/installation/)와 [탭 구성](https://docs.expo.dev/router/advanced/tabs/), [Reanimated 설정](https://docs.expo.dev/versions/latest/sdk/reanimated/), [ESLint 설정](https://docs.expo.dev/guides/using-eslint/)을 참고했다. Zustand는 UI 선택, TanStack Query는 여행과 장소 조회, SecureStore는 인증 세션을 담당한다.
+[Router 설치](https://docs.expo.dev/router/installation/), [Reanimated 설정](https://docs.expo.dev/versions/latest/sdk/reanimated/), [ESLint 설정](https://docs.expo.dev/guides/using-eslint/)을 참고했다. Zustand는 UI 선택, TanStack Query는 여행과 장소 조회, SecureStore는 인증 세션을 담당한다.
 
 ## Phase 2 외부 설정
 
@@ -42,8 +62,8 @@ Safari 웹 테스트는 `npm.cmd run web`으로 시작한다. PC와 iPhone을 �
 
 1. 로컬에 .env가 없을 때만 `Copy-Item .env.example .env`로 복사한다. 저장소에 키나 서명 파일을 추가하지 않는다.
 2. [Supabase 인증 안내](https://supabase.com/docs/guides/auth/quickstarts/react-native)에 따라 개발 프로젝트를 만들고 HTTPS URL과 sb_publishable_ 키를 EXPO_PUBLIC_SUPABASE_URL과 EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY에 넣는다. 이메일 인증과 확인 페이지를 설정한다. supabase/migrations의 SQL을 파일명 순서로 적용한다. 별도 로컬 테스트 DB에서 supabase/tests/isolation.sql을 실행해 사용자 격리, 중복 저장, 호출 한도를 확인한다. secret 또는 service_role 키는 모바일에 넣지 않는다.
-3. Google Cloud에서 프로젝트와 결제 연결을 확인하고 Maps SDK for iOS와 Places API (New)를 활성화한다. Android와 Routes는 필요할 때 추가한다. [키 제한 지침](https://developers.google.com/maps/api-security-best-practices)에 따라 GOOGLE_MAPS_IOS_API_KEY는 IOS_BUNDLE_IDENTIFIER와 iOS SDK로, Android 키는 패키지명과 서명 SHA-1 및 해당 SDK로 제한한다. 모바일 키는 빌드 결과에서 추출 가능하다. app.config.js가 설정을 읽으므로 로컬과 EAS 빌드 환경에 동일한 값을 지정한다.
-4. Places용 별도 키는 Places API (New)만 허용하고 FastAPI 서버의 `GOOGLE_PLACES_API_KEY`에만 등록한다. 서버는 Supabase 사용자 토큰을 확인한 뒤 PostgreSQL RPC로 앱 전체 공유 한도를 원자적으로 예약한다. Text Search, Nearby Search, Place Details, 사진은 각각 월 800회·일 100회, 자동완성은 월 8,000회·일 300회다. 한도를 채우면 Google 요청을 차단하며 실제 요청 실패와 재시도도 사용량으로 센다. 상세 화면을 열 때만 리뷰·평점·사진 메타데이터를 요청하고 사진 미디어는 사용자가 눌렀을 때만 요청한다. 설정의 Google Places API 사용량에서 남은 호출을 확인한다. Google Maps 정책에 맞춰 작성자 출처와 원문 링크를 표시하고 Place ID 외 응답 데이터는 저장하지 않는다.
+3. (Android 앱 지도에만 필요) Google Cloud에서 프로젝트와 결제 연결을 확인하고 Maps SDK를 활성화한다. iOS 앱은 Apple 지도, 웹은 MapLibre를 쓰므로 키가 없어도 된다. Android와 Routes는 필요할 때 추가한다. [키 제한 지침](https://developers.google.com/maps/api-security-best-practices)에 따라 GOOGLE_MAPS_IOS_API_KEY는 IOS_BUNDLE_IDENTIFIER와 iOS SDK로, Android 키는 패키지명과 서명 SHA-1 및 해당 SDK로 제한한다. 모바일 키는 빌드 결과에서 추출 가능하다. app.config.js가 설정을 읽으므로 로컬과 EAS 빌드 환경에 동일한 값을 지정한다.
+4. (현재 앱에서 사용하지 않음) 서버의 Google Places 엔드포인트를 다시 쓸 경우 Places용 별도 키는 Places API (New)만 허용하고 FastAPI 서버의 `GOOGLE_PLACES_API_KEY`에만 등록한다. 서버는 Supabase 사용자 토큰을 확인한 뒤 PostgreSQL RPC로 앱 전체 공유 한도를 원자적으로 예약한다. Text Search, Nearby Search, Place Details, 사진은 각각 월 800회·일 100회, 자동완성은 월 8,000회·일 300회다. 한도를 채우면 Google 요청을 차단하며 실제 요청 실패와 재시도도 사용량으로 센다. 상세 화면을 열 때만 리뷰·평점·사진 메타데이터를 요청하고 사진 미디어는 사용자가 눌렀을 때만 요청한다. 설정의 Google Places API 사용량에서 남은 호출을 확인한다. Google Maps 정책에 맞춰 작성자 출처와 원문 링크를 표시하고 Place ID 외 응답 데이터는 저장하지 않는다.
 5. Google Cloud의 API별 할당량과 사용량 대시보드, Billing 예산 경고 수신자를 설정한다. 예산 경고 자체로 청구가 중단되지는 않는다. Supabase 사용량과 함수 오류도 점검한다.
 
 ## FastAPI 개발 서버

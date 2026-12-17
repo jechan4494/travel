@@ -5,7 +5,6 @@ import { useColors } from '@/stores/appearance';
 import type { Adventure, Ready } from '@/features/trips/useAdventure';
 import { Action } from './Controls';
 import { Screen } from './Screen';
-import type { tabs } from '@/constants/navigation';
 
 export function Copy({ children, title, gold }: { children: ReactNode; title?: boolean; gold?: boolean }) {
   const c = useColors();
@@ -21,18 +20,18 @@ export function Card({ children }: { children: ReactNode }) {
 export function Row({ children }: { children: ReactNode }) {
   return <View style={{ gap: 8, flexDirection: 'row', flexWrap: 'wrap' }}>{children}</View>;
 }
-export function Board({ tab, state, children }: {
-  tab: (typeof tabs)[number]; state: Adventure; children: (state: Ready) => ReactNode;
+export function Board({ title, state, children }: {
+  title: string; state: Adventure; children: (state: Ready) => ReactNode;
 }) {
   const { trip, data, query } = state;
   return (
-    <Screen title={tab[1]}>
+    <Screen modal title={title}>
       {!trip ? <Card>
         <Copy title>먼저 여행을 선택하세요</Copy>
-        <Copy>탐험에서 여행을 만들거나 초대 코드로 참여할 수 있어요.</Copy>
-        <Action title="탐험으로" onPress={() => router.navigate('/')} />
+        <Copy>여행을 만들거나 초대 코드로 참여할 수 있어요.</Copy>
+        <Action title="여행 선택" onPress={() => router.push('/trips')} />
       </Card> : <>
-        <Action secondary title={trip.name + '  ·  여행 전환'} onPress={() => router.navigate('/')} />
+        <Action secondary title={trip.name + '  ·  여행 전환'} onPress={() => router.push('/trips')} />
         {query.isError && <Action secondary title="동기화 실패 · 다시 시도" onPress={() => query.refetch()} />}
         {data ? <View key={trip.id} style={{ gap: 16 }}>{children({ ...state, data, trip })}</View>
           : query.isLoading && <Copy>여행을 불러오는 중…</Copy>}

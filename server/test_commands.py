@@ -20,6 +20,33 @@ class Commands(TestCase):
             ("reorder", {"before": [A, B], "ids": [A, A], "day": "2028-02-29"}),
             ("expense", {"amount": "1", "rate": "2", "currency": "KRW", "category": "A"}),
             ("expense", {"amount": "NaN", "rate": "1", "currency": "KRW", "category": "B"}),
+            ("spot", {"name": "A", "category": "food", "lat": 91, "lng": 0}),
+            ("spot", {"name": "A", "category": "bar", "lat": 1, "lng": 0}),
+            ("spot", {"name": " ", "category": "food", "lat": 1, "lng": 0}),
+            ("spot", {"name": "A", "category": "food", "lat": True, "lng": 0}),
+            ("spot", {"name": "A", "category": "food", "lat": 1, "lng": 0, "osm_ref": "a b"}),
+            ("spot", {"name": "A", "category": "food", "lat": 1, "lng": 0, "created_by": A}),
+            ("record", {"kind": "food", "together": False, "rating": 6}),
+            ("record", {"kind": "drink", "together": False}),
+            ("record", {"kind": "food", "together": "yes"}),
+            ("record", {"kind": "shop", "together": False, "amount": "10"}),
+            ("record", {"kind": "shop", "together": False, "amount": "-1", "currency": "JPY"}),
+            ("record", {"kind": "other", "together": False, "visited_at": "2026-12-17T10:00:00"}),
+            ("record", {"kind": "other", "together": False, "visited_at": "2999-01-01T00:00:00+00:00"}),
+            ("record", {"kind": "other", "together": False, "body": "x" * 2001}),
+            ("record", {"kind": "other", "together": False, "quest_id": "nope"}),
+            ("record_delete", {}),
+            ("avatar", {"avatar": {"body": "red", "accent": "#FFFFFF", "hat": "cap"}}),
+            ("avatar", {"avatar": {"body": "#FFFFFF", "accent": "#FFFFFF", "hat": "helmet"}}),
+            ("avatar", {"avatar": {"body": "#FFFFFF", "accent": "#FFFFFF", "hat": "cap", "x": 1}}),
+            ("place", {"id": A, "category": "bar"}),
+            ("quest_create", {"name": "A", "kind": "SUB", "priority": 3, "reward": 50, "budget": "100"}),
+            ("quest_create", {"name": "A", "kind": "SUB", "priority": 3, "reward": 50, "menu": "x" * 81}),
+            ("visit", {"saved_id": A, "manual": True, "simulated": "yes"}),
+            ("comment", {"experience_id": A, "body": "x" * 141}),
+            ("comment", {"experience_id": "nope", "body": "ok"}),
+            ("comment", {"experience_id": A, "body": "ok", "user_id": B}),
+            ("avatar", {"avatar": {"body": "#FFFFFF", "accent": "#FFFFFF", "hat": "cap", "model": "cat"}}),
         ]:
             with self.subTest(action=action), self.assertRaises(ValueError):
                 validate_action(action, data)
@@ -30,6 +57,25 @@ class Commands(TestCase):
         validate_action("schedule", {"saved_id": A, "minutes": 60, "day": "2028-02-29", "starts": "09:00"})
         validate_action("reorder", {"before": [A, B], "ids": [B, A], "day": "2028-02-29"})
         validate_action("expense", {"amount": "1.55", "rate": "1300.5", "currency": "USD", "category": "A"})
+        validate_action("spot", {"name": "도톤보리", "category": "sight", "lat": 34.6687, "lng": 135.5013,
+                                 "osm_ref": "osm:N:4029007869"})
+        validate_action("spot", {"name": "내가 고른 곳", "category": "other", "lat": 0, "lng": -1.5})
+        validate_action("record", {"kind": "food", "together": True, "saved_id": A, "quest_id": B,
+                                   "title": "라멘", "rating": 5, "amount": "980", "currency": "JPY",
+                                   "body": "국물이 진했다", "manual": True,
+                                   "visited_at": "2026-12-17T12:30:00+09:00"})
+        validate_action("record", {"kind": "other", "together": False})
+        validate_action("record_edit", {"id": A, "kind": "sight", "together": False, "rating": 3})
+        validate_action("avatar", {"avatar": {"body": "#F6C1CC", "accent": "#7FB3D5", "hat": "ribbon"}})
+        validate_action("photo", {"path": f"{A}/{B}/{A}.jpg", "cover": False, "experience_id": B})
+        validate_action("place", {"id": A, "label": "단골", "category": "cafe"})
+        validate_action("quest_create", {"name": "시계 구경", "kind": "SUB", "priority": 3, "reward": 50, "saved_id": A,
+                                         "menu": "타코야키", "activity": "빅카메라", "budget": "3000",
+                                         "budget_currency": "JPY", "day": None})
+        validate_action("visit", {"saved_id": A, "manual": True, "simulated": True, "memo": ""})
+        validate_action("comment", {"experience_id": A, "body": "국물 최고"})
+        validate_action("comment", {"experience_id": A, "body": ""})
+        validate_action("avatar", {"avatar": {"body": "#FFD6A5", "accent": "#7FB3D5", "hat": "none", "model": "boy"}})
 
     @patch("server.places.authorize", return_value="mock")
     @patch("server.places.send")

@@ -1,3 +1,5 @@
+import { Jua_400Regular } from '@expo-google-fonts/jua';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { DataProvider } from '@/features/auth/DataProvider';
 import { StatusBar } from 'expo-status-bar';
@@ -7,12 +9,19 @@ import { light } from '@/theme/tokens';
 
 export default function Root() {
   const c = useColors();
+  // The rounded game font loads in the background; text uses the system font until it arrives.
+  useFonts({ Jua: Jua_400Regular });
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: c.bg }}>
       <StatusBar style={c === light ? 'dark' : 'light'} />
       <DataProvider>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
-        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="index" />
+        <Stack.Screen name="trips" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="journal" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="itinerary" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="expenses" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="dev/characters" options={{ presentation: 'modal' }} />
         <Stack.Screen name="settings/index" options={{ presentation: 'modal' }} />
         <Stack.Screen name="account/signup" options={{ presentation: 'modal' }} />
         <Stack.Screen name="trip/index" options={{ presentation: 'modal' }} />

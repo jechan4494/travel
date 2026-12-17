@@ -1,0 +1,224 @@
+import 'maplibre-gl/dist/maplibre-gl.css';
+import { Map as MapLibre, setWorkerUrl, type GeoJSONSource, type MapGeoJSONFeature, type PointLike,
+  type StyleSpecification } from 'maplibre-gl';
+import { useEffect, useRef } from 'react';
+import type { Category } from '@/types/adventure';
+import { installIcons } from './map-icons';
+import { Puppet, glowMarker, injectPuppetCss, puppetScale } from './map-puppets';
+import type { WorldMapProps } from './map-types';
+import { metres, type LngLat } from './motion';
+import { fromTile, tileRef, type Picked } from './places';
+import type { Frame } from './stage';
+import { worldStyle, worldTime } from './style';
+
+// The bundled library cannot find its worker next to itself; scripts/copy-maplibre-worker.mjs serves it from the web root.
+if (typeof location !== 'undefined') setWorkerUrl(new URL('/maplibre-gl-worker.js', location.origin).href);
+
+/** Accuracy circle as a polygon so it scales with zoom. */
+function accuracyCircle(lat: number, lng: number, radius: number): GeoJSON.Feature {
+  const r = Math.max(5, Math.min(radius, 3000));
+  const ring: number[][] = [];
+  for (let i = 0; i <= 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    ring.push([lng + (r * Math.cos(a)) / (111320 * Math.cos(lat * Math.PI / 180)), lat + (r * Math.sin(a)) / 111320]);
+  }
+  return { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } };
+}
+
+const featureCollection = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features });
+const line = (coords: LngLat[] | null): GeoJSON.FeatureCollection => featureCollection(coords && coords.length > 1
+  ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } }] : []);
+
+export default function WorldMap(props: WorldMapProps) {
+  const container = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MapLibre | null>(null);
+  const ready = useRef(false);
+  const latest = useRef(props);
+  useEffect(() => { latest.current = props; });
+
+  // Create the map once; everything else updates it imperatively.
+  useEffect(() => {
+    if (!container.current) return;
+    injectPuppetCss();
+    const map = new MapLibre({
+      container: container.current, style: worldStyle(worldTime()) as StyleSpecification,
+      center: latest.current.home, zoom: 15.6, pitch: 42, bearing: -12, maxPitch: 60,
+      // Attribution is shown in the sheet header (World.tsx) so the sheet never covers it.
+      attributionControl: false,
+    });
+    mapRef.current = map;
+    if (__DEV__) (globalThis as { __tripquestMap?: unknown }).__tripquestMap = map;
+    installIcons(map);
+    const puppets = new Map<string, Puppet>();
+    const glows: ReturnType<typeof glowMarker>[] = [];
+    let glowKey = '';
+    const scaleChars = () => container.current?.style.setProperty('--tq-s', puppetScale(map.getZoom()).toFixed(3));
+    scaleChars();
+    map.on('zoom', scaleChars);
+    let route: LngLat[] | null = null;
+    let frames = 0;
+
+    map.on('load', () => {
+      map.addSource('saved', { type: 'geojson', data: featureCollection([]) });
+      map.addSource('results', { type: 'geojson', data: featureCollection([]) });
+      map.addSource('route', { type: 'geojson', data: line(null) });
+      map.addSource('route-done', { type: 'geojson', data: line(null) });
+      map.addSource('me', { type: 'geojson', data: featureCollection([]) });
+      map.addLayer({ id: 'me-accuracy', type: 'fill', source: 'me', filter: ['==', ['geometry-type'], 'Polygon'],
+        paint: { 'fill-color': '#6FA8D0', 'fill-opacity': 0.16 } });
+      map.addLayer({ id: 'me-accuracy-edge', type: 'line', source: 'me', filter: ['==', ['geometry-type'], 'Polygon'],
+        paint: { 'line-color': '#6FA8D0', 'line-width': 1.5, 'line-opacity': 0.6 } });
+      map.addLayer({ id: 'me-dot', type: 'circle', source: 'me', filter: ['==', ['geometry-type'], 'Point'],
+        paint: { 'circle-radius': 7, 'circle-color': '#3D8BD9', 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 3,
+          'circle-pitch-alignment': 'map' } });
+      map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#FFFFFF', 'line-width': 9, 'line-opacity': 0.9 } });
+      map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#FFB3C6', 'line-width': 5, 'line-dasharray': [1.2, 1.4] } });
+      map.addLayer({ id: 'route-walked', type: 'line', source: 'route-done', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#FF6B8B', 'line-width': 5 } });
+      map.addLayer({ id: 'saved-halo', type: 'circle', source: 'saved', filter: ['==', ['get', 'selected'], true],
+        paint: { 'circle-radius': 28, 'circle-color': 'rgba(255,209,102,0.35)', 'circle-stroke-color': '#FFD166',
+          'circle-stroke-width': 3, 'circle-translate': [0, -18] } });
+      map.addLayer({ id: 'results-pins', type: 'symbol', source: 'results',
+        layout: { 'icon-image': 'search-pin', 'icon-allow-overlap': true, 'text-field': ['get', 'name'],
+          'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-offset': [0, 1.4], 'text-anchor': 'top', 'text-optional': true },
+        paint: { 'text-color': '#6A55C2', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.8 } });
+      map.addLayer({ id: 'saved-pins', type: 'symbol', source: 'saved',
+        layout: { 'icon-image': ['concat', 'pin-', ['get', 'category'], ['case', ['get', 'visited'], '-done', '']],
+          'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'],
+          'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 0.3], 'text-optional': true,
+          'symbol-sort-key': ['case', ['get', 'selected'], 1, 0] },
+        paint: { 'text-color': '#5B4A5E', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2 } });
+      // Quest state on each pin: yellow "!" while something is left to do there, green
+      // check once visited or done, and a heart for places marked special.
+      map.addLayer({ id: 'saved-quests', type: 'symbol', source: 'saved',
+        filter: ['any', ['>', ['get', 'quests'], 0], ['>', ['get', 'done'], 0], ['get', 'visited']],
+        layout: { 'icon-image': ['case', ['>', ['get', 'quests'], 0], 'quest-mark', 'quest-done'],
+          'icon-anchor': 'bottom', 'icon-offset': [17, -40], 'icon-allow-overlap': true } });
+      map.addLayer({ id: 'saved-heart', type: 'symbol', source: 'saved', filter: ['get', 'favorite'],
+        layout: { 'icon-image': 'fav-heart', 'icon-size': 0.42, 'icon-anchor': 'bottom', 'icon-offset': [-44, -92],
+          'icon-allow-overlap': true } });
+      ready.current = true;
+      sync();
+    });
+
+    const pick = (layers: string[], point: PointLike): MapGeoJSONFeature | undefined =>
+      map.queryRenderedFeatures(point, { layers: layers.filter(id => map.getLayer(id)) })[0];
+    map.on('click', e => {
+      const p = latest.current;
+      const saved = pick(['saved-pins', 'saved-quests'], e.point);
+      if (saved) return p.onPickSaved(String(saved.properties.id));
+      const result = pick(['results-pins'], e.point);
+      if (result) return p.onPickPlace(JSON.parse(String(result.properties.raw)) as Picked);
+      const poi = pick(['poi'], e.point);
+      if (poi && poi.geometry.type === 'Point') {
+        const [lng, lat] = poi.geometry.coordinates as LngLat;
+        const props = poi.properties;
+        const label = String(props['name:ko'] ?? props.name ?? '').trim();
+        if (label) return p.onPickPlace({ name: label.slice(0, 80), category: fromTile(props.class, props.subclass) as Category,
+          lat, lng, osm_ref: tileRef(poi.id, label, lat, lng) });
+      }
+      p.onPickPoint(e.lngLat.lat, e.lngLat.lng);
+    });
+    for (const layer of ['saved-pins', 'results-pins', 'poi', 'saved-quests']) {
+      map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
+      map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
+    }
+    map.on('dragstart', () => latest.current.onFollowChange(false));
+    // Long press (touch) or right click opens the "new place" popup at that spot.
+    let press: ReturnType<typeof setTimeout> | null = null;
+    let pressAt = { x: 0, y: 0 };
+    const cancelPress = () => { if (press) clearTimeout(press); press = null; };
+    map.on('touchstart', e => {
+      cancelPress();
+      if (e.originalEvent.touches.length !== 1) return;
+      pressAt = { x: e.point.x, y: e.point.y };
+      const at = e.lngLat;
+      press = setTimeout(() => { press = null; latest.current.onPickPoint(at.lat, at.lng); }, 550);
+    });
+    map.on('touchmove', e => { if (Math.hypot(e.point.x - pressAt.x, e.point.y - pressAt.y) > 8) cancelPress(); });
+    map.on('touchend', cancelPress);
+    map.on('contextmenu', e => latest.current.onPickPoint(e.lngLat.lat, e.lngLat.lng));
+    map.on('moveend', () => { const c = map.getCenter(); latest.current.onMove([c.lng, c.lat]); });
+
+    const draw = (frame: Frame) => {
+      const seen = new Set<string>();
+      const bearing = map.getBearing();
+      frame.actors.forEach(actor => {
+        seen.add(actor.id);
+        const p = puppets.get(actor.id) ?? new Puppet(map, actor, id => latest.current.onCharacterTap(id));
+        puppets.set(actor.id, p);
+        p.update(actor, bearing);
+        // Characters standing close together share the spot side by side.
+        // Screen-horizontal so the pair reads as standing next to each other from any heading.
+        const near = frame.actors.filter(o => metres(o.point, actor.point) < 12).map(o => o.id).sort();
+        const slot = near.indexOf(actor.id) - (near.length - 1) / 2;
+        p.marker.setLngLat(actor.point).setOffset([Math.round(slot * 44), 0]);
+      });
+      for (const [id, p] of puppets) if (!seen.has(id)) { p.remove(); puppets.delete(id); }
+      // Glowing rings: the simulated destination plus places with quests in progress.
+      const points = [...(frame.destination ? [frame.destination] : []), ...latest.current.active];
+      const key = points.map(pt => pt.join(',')).join(';');
+      if (key !== glowKey) {
+        glowKey = key;
+        glows.splice(0).forEach(g => g.remove());
+        points.forEach(pt => glows.push(glowMarker(map, pt)));
+      }
+      if (!ready.current) return;
+      if (frame.route !== route) {
+        route = frame.route;
+        (map.getSource('route') as GeoJSONSource).setData(line(route));
+        if (!route) (map.getSource('route-done') as GeoJSONSource).setData(line(null));
+      }
+      if (frame.done && frames++ % 3 === 0) (map.getSource('route-done') as GeoJSONSource).setData(line(frame.done));
+      if (latest.current.follow && frame.leader && (latest.current.stage.busy || frame.actors.some(a => a.mode === 'gps'))) {
+        const c = map.getCenter();
+        const [lng, lat] = frame.leader;
+        map.jumpTo({ center: [c.lng + (lng - c.lng) * 0.12, c.lat + (lat - c.lat) * 0.12] });
+      }
+    };
+    const unsubscribe = latest.current.stage.subscribe(draw);
+    const stopCamera = latest.current.stage.onCamera(({ center, zoom }) =>
+      map.flyTo({ center, zoom: zoom ?? Math.max(map.getZoom(), 16), duration: 900, essential: true }));
+    return () => {
+      unsubscribe();
+      stopCamera();
+      cancelPress();
+      ready.current = false;
+      map.remove();
+      mapRef.current = null;
+    };
+  }, []);
+
+  function sync() {
+    const map = mapRef.current;
+    if (!map || !ready.current) return;
+    const p = latest.current;
+    (map.getSource('saved') as GeoJSONSource).setData(featureCollection(p.places.map(place => ({
+      type: 'Feature', geometry: { type: 'Point', coordinates: [place.lng, place.lat] },
+      properties: { ...place, selected: place.id === p.selected },
+    }))));
+    (map.getSource('results') as GeoJSONSource).setData(featureCollection(p.results.map(r => ({
+      type: 'Feature', geometry: { type: 'Point', coordinates: [r.lng, r.lat] },
+      properties: { name: r.name, raw: JSON.stringify(r) },
+    }))));
+    const fix = p.gps;
+    (map.getSource('me') as GeoJSONSource).setData(featureCollection(fix ? [
+      accuracyCircle(fix.latitude, fix.longitude, fix.accuracy ?? 30),
+      { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [fix.longitude, fix.latitude] } },
+    ] : []));
+  }
+  useEffect(sync, [props.places, props.results, props.selected, props.gps]);
+  useEffect(() => { props.stage.refresh(); }, [props.active, props.stage]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const leader = props.stage.frame().leader;
+    if (map && props.follow && leader && metres(leader, [map.getCenter().lng, map.getCenter().lat]) > 5) {
+      map.easeTo({ center: leader, duration: 600 });
+    }
+  }, [props.follow, props.stage]);
+
+  return <div ref={container} style={{ position: 'absolute', inset: 0, background: '#F8F1E2' }} />;
+}

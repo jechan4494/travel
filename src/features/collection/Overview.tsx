@@ -4,7 +4,7 @@ import { Board, Card, Copy, Row } from '@/components/Adventure';
 import { useAdventure, type Ready } from '@/features/trips/useAdventure';
 import { status } from '@/features/trips/model';
 import { Summary } from '@/features/gamification/Summary';
-import { tabs } from '@/constants/navigation';
+import { titleOf } from '@/constants/navigation';
 import { member, placeName } from '@/types/adventure';
 import { PhotoButton, PhotoView } from './Photos';
 
@@ -17,7 +17,7 @@ const labels: Record<string, string> = {
 };
 export default function Overview() {
   const state = useAdventure();
-  return <Board tab={tabs[4]} state={state}>{ready => <Journal state={ready} />}</Board>;
+  return <Board title={titleOf('journal')} state={state}>{ready => <Journal state={ready} />}</Board>;
 }
 
 function Journal({ state }: { state: Ready }) {

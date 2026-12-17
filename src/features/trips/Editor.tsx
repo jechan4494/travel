@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { confirmAction } from '@/lib/dialog';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Screen } from '@/components/Screen';
 import { Action, Field } from '@/components/Controls';
@@ -174,10 +175,7 @@ function Form({ current }: { current?: Trip }) {
     <Action title={save.isPending ? '처리 중…' : '저장'} disabled={save.isPending}
       onPress={() => write(false)} />
     {current && <Action title="여행 삭제" secondary disabled={save.isPending}
-      onPress={() => Alert.alert('여행을 삭제할까요?', '관련 기록도 삭제되며 되돌릴 수 없어요.', [
-        { text: '취소', style: 'cancel' },
-        { text: '삭제', style: 'destructive', onPress: () => write(true) },
-      ])} />}
+      onPress={() => confirmAction('여행을 삭제할까요?', '관련 기록도 삭제되며 되돌릴 수 없어요.', () => write(true), '삭제')} />}
   </>;
 }
 

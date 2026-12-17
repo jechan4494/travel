@@ -22,7 +22,7 @@ export default function TripList() {
   const select = useSelection(s => s.select);
   const network = useNetworkState();
   if (!id || !configured) return (
-    <Screen title="탐험">
+    <Screen modal title="여행 선택">
       <View style={{ height: 190, borderRadius: 26, overflow: 'hidden' }}><Landscape /></View>
       <Account />
       {!configured && <Text style={{ color: c.muted }}>FastAPI 서버 주소 설정이 필요합니다.</Text>}
@@ -30,7 +30,7 @@ export default function TripList() {
     </Screen>
   );
   return (
-    <Screen title="탐험" virtual>
+    <Screen modal title="여행 선택" virtual>
       <Text style={{ color: c.accent, fontWeight: '700' }}>
         {network.isConnected === false || network.isInternetReachable === false
           ? '오프라인 · 마지막으로 동기화한 여행' : '계정에 저장된 여행'}
@@ -56,9 +56,9 @@ export default function TripList() {
               <Summary data={state.data} />
             </>}
           </> : <Action secondary title="이 여행 선택" onPress={() => select(id, t.id)} />}
-          <Action title="여행 지도" onPress={() => {
+          <Action title="🗺️ 이 여행 지도로 출발" onPress={() => {
             select(id, t.id);
-            router.push({ pathname: '/place/map', params: { trip: t.id } });
+            router.dismissTo('/');
           }} />
           {id === t.owner_id && <Action secondary title="여행 편집"
             onPress={() => router.push({ pathname: '/trip/edit', params: { trip: t.id } })} />}

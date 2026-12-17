@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Alert } from 'react-native';
+import { confirmAction } from '@/lib/dialog';
 import { Board, Card, Copy } from '@/components/Adventure';
 import { Action, Field } from '@/components/Controls';
-import { tabs } from '@/constants/navigation';
+import { titleOf } from '@/constants/navigation';
 import { useAdventure, type Ready } from '@/features/trips/useAdventure';
 import { member } from '@/types/adventure';
 import { settle } from './settle';
@@ -11,7 +11,7 @@ const won = (n: number) => n.toLocaleString('ko-KR') + '원';
 
 export default function Overview() {
   const state = useAdventure();
-  return <Board tab={tabs[3]} state={state}>{ready => <Ledger state={ready} />}</Board>;
+  return <Board title={titleOf('expenses')} state={state}>{ready => <Ledger state={ready} />}</Board>;
 }
 
 function Ledger({ state: { data, id, trip, busy, act } }: { state: Ready }) {
@@ -58,8 +58,7 @@ function Ledger({ state: { data, id, trip, busy, act } }: { state: Ready }) {
       <Copy gold>{e.category} · {member(data, e.user_id)}</Copy>
       <Copy title>{won(e.krw)}</Copy><Copy>{e.amount} {e.currency} × {e.rate}원</Copy>
       {(owner || e.user_id === id) && <Action secondary title="지출 삭제" disabled={busy}
-        onPress={() => Alert.alert('지출 삭제', won(e.krw), [{ text: '취소' },
-          { text: '삭제', style: 'destructive', onPress: () => void act('expense_delete', { id: e.id }) }])} />}
+        onPress={() => confirmAction('지출 삭제', won(e.krw), () => void act('expense_delete', { id: e.id }), '삭제')} />}
     </Card>)}
   </>;
 }

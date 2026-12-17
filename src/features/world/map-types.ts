@@ -1,0 +1,31 @@
+import type { Fix } from '@/services/geo';
+import type { Category } from '@/types/adventure';
+import type { Picked } from './places';
+import type { LngLat } from './motion';
+import type { Stage } from './stage';
+
+export type MapPlace = {
+  id: string; name: string; category: Category; lat: number; lng: number;
+  /** quests: unfinished quests here; done: completed quests here. */
+  visited: boolean; quests: number; done: number; favorite: boolean;
+};
+
+export type WorldMapProps = {
+  stage: Stage;
+  home: LngLat;
+  places: MapPlace[];
+  results: Picked[];
+  selected: string | null;
+  follow: boolean;
+  /** Latest real GPS reading, drawn as a dot with an accuracy circle. */
+  gps: Fix | null;
+  onFollowChange: (follow: boolean) => void;
+  onPickSaved: (id: string) => void;
+  onPickPlace: (place: Picked) => void;
+  onPickPoint: (lat: number, lng: number) => void;
+  onMove: (center: LngLat) => void;
+  /** Tapping a character (random line in a speech bubble). */
+  onCharacterTap: (id: string) => void;
+  /** Places glowing as "in progress" (quests started there). */
+  active: LngLat[];
+};

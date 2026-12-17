@@ -3,7 +3,7 @@ import { Animated, PanResponder, View } from 'react-native';
 import { router } from 'expo-router';
 import { Action, Field } from '@/components/Controls';
 import { Board, Card, Copy, Row } from '@/components/Adventure';
-import { tabs } from '@/constants/navigation';
+import { titleOf } from '@/constants/navigation';
 import { useAdventure, type Ready } from '@/features/trips/useAdventure';
 import { validDate } from '@/features/trips/model';
 import { progress } from '@/features/gamification/rules';
@@ -12,7 +12,7 @@ import { move } from './order';
 
 export default function Overview() {
   const state = useAdventure();
-  return <Board tab={tabs[2]} state={state}>{ready => <Plan state={ready} />}</Board>;
+  return <Board title={titleOf('itinerary')} state={state}>{ready => <Plan state={ready} />}</Board>;
 }
 
 function Plan({ state: { data, trip, busy, act } }: { state: Ready }) {
@@ -27,8 +27,8 @@ function Plan({ state: { data, trip, busy, act } }: { state: Ready }) {
   if (timeline) items.sort((a, b) => a.starts.localeCompare(b.starts));
   const next = items.find(i => !i.done);
   function map(id?: string) {
-    router.push({ pathname: '/place/map', params: { trip: trip.id,
-      google: data.places.find(p => p.id === id)?.google_id ?? '' } });
+    // The world map is the home screen; it focuses the place and opens its panel.
+    router.dismissTo({ pathname: '/', params: { place: id ?? '' } });
   }
   function reorder(index: number, delta: number) {
     const before = items.map(i => i.id);

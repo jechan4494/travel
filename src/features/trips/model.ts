@@ -35,6 +35,28 @@ export function validate(draft: Draft, today = localDate()) {
   return null;
 }
 
+/** Today's date (YYYY-MM-DD) in the trip's own time zone. */
+export function tripToday(trip: Pick<Draft, 'timezone'>, now = new Date()) {
+  try {
+    const parts = new Intl.DateTimeFormat('en', { timeZone: trip.timezone, year: 'numeric', month: '2-digit', day: '2-digit' })
+      .formatToParts(now);
+    return ['year', 'month', 'day'].map(key => parts.find(p => p.type === key)?.value).join('-');
+  } catch {
+    return localDate(now);
+  }
+}
+
+/** "Day 2/4" during the trip, "D-3" before it, "여행 끝" after. */
+export function tripDay(trip: Pick<Draft, 'timezone' | 'start_date' | 'end_date'>, now = new Date()) {
+  const day = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86400000;
+  const today = day(tripToday(trip, now));
+  const start = day(trip.start_date);
+  const end = day(trip.end_date);
+  if (today < start) return `D-${start - today}`;
+  if (today > end) return '여행 끝';
+  return `Day ${today - start + 1}/${end - start + 1}`;
+}
+
 export function status(trip: Draft, now = new Date()) {
   let parts: Intl.DateTimeFormatPart[];
   try {
