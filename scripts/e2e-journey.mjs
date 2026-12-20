@@ -360,6 +360,16 @@ if (flags.includes('--places-gps')) {
     const n = await trail();
     console.log('  trail points', n);
     if (n < 3) throw Error('GPS trail not drawn: ' + n);
+    // The partner is not sharing a location, so she walks beside me instead of staying behind.
+    await page.waitForTimeout(3000);
+    const pair = await page.evaluate(() => {
+      const actors = globalThis.__tripquest.stage.frame().actors;
+      const me = actors.find(a => a.me), you = actors.find(a => !a.me);
+      const m = (p, q) => Math.hypot((p[0] - q[0]) * 111320 * Math.cos(p[1] * Math.PI / 180), (p[1] - q[1]) * 111320);
+      return { mode: you.mode, apart: Math.round(m(me.point, you.point)) };
+    });
+    console.log('  partner', JSON.stringify(pair));
+    if (pair.mode !== 'follow' || pair.apart > 15) throw Error('partner did not walk with me: ' + JSON.stringify(pair));
   });
   await shot('P4-near-arrival');
   await step('P5 record arrival from the real GPS prompt', async () => {

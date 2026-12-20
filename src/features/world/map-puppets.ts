@@ -131,6 +131,8 @@ export class Puppet {
       this.name.textContent = actor.name;
       this.root.style.setProperty('--tq-accent', actor.avatar.accent);
     }
+    const faded = actor.stale ? '0.45' : '';
+    if (this.root.style.opacity !== faded) this.root.style.opacity = faded;
     this.speech(actor.speech?.text ?? '');
     this.pop(actor.float?.text ?? '');
   }

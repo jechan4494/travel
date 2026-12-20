@@ -110,3 +110,35 @@ test('실제 GPS 기록은 내 캐릭터의 정확한 위치만 남긴다', () =
   stage.gps('you', [135.6, 34.7], 5);
   assert.equal(stage.frame().trail.length, 2, '부정확한 위치와 파트너 위치는 기록하지 않는다');
 });
+
+test('같이 걷기: 공유하지 않는 파트너는 내 GPS를 따라 옆에서 걷고, 공유하면 각자 위치로 움직인다', async () => {
+  const stage = new Stage();
+  const look = { body: '#000000', accent: '#000000', hat: 'none' };
+  stage.cast([{ id: 'me', name: 'A', avatar: look, who: 'boy', me: true },
+    { id: 'you', name: 'B', avatar: look, who: 'girl', me: false }], [135.5, 34.66]);
+  const you = () => stage.get('you');
+  stage.gps('me', [135.501, 34.66], 10);
+  stage.follow();
+  assert.equal(you().mode, 'follow');
+  await new Promise(r => setTimeout(r, 400));
+  const { metres } = await import('../src/features/world/motion.ts');
+  const before = metres(you().point, [135.5, 34.66]);
+  assert.ok(before > 5, '파트너도 나를 따라 움직인다');
+  // Partner starts sharing: their own fixes win and following stops.
+  stage.gps('you', [135.49, 34.65], 10);
+  assert.equal(you().mode, 'gps');
+  stage.follow();
+  assert.equal(you().mode, 'gps', '실시간 공유 중인 파트너는 따라오지 않는다');
+  // Their sharing goes quiet: they stay where last seen, faded, and do not start following.
+  stage.lost('you');
+  stage.follow();
+  assert.deepEqual([you().mode, you().stale], ['still', true]);
+  // A new live fix brings them back.
+  stage.gps('you', [135.49, 34.65], 10);
+  assert.deepEqual([you().mode, you().stale], ['gps', false]);
+  // My GPS off: followers stop.
+  stage.release('you');
+  stage.follow();
+  stage.unfollow();
+  assert.equal(you().mode, 'still');
+});

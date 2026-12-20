@@ -82,7 +82,7 @@ export default function WorldMap(props: WorldMapProps) {
         return (
           <Marker key={a.id} coordinate={coord([a.point[0] + dx, a.point[1]])} anchor={{ x: 0.5, y: 0.92 }}
             tracksViewChanges onPress={() => latest.current.onCharacterTap(a.id)}>
-            <View style={{ alignItems: 'center' }}>
+            <View style={{ alignItems: 'center', opacity: a.stale ? 0.45 : 1 }}>
               {!!a.speech && <Text style={{ backgroundColor: color.surface, borderWidth: 2, borderColor: color.text, borderRadius: 8,
                 paddingHorizontal: 8, paddingVertical: 3, color: color.text, fontFamily: 'Jua', maxWidth: 180 }}>{a.speech.text}</Text>}
               {!!a.float && <Text style={{ color: color.accentInk, fontFamily: 'Jua', fontSize: 16 }}>{a.float.text}</Text>}

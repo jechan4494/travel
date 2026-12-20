@@ -98,7 +98,7 @@ export function useLiveShare(trip: string | undefined, me: string, sharing: bool
     channelRef.current = channel;
     // A partner who stops sending (app closed, signal lost) stops being "live" after two minutes.
     const sweep = setInterval(() => {
-      for (const [user, at] of seen) if (Date.now() - at > 120000) { seen.delete(user); stage.release(user); }
+      for (const [user, at] of seen) if (Date.now() - at > 120000) { seen.delete(user); stage.lost(user); }
       setPartners([...seen.keys()]);
     }, 30000);
     return () => {

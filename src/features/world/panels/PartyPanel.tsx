@@ -45,7 +45,8 @@ export function PartyPanel({ sharing, setSharing, gpsOn, setGpsOn, partners }: {
       <P bold>위치</P>
       <P soft>실시간 GPS를 켜면 내 캐릭터가 실제 위치를 따라 움직여요. 목적지 이동 연출과는 따로 동작해요.</P>
       <Btn small tone={gpsOn ? 'mint' : 'plain'} label={gpsOn ? '실시간 GPS 끄기' : '실시간 GPS 켜기'} onPress={() => setGpsOn(!gpsOn)} />
-      <P soft>위치 공유에 동의하면 GPS가 켜져 있는 동안 파티원 지도에 내 위치가 보여요. 위치는 서버에 저장되지 않고, 끄면 바로 멈춰요.</P>
+      <P soft>평소엔 한 사람만 위치를 켜도 돼요. 공유하지 않는 사람의 캐릭터는 위치를 켠 사람 옆에서 같이 걸어요.</P>
+      <P soft>따로 다닐 때는 둘 다 위치 공유를 켜면 각자 실제 위치가 보여요. 위치는 서버에 저장되지 않고, 끄면 바로 멈춰요. 공유가 2분 넘게 끊기면 마지막 위치에 흐리게 남아요.</P>
       <Btn small tone={sharing ? 'pink' : 'plain'} label={sharing ? '위치 공유 중지' : '위치 공유 동의하고 켜기'}
         onPress={() => setSharing(!sharing)} />
       {sharing && !gpsOn && <P soft>공유하려면 실시간 GPS도 켜 주세요.</P>}

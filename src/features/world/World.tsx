@@ -127,6 +127,8 @@ export default function World() {
   const gps = useGps((fix, first) => {
     const point: LngLat = [fix.longitude, fix.latitude];
     stage.gps(myId, point, fix.accuracy);
+    // Partners who are not sharing their own location walk with me (we travel together).
+    stage.follow();
     live.publish(point, fix.accuracy);
     // Real travel: entering the check-in radius of the destination (or any open quest place) offers arrival.
     if (data && (fix.accuracy ?? 0) <= Math.max(60, data.radius)) {
@@ -145,13 +147,16 @@ export default function World() {
     // First fix: bring the camera to where I really am, even if that is far from the trip city.
     setFollow(true);
     focusOn(point, 17);
+    const walking = data?.members.filter(m => m.user_id !== myId && stage.get(m.user_id)?.mode === 'follow') ?? [];
     if (trip && metres(point, home) > 30000) toast(`지금은 ${trip.city}에서 멀리 있어요. 캐릭터를 현재 위치로 옮겼어요.`);
+    else if (walking.length) toast(`${walking.map(m => member(data!, m.user_id)).join(', ')}도 옆에서 같이 걸어요. 각자 위치는 둘 다 위치 공유를 켜면 보여요`);
   });
   const gpsOn = gps.on;
   const switchGps = (on: boolean) => {
     if (on) { gps.start(); return; }
     gps.stop();
     stage.release(myId);
+    stage.unfollow();
     setNearby(null);
   };
   const precise = gps.state === 'on' && (gps.fix?.accuracy ?? 0) <= 100;
