@@ -7,19 +7,36 @@ import type { Picked } from './places';
 import type { Stage } from './stage';
 import type { Snap } from './ui';
 
+export type Tab = 'map' | 'quests' | 'memories' | 'us';
+export const tabs: { id: Tab; label: string; icon: 'map' | 'flag' | 'memory' | 'heart' }[] = [
+  { id: 'map', label: '지도', icon: 'map' },
+  { id: 'quests', label: '퀘스트', icon: 'flag' },
+  { id: 'memories', label: '추억', icon: 'memory' },
+  { id: 'us', label: '우리', icon: 'heart' },
+];
+
 export type Panel =
   | { type: 'home' }
-  | { type: 'place'; saved?: string; picked?: Picked; arrived?: boolean; simulated?: boolean }
+  | { type: 'search' }
+  | { type: 'place'; saved?: string; picked?: Picked & { address?: string }; arrived?: boolean; simulated?: boolean }
   | { type: 'quests' }
   | { type: 'quest-edit'; quest?: Quest; saved?: string | null }
   | { type: 'record'; saved?: string | null; quest?: Quest | null; kind?: RecordKind; existing?: Experience; simulated?: boolean }
-  | { type: 'dex' }
-  | { type: 'party' }
-  | { type: 'replay' }
   | { type: 'memories' }
-  | { type: 'inventory' };
+  | { type: 'us' }
+  | { type: 'dex' };
 
-export type Reward = { title: string; lines: string[]; xp?: number; levelUp?: boolean };
+/** The tab a panel belongs to (detail panels keep the tab they were opened from). */
+export const rootOf: Record<Tab, Panel> = {
+  map: { type: 'home' }, quests: { type: 'quests' }, memories: { type: 'memories' }, us: { type: 'us' },
+};
+
+export const tabSnap: Record<Tab, Snap> = { map: 'peek', quests: 'half', memories: 'full', us: 'full' };
+
+export type Reward = { title: string; lines: string[]; xp?: number; levelUp?: boolean; kind?: 'quest' | 'arrive' | 'level' | 'badge' };
+
+/** The destination the couple is heading to, with the way there drawn on the map. */
+export type Goal = { quest?: string; saved?: string; name: string; point: LngLat; routed: boolean; metres: number };
 
 export type Game = {
   state: Adventure;
@@ -27,14 +44,26 @@ export type Game = {
   me: string;
   stage: Stage;
   center: LngLat | null;
+  tab: Tab;
+  goal: Goal | null;
+  /** Live GPS is on: the "실제 여행" mode. Otherwise the map is in planning mode. */
+  live: boolean;
   open: (panel: Panel, snap?: Snap) => void;
+  setTab: (tab: Tab) => void;
   focus: (point: LngLat, zoom?: number) => void;
-  showResults: (results: Picked[]) => void;
+  search: (text: string) => Promise<void>;
+  results: (Picked & { address?: string })[];
+  showResults: (results: (Picked & { address?: string })[]) => void;
   saveSpot: (picked: Picked) => Promise<string | null>;
-  travelTo: (place: { name: string; lat: number; lng: number; saved?: string; picked?: Picked }) => Promise<void>;
-  /** Start a quest: mark it in progress and walk there in the simulation. */
-  begin: (quest: Quest) => Promise<void>;
+  /** Set a quest's place (or any place) as the destination: quest becomes "이동 중", route is drawn. */
+  headTo: (target: { quest?: Quest; name: string; lat: number; lng: number; saved?: string }) => Promise<void>;
+  /** Walk the couple along the drawn route as a preview (planning mode). */
+  preview: () => void;
+  /** Mark arrival at a place: a check-in (real or simulated), a jump and sparkles. */
+  arrive: (saved: string, simulated: boolean) => Promise<boolean>;
   complete: (quest: Quest) => Promise<void>;
+  setStatus: (quest: Quest, status: Quest['status']) => Promise<void>;
+  clearGoal: () => void;
   celebrate: (reward: Reward) => void;
   toast: (message: string) => void;
   savedPlace: (id: string | null | undefined) => Saved | undefined;

@@ -7,6 +7,7 @@ import re
 
 CATEGORIES = ("food", "cafe", "sight", "shop", "other")
 HATS = ("none", "cap", "ribbon", "flower", "beanie", "crown")
+QUEST_TYPES = ("visit", "food", "photo", "shop", "experience", "free")
 
 
 def check(condition):
@@ -64,9 +65,10 @@ def validate_action(operation, payload):
             integer("priority", 1, 5)
             integer("reward", 1, 10000)
             check(payload.get("kind") in ("MAIN", "SUB", "HIDDEN"))
+            check(payload.get("category") is None or payload["category"] in QUEST_TYPES)
         if operation == "quest_status":
             check(payload.get("status") in ("NOT_STARTED", "IN_PROGRESS", "COMPLETED", "SKIPPED"))
-        if operation == "reorder":
+        if operation in ("reorder", "quest_reorder"):
             for key in ("before", "ids"):
                 values = payload.get(key)
                 check(isinstance(values, list) and 1 <= len(values) <= 1000)
@@ -122,6 +124,10 @@ def validate_action(operation, payload):
                 check(isinstance(payload.get("currency"), str) and re.fullmatch("[A-Z]{3}", payload["currency"]))
             if payload.get("manual") is not None:
                 check(type(payload["manual"]) is bool)
+            if payload.get("activity") is not None:
+                check(isinstance(payload["activity"], str) and len(payload["activity"]) <= 120)
+            if payload.get("revisit") is not None:
+                check(type(payload["revisit"]) is bool)
             if payload.get("visited_at") is not None:
                 value = payload["visited_at"]
                 check(isinstance(value, str) and len(value) <= 40)

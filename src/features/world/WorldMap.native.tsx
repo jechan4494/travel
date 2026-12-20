@@ -1,12 +1,14 @@
 import Constants from 'expo-constants';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
+import { Icon } from '@/components/Icon';
+import { color } from '@/theme/tokens';
 import { facingFor } from './character-anim';
 import { CharacterSprite } from './CharacterSprite';
-import type { WorldMapProps } from './map-types';
+import type { MapPlace, WorldMapProps } from './map-types';
 import { metres, type LngLat } from './motion';
-import { categories } from './places';
+import { categories, type Picked } from './places';
 import type { Frame } from './stage';
 
 const coord = ([lng, lat]: LngLat) => ({ latitude: lat, longitude: lng });
@@ -14,8 +16,8 @@ const delta = (zoom: number) => 360 / 2 ** zoom;
 
 /**
  * Native map. iOS uses Apple Maps (no key, works in Expo Go); Android needs the
- * Google Maps SDK key from app.config.js. Apple Maps cannot take a custom pastel
- * style, so the game look comes from the characters, pins and sheet instead.
+ * Google Maps SDK key from app.config.js. Saved places and search results are memoized
+ * apart from the characters, so the ~30 fps character updates never re-render the pins.
  */
 export default function WorldMap(props: WorldMapProps) {
   const map = useRef<MapView>(null);
@@ -28,7 +30,7 @@ export default function WorldMap(props: WorldMapProps) {
   useEffect(() => props.stage.subscribe(next => {
     const t = Date.now();
     // 30 fps is plenty for two markers and keeps the JS thread free.
-    if (t - last.current < 33 && next.route) return;
+    if (t - last.current < 33 && next.route && !next.paused) return;
     last.current = t;
     setFrame(next);
     const p = latest.current;
@@ -37,54 +39,40 @@ export default function WorldMap(props: WorldMapProps) {
     }
   }), [props.stage]);
 
-
   useEffect(() => props.stage.onCamera(({ center, zoom = 16 }) =>
     map.current?.animateToRegion({ ...coord(center), latitudeDelta: delta(zoom), longitudeDelta: delta(zoom) }, 800)),
   [props.stage]);
 
   if (Platform.OS === 'android' && !androidKey) return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F8F1E2', padding: 24 }}>
-      <Text style={{ color: '#5B4A5E', textAlign: 'center' }}>Android 지도는 Google Maps 키가 들어간 개발 빌드에서 열려요.</Text>
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: color.bg, padding: 24 }}>
+      <Text style={{ color: color.text, textAlign: 'center' }}>Android 지도는 Google Maps 키가 들어간 개발 빌드에서 열려요.</Text>
     </View>
   );
 
   return (
     <MapView ref={map} style={{ flex: 1 }} provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
       initialRegion={{ ...coord(props.home), latitudeDelta: delta(15.5), longitudeDelta: delta(15.5) }}
-      pitchEnabled showsPointsOfInterests showsBuildings showsUserLocation={!!props.gps}
+      pitchEnabled showsPointsOfInterests showsBuildings showsUserLocation={!!props.gps} showsCompass={false}
       onPanDrag={() => latest.current.onFollowChange(false)}
       onLongPress={e => latest.current.onPickPoint(e.nativeEvent.coordinate.latitude, e.nativeEvent.coordinate.longitude)}
       onRegionChangeComplete={r => latest.current.onMove([r.longitude, r.latitude])}
       onPress={e => {
         if ((e.nativeEvent as { action?: string }).action === 'marker-press') return;
-        latest.current.onPickPoint(e.nativeEvent.coordinate.latitude, e.nativeEvent.coordinate.longitude);
+        // A single tap on empty map only closes things; long press creates a place (matches web).
+        latest.current.onTapEmpty();
       }}>
-      {frame.route && <Polyline coordinates={frame.route.map(coord)} strokeColor="#FFB3C6" strokeWidth={5}
-        lineDashPattern={[6, 8]} />}
-      {frame.done && <Polyline coordinates={frame.done.map(coord)} strokeColor="#FF6B8B" strokeWidth={5} />}
-      {props.places.map(p => (
-        <Marker key={p.id} coordinate={{ latitude: p.lat, longitude: p.lng }} anchor={{ x: 0.5, y: 1 }}
-          tracksViewChanges={false} onPress={() => latest.current.onPickSaved(p.id)}>
-          <View style={{ alignItems: 'center' }}>
-            {(p.quests > 0 || p.done > 0) && <Text style={{ backgroundColor: p.quests > 0 ? '#FFD166' : '#7ACFAB',
-              borderRadius: 8, paddingHorizontal: 6, fontWeight: '900', color: p.quests > 0 ? '#5B4A5E' : '#FFFFFF',
-              overflow: 'hidden' }}>{p.quests > 0 ? '!' : '✓'}</Text>}
-            <View style={{ backgroundColor: p.visited ? '#FFE08A' : categories[p.category].color, borderRadius: 20,
-              borderWidth: props.selected === p.id ? 3 : 2, borderColor: props.selected === p.id ? '#FF6B8B' : '#5B4A5E', padding: 6 }}>
-              <Text style={{ fontSize: 18 }}>{p.visited ? '✅' : categories[p.category].emoji}</Text>
-            </View>
-            <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '700', color: '#5B4A5E', maxWidth: 110 }}>{p.name}</Text>
-          </View>
-        </Marker>
-      ))}
-      {props.results.map(r => (
-        <Marker key={'r' + (r.osm_ref ?? r.name + r.lat)} coordinate={{ latitude: r.lat, longitude: r.lng }}
-          pinColor="#9D8DF1" title={r.name} onPress={() => latest.current.onPickPlace(r)} />
-      ))}
+      {props.plan.length > 1 && <Polyline coordinates={props.plan.map(coord)} strokeColor={color.plan} strokeWidth={3}
+        lineDashPattern={[2, 8]} />}
+      {frame.trail.length > 1 && <Polyline coordinates={frame.trail.map(coord)} strokeColor={color.gps} strokeWidth={4} />}
+      {frame.guide && <Polyline coordinates={frame.guide.map(coord)} strokeColor={color.walk} strokeWidth={4}
+        lineDashPattern={[8, 7]} />}
+      {frame.done && <Polyline coordinates={frame.done.map(coord)} strokeColor={color.walk} strokeWidth={5} />}
+      <Pins places={props.places} selected={props.selected} onPick={id => latest.current.onPickSaved(id)} />
+      <Results results={props.results} onPick={r => latest.current.onPickPlace(r)} />
       {[...(frame.destination ? [frame.destination] : []), ...props.active].map(pt => (
         <Marker key={'glow' + pt.join(',')} coordinate={coord(pt)} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false}>
-          <View style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 3, borderColor: '#FFD166',
-            backgroundColor: 'rgba(255,209,102,0.35)' }} />
+          <View style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 3, borderColor: color.accent,
+            backgroundColor: 'rgba(255,200,87,0.3)' }} />
         </Marker>
       ))}
       {frame.actors.map(a => {
@@ -95,11 +83,11 @@ export default function WorldMap(props: WorldMapProps) {
           <Marker key={a.id} coordinate={coord([a.point[0] + dx, a.point[1]])} anchor={{ x: 0.5, y: 0.92 }}
             tracksViewChanges onPress={() => latest.current.onCharacterTap(a.id)}>
             <View style={{ alignItems: 'center' }}>
-              {!!a.speech && <Text style={{ backgroundColor: '#FFFDF6', borderWidth: 2, borderColor: '#4E3D55', borderRadius: 6,
-                paddingHorizontal: 8, paddingVertical: 3, color: '#4E3D55', fontFamily: 'Jua', maxWidth: 180 }}>{a.speech.text}</Text>}
-              {!!a.float && <Text style={{ color: '#E8A400', fontFamily: 'Jua', fontSize: 16 }}>{a.float.text}</Text>}
+              {!!a.speech && <Text style={{ backgroundColor: color.surface, borderWidth: 2, borderColor: color.text, borderRadius: 8,
+                paddingHorizontal: 8, paddingVertical: 3, color: color.text, fontFamily: 'Jua', maxWidth: 180 }}>{a.speech.text}</Text>}
+              {!!a.float && <Text style={{ color: color.accentInk, fontFamily: 'Jua', fontSize: 16 }}>{a.float.text}</Text>}
               <CharacterSprite who={a.who} action={a.action} facing={facingFor(a.heading)} scale={0.5} />
-              <Text style={{ fontSize: 11, fontFamily: 'Jua', color: '#5B4A5E', backgroundColor: '#FFFFFF', borderWidth: 2,
+              <Text style={{ fontSize: 11, fontFamily: 'Jua', color: color.text, backgroundColor: color.surface, borderWidth: 2,
                 borderColor: a.avatar.accent, borderRadius: 8, paddingHorizontal: 6, overflow: 'hidden' }}>{a.name}</Text>
             </View>
           </Marker>
@@ -108,3 +96,36 @@ export default function WorldMap(props: WorldMapProps) {
     </MapView>
   );
 }
+
+const Pins = memo(function Pins({ places, selected, onPick }: { places: MapPlace[]; selected: string | null;
+  onPick: (id: string) => void }) {
+  return <>{places.map(p => {
+    const cat = categories[p.category];
+    const on = selected === p.id;
+    return (
+      <Marker key={p.id + (on ? 's' : '') + p.quests + p.done + (p.visited ? 'v' : '')} coordinate={{ latitude: p.lat, longitude: p.lng }}
+        anchor={{ x: 0.5, y: 1 }} tracksViewChanges={false} onPress={() => onPick(p.id)}>
+        <View style={{ alignItems: 'center' }}>
+          {(p.quests > 0 || p.done > 0) && <View style={{ backgroundColor: p.quests > 0 ? color.accent : color.secondary,
+            borderRadius: 8, paddingHorizontal: 6, marginBottom: 2 }}>
+            <Text style={{ fontWeight: '900', color: p.quests > 0 ? color.text : '#FFFFFF', fontSize: 11 }}>
+              {p.quests > 0 ? p.quests : '✓'}</Text>
+          </View>}
+          <View style={{ backgroundColor: p.visited ? color.accent : cat.color, borderRadius: 20, padding: 6,
+            borderWidth: on ? 3 : 2, borderColor: on ? color.primary : '#FFFFFF' }}>
+            <Icon name={cat.icon} size={18} color={p.visited ? color.text : '#FFFFFF'} active />
+          </View>
+          <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '800', color: color.text, maxWidth: 110,
+            textShadowColor: '#FFFFFF', textShadowRadius: 3 }}>{p.name}</Text>
+        </View>
+      </Marker>
+    );
+  })}</>;
+});
+
+const Results = memo(function Results({ results, onPick }: { results: Picked[]; onPick: (r: Picked) => void }) {
+  return <>{results.map(r => (
+    <Marker key={'r' + (r.osm_ref ?? r.name + r.lat)} coordinate={{ latitude: r.lat, longitude: r.lng }}
+      pinColor={color.primary} title={r.name} onPress={() => onPick(r)} />
+  ))}</>;
+});

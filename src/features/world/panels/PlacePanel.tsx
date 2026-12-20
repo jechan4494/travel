@@ -1,31 +1,71 @@
-import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Linking, Platform, ScrollView, Text, View } from 'react-native';
+import { Icon } from '@/components/Icon';
 import { PhotoView } from '@/features/collection/Photos';
-import { canVisit, distance } from '@/features/checkin/distance';
 import { confirmAction as confirm } from '@/lib/dialog';
-import { currentLocation, type GeoProblem } from '@/services/geo';
+import { color, spacing, type } from '@/theme/tokens';
 import { member, type Category, type Saved } from '@/types/adventure';
 import { useGame } from '../game';
-import { gpsMessage } from '../live';
 import { metres } from '../motion';
+import { directionsUrl, reverseAddress } from '../network';
 import { categories, type Picked } from '../places';
-import { Btn, Card, Chip, H, Input, P, Row } from '../ui';
-import { QuestCard } from './QuestPanel';
+import { distanceLabel } from '../quests';
+import { Btn, Card, Chip, Input, P, Row, Section } from '../ui';
+import { QuestLine } from './HomePanel';
 import { RecordCard } from './RecordForm';
 
-export function PlacePanel({ saved, picked, arrived, simulated }: { saved?: string; picked?: Picked; arrived?: boolean; simulated?: boolean }) {
+type Pick = Picked & { address?: string };
+
+export function PlacePanel({ saved, picked, arrived, simulated }: { saved?: string; picked?: Pick; arrived?: boolean; simulated?: boolean }) {
   const game = useGame();
   const place = game.savedPlace(saved);
-  if (place) return <SavedPlace place={place} arrived={arrived} simulated={simulated} />;
-  if (picked) return <NewPlace picked={picked} arrived={arrived} />;
-  return <P soft>장소를 찾을 수 없어요. 다른 멤버가 삭제했을 수 있어요.</P>;
+  if (place) return <SavedPlace key={place.id} place={place} arrived={arrived} simulated={simulated} />;
+  if (picked) return <NewPlace key={picked.lat + ',' + picked.lng} picked={picked} />;
+  return <P soft>장소를 찾을 수 없어요. 파트너가 삭제했을 수 있어요.</P>;
 }
 
-function NewPlace({ picked, arrived }: { picked: Picked; arrived?: boolean }) {
+/** Address from the search result, or looked up once when the sheet opens. */
+function useAddress(lat: number | null, lng: number | null, known?: string) {
+  const [address, setAddress] = useState(known ?? '');
+  useEffect(() => {
+    if (known || lat == null || lng == null) return;
+    const controller = new AbortController();
+    reverseAddress(lat, lng, controller.signal).then(setAddress).catch(() => {});
+    return () => controller.abort();
+  }, [lat, lng, known]);
+  return address;
+}
+
+function useDistance(lat: number | null, lng: number | null) {
+  const game = useGame();
+  const me = game.stage.get(game.me)?.point;
+  return me && lat != null && lng != null ? metres(me, [lng, lat]) : null;
+}
+
+function Facts({ category, address, distance, extra }: { category: Category; address: string; distance: number | null; extra?: string }) {
+  const cat = categories[category];
+  return <View style={{ gap: 4 }}>
+    <Row style={{ flexWrap: 'nowrap' }}>
+      <View style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: cat.color, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name={cat.icon} size={16} color="#FFFFFF" active />
+      </View>
+      <Text style={{ color: color.muted, ...type.label }}>{cat.label}{distance != null ? ` · 여기서 ${distanceLabel(distance)}` : ''}</Text>
+    </Row>
+    {!!address && <Text style={{ color: color.muted, ...type.caption }}>{address}</Text>}
+    {!!extra && <Text style={{ color: color.muted, ...type.caption }}>{extra}</Text>}
+  </View>;
+}
+
+const openDirections = (lat: number, lng: number, name: string) =>
+  void Linking.openURL(directionsUrl(lat, lng, name, Platform.OS === 'ios'));
+
+function NewPlace({ picked }: { picked: Pick }) {
   const game = useGame();
   const [name, setName] = useState(picked.name);
   const [category, setCategory] = useState<Category>(picked.category);
   const [busy, setBusy] = useState(false);
+  const address = useAddress(picked.lat, picked.lng, picked.address);
+  const distance = useDistance(picked.lat, picked.lng);
   const custom = !picked.osm_ref;
   const draft = { ...picked, name: name.trim(), category };
   async function save(then?: (id: string) => void) {
@@ -34,33 +74,29 @@ function NewPlace({ picked, arrived }: { picked: Picked; arrived?: boolean }) {
     try {
       const id = await game.saveSpot(draft);
       if (!id) return;
-      if (then) then(id); else { game.toast('📌 지도에 저장했어요'); game.open({ type: 'place', saved: id }); }
+      if (then) then(id); else { game.toast('여행 지도에 추가했어요'); game.open({ type: 'place', saved: id }); }
     } finally { setBusy(false); }
   }
-  if (!game.ready) return <P soft>여행을 선택하면 이 장소를 저장하고 퀘스트를 만들 수 있어요.</P>;
   return <>
-    {arrived && <Card tone="butter"><P bold>🎉 도착했어요! 저장하고 이야기를 남겨 보세요.</P></Card>}
     {custom ? <>
-      <P soft>지도에서 고른 지점이에요. 이름을 붙여 나만의 장소로 만들어요.</P>
-      <Input label="장소 이름" value={name} maxLength={80} placeholder="예: 강가 벤치, 숙소 앞 골목" onChangeText={setName} />
-    </> : <>
-      <H>{categories[picked.category].emoji} {picked.name}</H>
-      <P soft>{categories[picked.category].label} · OpenStreetMap</P>
+      <Input label="장소 이름" value={name} maxLength={80} placeholder="예: 강가 벤치, 숙소 앞 골목" onChangeText={setName} autoFocus />
+      <Row>{(Object.keys(categories) as Category[]).map(c => (
+        <Chip key={c} icon={categories[c].icon} label={categories[c].label} active={category === c} onPress={() => setCategory(c)} />
+      ))}</Row>
+    </> : <Text style={{ color: color.text, ...type.display }}>{picked.name}</Text>}
+    <Facts category={category} address={address} distance={distance} extra={custom ? '지도에서 직접 고른 지점' : '© OpenStreetMap'} />
+    {!game.ready ? <P soft>여행을 선택하면 이 장소를 저장하고 퀘스트를 만들 수 있어요.</P> : <>
+      <Row>
+        <Btn grow label="퀘스트 만들기" icon="flag" disabled={busy || !draft.name}
+          onPress={() => save(id => game.open({ type: 'quest-edit', saved: id }, 'full'))} />
+        <Btn grow tone="plain" label="여행에 추가" icon="plus" disabled={busy || !draft.name} onPress={() => save()} />
+      </Row>
+      <Row>
+        <Btn grow small tone="sky" label="목적지로" icon="navigate" disabled={busy || !draft.name}
+          onPress={() => save(id => void game.headTo({ name: draft.name, lat: picked.lat, lng: picked.lng, saved: id }))} />
+        <Btn grow small tone="plain" label="지도 앱 길찾기" icon="external" onPress={() => openDirections(picked.lat, picked.lng, draft.name || '목적지')} />
+      </Row>
     </>}
-    <Row>{(Object.keys(categories) as Category[]).map(c => (
-      <Chip key={c} label={categories[c].emoji + ' ' + categories[c].label} active={category === c} onPress={() => setCategory(c)} />
-    ))}</Row>
-    <Row>
-      <Btn grow label="📌 저장" disabled={busy || !draft.name} onPress={() => save()} />
-      <Btn grow tone="sky" label="🧭 여기로 이동" disabled={!draft.name}
-        onPress={() => game.travelTo({ name: draft.name, lat: picked.lat, lng: picked.lng, picked: draft })} />
-    </Row>
-    <Row>
-      <Btn grow tone="butter" label="📜 퀘스트 만들기" disabled={busy || !draft.name}
-        onPress={() => save(id => game.open({ type: 'quest-edit', saved: id }))} />
-      <Btn grow tone="mint" label="✍️ 기록 남기기" disabled={busy || !draft.name}
-        onPress={() => save(id => game.open({ type: 'record', saved: id, kind: categories[category].record }))} />
-    </Row>
   </>;
 }
 
@@ -71,108 +107,74 @@ function SavedPlace({ place, arrived, simulated }: { place: Saved; arrived?: boo
   const [editing, setEditing] = useState(false);
   const [label, setLabel] = useState(place.label ?? '');
   const [category, setCategory] = useState(place.category);
-  const [measuring, setMeasuring] = useState(false);
   const title = place.label || place.name || '저장 장소';
-  const cat = categories[place.category];
+  const located = place.lat != null && place.lng != null;
+  const address = useAddress(place.lat, place.lng);
+  const distance = useDistance(place.lat, place.lng);
   const visits = data.visits.filter(v => v.saved_id === place.id);
   const mineVisited = visits.some(v => v.user_id === game.me);
   const quests = data.quests.filter(q => q.saved_id === place.id);
   const records = data.experiences.filter(e => e.saved_id === place.id);
-  const placePhotos = data.photos.filter(p => p.saved_id === place.id);
-  const located = place.lat != null && place.lng != null;
-  const me = game.stage.get(game.me);
-  const away = located && me ? metres(me.point, [place.lng!, place.lat!]) : null;
-
-  async function gpsCheckin() {
-    if (!located) return;
-    setMeasuring(true);
-    try {
-      const reading = await currentLocation();
-      const m = distance(reading, { latitude: place.lat!, longitude: place.lng! });
-      if (!canVisit(m, reading.accuracy, data.radius)) {
-        const far = m >= 1000 ? (m / 1000).toFixed(1) + 'km' : Math.round(m) + 'm';
-        game.toast(reading.accuracy != null && reading.accuracy > Math.min(100, data.radius)
-          ? `위치 오차가 커요 (±${Math.round(reading.accuracy)}m). 밖에서 다시 시도하거나 수동 방문을 써 주세요.`
-          : `아직 ${far} 떨어져 있어요. 체크인 범위는 ${data.radius}m예요.`);
-        return;
-      }
-      const result = await act('visit', { saved_id: place.id, manual: false, memo: '' });
-      if (result) arrivedHere('📍 GPS 체크인 성공!', result.delta);
-    } catch (error) {
-      const problem = (error as { problem?: GeoProblem }).problem;
-      game.toast(problem ? gpsMessage(problem, null) : '현재 위치를 확인하지 못했어요. 수동 방문으로 기록해 보세요.');
-    } finally { setMeasuring(false); }
-  }
-  function arrivedHere(text: string, delta?: number) {
-    const pair = game.stage.frame().actors.map(a => a.id);
-    if (!game.stage.busy) game.stage.place(pair, [place.lng!, place.lat!]);
-    game.stage.perform(pair, 'jump', 800);
-    setTimeout(() => game.stage.cheer(pair), 800);
-    if (delta) game.stage.pop(game.me, `+${delta} XP`);
-    game.celebrate({ title: delta ? '스탬프 획득!' : '가상 스탬프', lines: [cat.emoji + ' ' + title, text], xp: delta });
-  }
-  /** Simulated arrivals can be kept as a "virtual" visit that earns no XP and stays apart from real stamps. */
-  async function visit(manual: boolean, virtual: boolean, text: string) {
-    const result = await act('visit', { saved_id: place.id, manual, memo: '', simulated: virtual });
-    if (result) arrivedHere(text, result.delta);
-  }
+  const photos = data.photos.filter(p => p.saved_id === place.id);
   const canDelete = place.created_by === game.me || trip.owner_id === game.me;
 
   return <>
-    {arrived && !simulated && <Card tone="butter"><P bold>🎉 도착했어요! 체크인하고 오늘의 이야기를 남겨요.</P></Card>}
-    {arrived && simulated && !mineVisited && <Card tone="lilac">
-      <P bold>🧭 이동 연출로 도착했어요</P>
-      <P soft>실제로 와 있다면 방문으로, 미리 둘러본 것이라면 가상 방문으로 남겨요. 가상 방문은 경험치 없이 따로 표시돼요.</P>
-      <Row>
-        <Btn small tone="mint" label="✋ 실제로 왔어요" disabled={busy} onPress={() => visit(true, false, '✋ 실제 방문 기록')} />
-        <Btn small tone="lilac" label="🧭 가상 방문으로" disabled={busy} onPress={() => visit(true, true, '🧭 가상 방문 (경험치 없음)')} />
-      </Row>
+    {arrived && <Card tone="butter">
+      <P bold>{title}에 {simulated ? '미리 도착했어요' : '도착했어요'}</P>
+      {!mineVisited ? <>
+        <P soft>{simulated ? '실제로 와 있다면 실제 방문으로, 미리 둘러본 것이라면 가상 방문으로 남겨요. 가상 방문은 경험치가 없어요.'
+          : '도착을 기록하면 스탬프가 찍혀요.'}</P>
+        <Row>
+          <Btn grow small tone="mint" label="실제로 왔어요" icon="pin" disabled={busy} onPress={() => void game.arrive(place.id, false)} />
+          {simulated && <Btn grow small tone="plain" label="가상 방문으로" disabled={busy} onPress={() => void game.arrive(place.id, true)} />}
+        </Row>
+      </> : <P soft>방문 스탬프가 찍혀 있어요. 아래 퀘스트를 완료해 보세요.</P>}
     </Card>}
-    <H>{cat.emoji} {title}</H>
-    {placePhotos.length > 0 && <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
-      {placePhotos.map(p => <PhotoView key={p.id} photo={p} thumb />)}
+    {photos.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
+      {photos.map(p => <PhotoView key={p.id} photo={p} thumb />)}
     </ScrollView>}
-    <P soft>{cat.label}{place.label && place.name ? ' · ' + place.name : ''}{away != null ? ` · 내 캐릭터에서 ${away < 1000 ? Math.round(away) + 'm' : (away / 1000).toFixed(1) + 'km'}` : ''}</P>
-    <P soft>{visits.length ? '🏅 ' + visits.map(v => member(data, v.user_id) + (v.simulated ? '(가상)' : v.manual ? '(수동)' : '(GPS)')).join(', ') + ' 방문' : '아직 아무도 방문하지 않았어요'}</P>
-    {!located && <P soft>이전 버전에서 저장한 Google 장소라 지도 좌표가 없어요.</P>}
+    <View style={{ gap: 6 }}>
+      <Text style={{ color: color.text, ...type.display }}>{title}</Text>
+      <Facts category={place.category} address={address} distance={distance}
+        extra={visits.length ? '방문 ' + visits.map(v => member(data, v.user_id) + (v.simulated ? '(가상)' : '')).join(', ')
+          : '아직 아무도 방문하지 않았어요'} />
+    </View>
     <Row>
-      {located && <Btn grow tone="sky" label="🧭 목적지로 이동" disabled={game.stage.busy}
-        onPress={() => game.travelTo({ name: title, lat: place.lat!, lng: place.lng!, saved: place.id })} />}
-      <Btn grow tone="mint" label="✍️ 경험 기록" onPress={() => game.open({ type: 'record', saved: place.id, kind: cat.record,
-        simulated: arrived && simulated && !mineVisited })} />
+      {located && <Btn grow label="목적지로" icon="navigate" disabled={game.stage.busy}
+        onPress={() => void game.headTo({ name: title, lat: place.lat!, lng: place.lng!, saved: place.id,
+          quest: quests.find(q => q.status === 'NOT_STARTED' || q.status === 'IN_PROGRESS') })} />}
+      <Btn grow tone="plain" label="퀘스트 추가" icon="plus" onPress={() => game.open({ type: 'quest-edit', saved: place.id }, 'full')} />
     </Row>
-    {!mineVisited && <Row>
-      {located && <Btn grow small tone="plain" label={measuring ? '위치 확인 중…' : '📡 GPS 체크인'} disabled={busy || measuring}
-        onPress={gpsCheckin} />}
-      <Btn grow small tone="plain" label="✋ 수동 방문" disabled={busy} onPress={() =>
-        confirm('수동으로 방문을 기록할까요?', '위치 확인 없이 스탬프를 찍어요.', () => void visit(true, false, '✋ 수동 방문 기록'))} />
-    </Row>}
+    <Row>
+      {located && <Btn grow small tone="plain" label="지도 앱 길찾기" icon="external" onPress={() => openDirections(place.lat!, place.lng!, title)} />}
+      {!mineVisited && !arrived && <Btn grow small tone="plain" label="도착 기록" icon="pin" disabled={busy}
+        onPress={() => confirm('도착을 기록할까요?', '위치 확인 없이 방문 스탬프를 찍어요.', () => void game.arrive(place.id, false))} />}
+      <Btn grow small tone="plain" label="기록 쓰기" icon="edit"
+        onPress={() => game.open({ type: 'record', saved: place.id, kind: categories[place.category].record }, 'full')} />
+    </Row>
 
-    <View style={{ gap: 8 }}>
-      <Row><P bold>📜 이 장소의 퀘스트 {quests.length}</P>
-        <Btn small tone="butter" label="+ 추가" onPress={() => game.open({ type: 'quest-edit', saved: place.id })} /></Row>
-      {quests.map(q => <QuestCard key={q.id} quest={q} compact />)}
-    </View>
-    <View style={{ gap: 8 }}>
-      <P bold>✍️ 남긴 기록 {records.length}</P>
+    <Section title={`이 장소의 퀘스트 ${quests.length}`}>
+      {quests.length ? quests.map(q => <QuestLine key={q.id} quest={q} />) : <P soft>여기서 하고 싶은 일을 퀘스트로 남겨요. 여러 개 만들 수 있어요.</P>}
+    </Section>
+    {records.length > 0 && <Section title={`남긴 기록 ${records.length}`}>
       {records.map(r => <RecordCard key={r.id} record={r} />)}
-    </View>
+    </Section>}
 
     <Row>
-      <Btn small tone="plain" label={place.favorite ? '💛 관심 해제' : '🤍 관심 장소'} disabled={busy}
+      <Btn small tone="plain" label={place.favorite ? '관심 해제' : '관심 장소'} icon="heart" disabled={busy}
         onPress={() => act('place', { id: place.id, label: place.label ?? '', favorite: !place.favorite })} />
-      <Btn small tone="plain" label="✏️ 이름·분류" onPress={() => setEditing(!editing)} />
-      {canDelete && <Btn small tone="plain" label="🗑 장소 삭제" disabled={busy} onPress={() =>
+      <Btn small tone="plain" label="이름·분류" icon="edit" onPress={() => setEditing(!editing)} />
+      {canDelete && <Btn small tone="plain" label="삭제" icon="trash" disabled={busy} onPress={() =>
         confirm('장소를 삭제할까요?', '방문·일정 기록이 있는 장소는 지울 수 없어요.', async () => {
-          if (await act('spot_delete', { id: place.id })) game.open({ type: 'home' }, 'peek');
+          if (await act('spot_delete', { id: place.id })) game.setTab('map');
         })} />}
     </Row>
     {editing && <Card>
       <Input label="우리끼리 부르는 이름" value={label} maxLength={80} onChangeText={setLabel} />
       <Row>{(Object.keys(categories) as Category[]).map(c => (
-        <Chip key={c} label={categories[c].emoji + ' ' + categories[c].label} active={category === c} onPress={() => setCategory(c)} />
+        <Chip key={c} icon={categories[c].icon} label={categories[c].label} active={category === c} onPress={() => setCategory(c)} />
       ))}</Row>
-      <Btn tone="lilac" label="저장" disabled={busy} onPress={async () => {
+      <Btn label="저장" disabled={busy} onPress={async () => {
         if (await act('place', { id: place.id, label, favorite: place.favorite, category })) setEditing(false);
       }} />
     </Card>}

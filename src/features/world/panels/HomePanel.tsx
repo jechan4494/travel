@@ -1,17 +1,22 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
+import { Icon } from '@/components/Icon';
 import { Account } from '@/features/auth/Account';
+import { tripToday } from '@/features/trips/model';
 import { configured } from '@/services/api';
 import { cloud } from '@/lib/cloud';
-import { placeName } from '@/types/adventure';
-import { stamps } from '../dex';
+import { color, radius, spacing, type } from '@/theme/tokens';
+import type { Quest } from '@/types/adventure';
+import { located } from '../dex';
 import { useGame } from '../game';
-import { searchPlaces } from '../network';
+import { straight, type LngLat } from '../motion';
+import { categories } from '../places';
+import { distanceLabel, journey, phaseOf, phases, planLine, questTypes, typeOf } from '../quests';
 import { scene } from '../sprite-assets';
-import { categories, type Picked } from '../places';
-import { Btn, Card, H, Input, P, Row, g } from '../ui';
+import { Btn, Card, P, Pill, Row, Section } from '../ui';
+import { NextStep } from './Panels';
 
+/** Map tab, expanded: today's plan, where to go next and the current destination. */
 export function HomePanel() {
   const game = useGame();
   const { me, ready, state } = game;
@@ -20,98 +25,125 @@ export function HomePanel() {
     <P soft>.env의 Supabase 주소·공개 키와 FastAPI 주소(EXPO_PUBLIC_API_URL)를 확인하세요.</P>
   </Card>;
   if (!me) return <>
-    <Image source={scene} accessibilityLabel="오사카 벚꽃 아래의 두 사람" resizeMode="cover"
-      style={{ width: '100%', aspectRatio: 1.5, borderRadius: 18, borderWidth: 3, borderColor: '#4E3D55' }} />
-    <Card tone="pink">
-      <H>둘이 함께하는 여행 모험 🗺️</H>
-      <P soft>로그인하면 여행 지도, 퀘스트, 추억 기록이 두 사람의 휴대폰에서 함께 움직여요.</P>
-    </Card>
+    <Image source={scene} accessibilityLabel="벚꽃 아래의 두 사람" resizeMode="cover"
+      style={{ width: '100%', aspectRatio: 1.6, borderRadius: radius.lg }} />
+    <View style={{ gap: 4 }}>
+      <Text style={{ color: color.text, ...type.display }}>둘이 함께 완성하는 여행 지도</Text>
+      <P soft>지도에서 장소를 고르고, 하고 싶은 일을 퀘스트로 만들고, 다녀온 곳을 함께 기록해요.</P>
+    </View>
     <Account />
   </>;
   if (!state.trip) return <Card tone="mint">
-    <H>첫 모험을 시작해요</H>
+    <P bold>첫 여행을 시작해요</P>
     <P soft>여행을 만들거나, 파트너에게 받은 초대 코드로 참여하세요.</P>
-    <Btn label="여행 만들기 · 참여하기" tone="mint" onPress={() => router.push('/trips')} />
+    <Btn label="여행 만들기 · 참여하기" icon="plus" onPress={() => router.push('/trips')} />
   </Card>;
   if (!ready) return state.query.isError
-    ? <Btn label="여행을 불러오지 못했어요 · 다시 시도" onPress={() => state.query.refetch()} />
-    : <ActivityIndicator color={g.pink} />;
-  const { data } = ready;
-  const open = data.quests.filter(q => q.status !== 'COMPLETED' && q.status !== 'SKIPPED');
-  const visitedCount = stamps(data).length;
+    ? <Btn label="여행을 불러오지 못했어요 · 다시 시도" tone="plain" onPress={() => state.query.refetch()} />
+    : <ActivityIndicator color={color.primary} />;
+  const { data, trip } = ready;
+  const today = tripToday(trip);
+  const todays = data.quests.filter(q => q.due === today);
+  const { upcoming } = journey(data, game.stage.get(me)?.point ?? null);
+  const plan = planLine(data);
+  const goal = game.goal;
+
+  function previewPlan() {
+    if (plan.length < 2) return;
+    // Walk the whole plan in order: straight hops between places (a plan, not a road route).
+    const path: LngLat[] = plan.flatMap((p, i) => i ? straight(plan[i - 1]!, p, 24).slice(1) : [p]);
+    const ids = game.stage.frame().actors.filter(a => a.me || a.mode !== 'gps').map(a => a.id);
+    game.stage.place(ids, plan[0]!);
+    game.focus(plan[0]!, 15);
+    game.open({ type: 'home' }, 'peek');
+    setTimeout(() => game.stage.travel(ids, path, () => game.toast('계획한 경로를 모두 둘러봤어요')), 700);
+  }
+
   return <>
-    <Search />
-    <Row>
-      <Card tone="butter"><P bold>📜 진행 중 {open.length}</P></Card>
-      <Card tone="mint"><P bold>🏅 스탬프 {visitedCount}</P></Card>
-      <Card tone="sky"><P bold>✍️ 기록 {data.experiences.length}</P></Card>
+    <Row style={{ flexWrap: 'nowrap' }}>
+      <Pill label={game.live ? '실제 여행 모드' : '여행 계획 모드'} tone={game.live ? 'secondary' : 'accent'}
+        icon={game.live ? 'locate' : 'route'} />
+      <Text style={{ flex: 1, color: color.muted, ...type.caption }}>
+        {game.live ? '내 위치로 거리와 도착을 확인해요' : '오른쪽 위치 버튼을 켜면 실제 위치로 움직여요'}</Text>
     </Row>
-    {state.queue.length > 0 && <Card tone="pink"><P>📶 완료 {state.queue.length}건이 동기화를 기다리고 있어요. 퀘스트 패널에서 확인하세요.</P></Card>}
-    {open.slice(0, 3).map(q => (
-      <Card key={q.id}>
-        <P bold>{q.kind === 'MAIN' ? '⭐' : '•'} {q.name}</P>
-        {q.saved_id && <P soft>📍 {placeName(data, q.saved_id)}</P>}
-        <Row>
-          <Btn small tone="mint" label="완료!" disabled={state.busy} onPress={() => game.complete(q)} />
-          {q.saved_id && <Btn small tone="plain" label="장소 보기" onPress={() => {
-            const p = game.savedPlace(q.saved_id);
-            if (p?.lat != null && p.lng != null) game.focus([p.lng, p.lat], 17);
-            game.open({ type: 'place', saved: q.saved_id! });
-          }} />}
+
+    {goal && <Card tone="pink">
+      <Row style={{ flexWrap: 'nowrap' }}>
+        <Icon name="navigate" color={color.primaryInk} />
+        <View style={{ flex: 1 }}>
+          <P bold>{goal.name}</P>
+          <P soft>{goal.routed ? '도보 경로' : '직선 계획선'} · {distanceLabel(goal.metres)}</P>
+        </View>
+      </Row>
+      <Row>
+        {!game.live && <Btn grow small label="캐릭터 이동 미리보기" icon="play" disabled={game.stage.busy} onPress={game.preview} />}
+        {goal.saved && <Btn grow small tone="plain" label="도착 처리" icon="pin" onPress={() => void game.arrive(goal.saved!, !game.live)} />}
+        <Btn small tone="plain" label="해제" onPress={game.clearGoal} />
+      </Row>
+      {!game.live && <P soft>미리보기 도착은 가상 방문으로 남고 경험치가 없어요.</P>}
+    </Card>}
+
+    <Section title={`오늘의 일정 · ${today.slice(5).replace('-', '/')}`}>
+      {todays.length ? todays.map(q => <QuestLine key={q.id} quest={q} />)
+        : <P soft>오늘로 날짜를 정한 퀘스트가 없어요. 퀘스트에서 방문 날짜를 정하면 여기에 모여요.</P>}
+      {data.items.filter(i => i.day === today).map(i => (
+        <Row key={i.id} style={{ flexWrap: 'nowrap' }}>
+          <Icon name="clock" size={18} color={color.muted} />
+          <P soft>{i.starts.slice(0, 5)} · {data.places.find(p => p.id === i.saved_id)?.label
+            || data.places.find(p => p.id === i.saved_id)?.name || '장소'}{i.memo ? ' · ' + i.memo : ''}</P>
         </Row>
-      </Card>
-    ))}
-    <Btn label="+ 자유 퀘스트 만들기" tone="butter" onPress={() => game.open({ type: 'quest-edit' })} />
-    <Card>
-      <P soft>💡 지도의 가게·명소 아이콘을 누르거나, 빈 곳을 눌러 나만의 장소를 만들 수 있어요.</P>
-    </Card>
+      ))}
+    </Section>
+
+    <Section title="다음 목적지" right={plan.length > 1 && <Btn small tone="sky" label="경로 미리보기" icon="route"
+      disabled={game.stage.busy} onPress={previewPlan} />}>
+      {upcoming.length ? upcoming.slice(0, 4).map(r => <QuestLine key={r.quest.id} quest={r.quest} />)
+        : <P soft>방문 예정인 퀘스트가 없어요.</P>}
+      <P soft>지도 위 청록 점선은 계획한 방문 순서, 코랄 점선은 목적지까지 가는 길, 파란 실선은 실제로 걸은 길이에요.</P>
+    </Section>
+
+    {state.queue.length > 0 && <Card tone="butter">
+      <Row style={{ flexWrap: 'nowrap' }}><Icon name="wifiOff" color={color.accentInk} />
+        <P>{state.queue.length}건이 연결을 기다리고 있어요. 다시 연결되면 한 번만 반영돼요.</P></Row>
+    </Card>}
+
     <Row>
-      <Btn small tone="lilac" label="🎬 리플레이" onPress={() => game.open({ type: 'replay' })} />
-      <Btn small tone="plain" label="📒 추억 앨범" onPress={() => router.push('/journal')} />
-      <Btn small tone="plain" label="🗓 일정" onPress={() => router.push('/itinerary')} />
-      <Btn small tone="plain" label="💰 경비" onPress={() => router.push('/expenses')} />
+      <Btn small tone="plain" icon="plus" label="퀘스트 만들기" onPress={() => game.open({ type: 'quest-edit' }, 'full')} />
+      <Btn small tone="plain" icon="calendar" label="일정표" onPress={() => router.push('/itinerary')} />
+      <Btn small tone="plain" icon="expenses" label="경비" onPress={() => router.push('/expenses')} />
     </Row>
+    <P soft>지도에서 가게 아이콘을 누르거나 빈 곳을 길게 누르면(컴퓨터는 오른쪽 클릭) 나만의 장소를 만들 수 있어요.</P>
   </>;
 }
 
-function Search() {
+/** One quest as a compact row: type, name, place, phase and its next step. */
+export function QuestLine({ quest }: { quest: Quest }) {
   const game = useGame();
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [results, setResults] = useState<(Picked & { address: string })[] | null>(null);
-  async function run() {
-    if (text.trim().length < 2 || busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      const rows = await searchPlaces(text, game.center);
-      setResults(rows);
-      game.showResults(rows);
-      if (rows[0]) game.focus([rows[0].lng, rows[0].lat], 15.5);
-    } catch {
-      setError('검색하지 못했어요. 연결을 확인하고 다시 시도하세요.');
-    } finally { setBusy(false); }
-  }
-  return <View style={{ gap: 8 }}>
-    <Row style={{ flexWrap: 'nowrap' }}>
-      <View style={{ flex: 1 }}>
-        <Input label="장소 검색 (OpenStreetMap)" value={text} maxLength={100} placeholder="예: 도톤보리, 이치란 라멘"
-          returnKeyType="search" onChangeText={setText} onSubmitEditing={run} />
-      </View>
-      <View style={{ paddingTop: 18 }}><Btn label={busy ? '…' : '검색'} disabled={busy || text.trim().length < 2} onPress={run} /></View>
-    </Row>
-    {!!error && <P soft>{error}</P>}
-    {results?.length === 0 && <P soft>검색 결과가 없어요. 다른 이름이나 현지어로 찾아보세요.</P>}
-    {results?.map(r => (
-      <Pressable key={(r.osm_ref ?? '') + r.name + r.lat} accessibilityRole="button" onPress={() => {
-        game.focus([r.lng, r.lat], 17);
-        game.open({ type: 'place', picked: r });
-      }} style={{ backgroundColor: g.paper, borderRadius: 14, padding: 10, borderWidth: 1.5, borderColor: g.line }}>
-        <Text style={{ color: g.ink, fontWeight: '800' }}>{categories[r.category].emoji} {r.name}</Text>
-        {!!r.address && <Text style={{ color: g.soft, fontSize: 12 }}>{r.address}</Text>}
+  const data = game.ready!.data;
+  const place = game.savedPlace(quest.saved_id);
+  const phase = phaseOf(quest, data.visits);
+  const kind = questTypes[typeOf(quest, place)];
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: color.surface,
+      borderRadius: radius.lg, padding: spacing.md, borderWidth: 1, borderColor: color.line }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={quest.name} style={{ flex: 1, flexDirection: 'row', gap: spacing.md,
+        alignItems: 'center' }} onPress={() => {
+          if (place && located(place)) game.focus([place.lng, place.lat], 17);
+          game.open(place ? { type: 'place', saved: place.id } : { type: 'quest-edit', quest }, 'half');
+        }}>
+        <View style={{ width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
+          backgroundColor: place ? categories[place.category].color : color.secondary }}>
+          <Icon name={kind.icon} size={20} color="#FFFFFF" active />
+        </View>
+        <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
+          <Text numberOfLines={2} style={{ color: color.text, ...type.body, fontWeight: '700' }}>{quest.name}</Text>
+          <Row style={{ flexWrap: 'nowrap' }}>
+            <Pill label={phases[phase].label} tone={phases[phase].tone} />
+            {place && <Text numberOfLines={1} style={{ flexShrink: 1, color: color.muted, ...type.caption }}>{place.label || place.name}</Text>}
+          </Row>
+        </View>
       </Pressable>
-    ))}
-    {!!results?.length && <Btn small tone="plain" label="검색 결과 지우기" onPress={() => { setResults(null); game.showResults([]); }} />}
-  </View>;
+      {phase !== 'done' && phase !== 'held' && <NextStep quest={quest} phase={phase} />}
+    </View>
+  );
 }

@@ -5,7 +5,10 @@ export type Quest = {
   due: string | null; saved_id: string | null;
   /** Free-form plan (202612180002); absent on older servers. */
   menu?: string | null; activity?: string | null; budget?: number | null; budget_currency?: string | null;
+  /** Quest type and shared order (202612200001); absent before that migration. */
+  category?: QuestType; position?: number | null;
 };
+export type QuestType = 'visit' | 'food' | 'photo' | 'shop' | 'experience' | 'free';
 export type Category = 'food' | 'cafe' | 'sight' | 'shop' | 'other';
 export type Saved = {
   id: string; label: string | null; favorite: boolean; google_id: string | null;
@@ -25,6 +28,8 @@ export type Experience = Entry & {
   saved_id: string | null; quest_id: string | null; kind: RecordKind; together: boolean;
   title: string | null; body: string | null; rating: number | null;
   amount: number | null; currency: string | null; visited_at: string;
+  /** What we did and whether we want to come back (202612200001). */
+  activity?: string | null; revisit?: boolean | null;
 };
 export type Hat = 'none' | 'cap' | 'ribbon' | 'flower' | 'beanie' | 'crown';
 export type Avatar = { body: string; accent: string; hat: Hat; model?: 'boy' | 'girl' };
@@ -38,11 +43,13 @@ export type Snapshot = {
   places: Saved[]; visits: Visit[]; experiences: Experience[]; comments?: Comment[];
   items: Item[]; expenses: Expense[]; notes: (Entry & { body: string })[];
   photos: Photo[]; activity: (Entry & { action: string })[]; radius: number; budget: number;
+  /** 3 once the journey migration is applied; older databases omit it. */
+  schema?: number;
 };
 export type Operation = 'invite' | 'remove_member' | 'nickname' | 'options' | 'place' | 'visit'
   | 'quest_create' | 'quest_edit' | 'quest_delete' | 'quest_status' | 'schedule' | 'reorder'
   | 'item_done' | 'item_delete' | 'note' | 'note_delete' | 'photo' | 'expense' | 'expense_delete'
-  | 'avatar' | 'spot' | 'spot_delete' | 'record' | 'record_edit' | 'record_delete' | 'comment';
+  | 'avatar' | 'spot' | 'spot_delete' | 'record' | 'record_edit' | 'record_delete' | 'comment' | 'quest_reorder';
 export type Command = { request_id: string; operation: Operation; payload: Record<string, unknown> };
 export type Outcome = { code?: string; delta?: number; replayed?: boolean; queued?: boolean; id?: string };
 export function member(data: Snapshot, id: string) {

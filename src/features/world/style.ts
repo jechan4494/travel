@@ -12,22 +12,23 @@ export const poiCategory = ['match', ['get', 'class'],
     'viewpoint', 'aquarium', 'theme_park', 'park'], 'sight',
   'shop'];
 
+/** Warm paper map: quiet ground and blocks so pins, routes and the couple stay the loudest things. */
 const day = {
-  bg: '#F8F1E2', residential: '#F3E9D8', busy: '#FCE5E3', wood: '#BFE3B0', grass: '#D6EECB', park: '#CBEBBE',
-  water: '#BEE3F4', shore: '#9FD3EC', waterway: '#AEDBF0', path: '#E9CFA4', casing: '#E6D6C0',
-  highway: '#FFD8A8', primary: '#FFEBC2', street: '#FFFFFF', rail: '#D7C8EA', flat: '#F2D9C9', flatEdge: '#E4C4B0',
-  blocks: ['#FBD3C6', '#F9E4AE', '#CFE6F5', '#E3D5F5', '#D7EFD9'], blockOpacity: 0.94,
-  waterText: '#5E9CC0', waterHalo: '#EAF6FC', roadText: '#9A8574', halo: '#FFFFFF', poiText: '#6B5A6E',
-  placeText: '#7A5C82', placeHalo: '#FFF8EE', treeOpacity: 0.9,
+  bg: '#FBF4EA', residential: '#F6EDE1', busy: '#FBE9E2', wood: '#CDE7C1', grass: '#DDEFD3', park: '#D2EBC6',
+  water: '#BFE5DE', shore: '#9AD3C8', waterway: '#AEDDD5', path: '#E6D1AE', casing: '#E8DACA',
+  highway: '#FFD99E', primary: '#FFEBC9', street: '#FFFFFF', rail: '#D6CFDF', flat: '#F0E3D4', flatEdge: '#E1D0BD',
+  blocks: ['#F3E3D3', '#F6E8CC', '#E4EDEE', '#EFE3DC', '#E3EEDD'], blockOpacity: 0.92,
+  waterText: '#3E8E81', waterHalo: '#E8F6F3', roadText: '#7A6B5F', halo: '#FFFFFF', poiText: '#4A4C57',
+  placeText: '#4A4C57', placeHalo: '#FFF9F1', treeOpacity: 0.85,
 };
-/** Evening world: dusky lilac ground, lamp-lit main roads and softly glowing blocks. */
+/** Evening: a soft twilight rather than a dark mode, so labels and pins stay readable. */
 const night: typeof day = {
-  bg: '#2E2F4F', residential: '#35375C', busy: '#40385E', wood: '#2E4C4A', grass: '#33524E', park: '#30544B',
-  water: '#2F4F7E', shore: '#4A6FA5', waterway: '#3D5F92', path: '#6C6390', casing: '#25264A',
-  highway: '#F2C27B', primary: '#E8CF8E', street: '#6E6E9E', rail: '#7D6FA8', flat: '#4A4670', flatEdge: '#3A3760',
-  blocks: ['#7E6A9E', '#8C7A6E', '#5E7FA6', '#7A6AA8', '#5F8A7E'], blockOpacity: 0.9,
-  waterText: '#A9C8F0', waterHalo: '#2F4F7E', roadText: '#D8D2F0', halo: '#2E2F4F', poiText: '#EDE6FF',
-  placeText: '#FFE6A8', placeHalo: '#2E2F4F', treeOpacity: 0.55,
+  bg: '#474B66', residential: '#4E5270', busy: '#56506F', wood: '#46685F', grass: '#4B6B63', park: '#476C60',
+  water: '#3F6589', shore: '#5A82A8', waterway: '#4C7399', path: '#7D7598', casing: '#3D405A',
+  highway: '#F4C67F', primary: '#EAD49A', street: '#7F84A8', rail: '#8B80AE', flat: '#555A78', flatEdge: '#474B68',
+  blocks: ['#6E6A8E', '#7C7468', '#5F7B98', '#706A98', '#5F8279'], blockOpacity: 0.88,
+  waterText: '#CFE2F7', waterHalo: '#3F6589', roadText: '#E3E0F2', halo: '#474B66', poiText: '#F5F1FF',
+  placeText: '#FFE7AE', placeHalo: '#474B66', treeOpacity: 0.5,
 };
 export type WorldTime = 'day' | 'night';
 /** Evening runs 19:00 to 06:00 local time. */

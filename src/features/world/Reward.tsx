@@ -1,10 +1,11 @@
 import { useEffect, useMemo } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import Animated, { Easing, FadeOut, ZoomIn, useAnimatedStyle, useSharedValue, withDelay, withTiming }
+import Animated, { Easing, FadeIn, FadeOut, ZoomIn, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming }
   from 'react-native-reanimated';
 import type { Reward } from './game';
 import { extras } from './sprite-assets';
-import { g } from './ui';
+import { Icon } from '@/components/Icon';
+import { color, shadow, type } from '@/theme/tokens';
 
 function Particle({ angle, icon, delay }: { angle: number; icon: number; delay: number }) {
   const t = useSharedValue(0);
@@ -20,6 +21,7 @@ function Particle({ angle, icon, delay }: { angle: number; icon: number; delay: 
 }
 
 export function RewardBurst({ reward, onClose }: { reward: Reward; onClose: () => void }) {
+  const reduced = useReducedMotion();
   useEffect(() => {
     const timer = setTimeout(onClose, 3000);
     return () => clearTimeout(timer);
@@ -31,17 +33,21 @@ export function RewardBurst({ reward, onClose }: { reward: Reward; onClose: () =
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="보상 닫기" onPress={onClose}
       style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center',
-        backgroundColor: 'rgba(78,61,85,0.25)' }}>
+        backgroundColor: 'rgba(41,43,53,0.22)' }}>
       <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-        {particles.map((p, i) => <Particle key={i} {...p} />)}
-        <Animated.View entering={ZoomIn.springify().damping(11)} exiting={FadeOut}
-          style={{ backgroundColor: g.paper, borderRadius: 28, paddingVertical: 22, paddingHorizontal: 30, alignItems: 'center',
-            gap: 6, borderWidth: 3, borderColor: g.butter, minWidth: 240 }}>
-          <Text style={{ fontSize: 40 }}>{reward.levelUp ? '🏆' : '🎉'}</Text>
-          <Text accessibilityRole="alert" style={{ color: g.ink, fontSize: 22, fontWeight: '900' }}>{reward.title}</Text>
-          {reward.lines.map(line => <Text key={line} style={{ color: g.soft, fontWeight: '700', textAlign: 'center' }}>{line}</Text>)}
-          {!!reward.xp && <Text style={{ color: '#C98A00', fontSize: 26, fontWeight: '900' }}>+{reward.xp} XP</Text>}
-          {reward.levelUp && <Text style={{ color: g.pink, fontSize: 18, fontWeight: '900' }}>레벨 업! ✨</Text>}
+        {!reduced && particles.map((p, i) => <Particle key={i} {...p} />)}
+        <Animated.View entering={reduced ? FadeIn : ZoomIn.springify().damping(11)} exiting={FadeOut}
+          style={{ backgroundColor: color.surface, borderRadius: 28, ...shadow.float, paddingVertical: 22, paddingHorizontal: 30, alignItems: 'center',
+            gap: 6, borderWidth: 3, borderColor: color.accent, minWidth: 240, maxWidth: 320 }}>
+          <View style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center',
+            backgroundColor: reward.levelUp || reward.kind === 'badge' ? color.accent : color.primarySoft }}>
+            <Icon name={reward.levelUp || reward.kind === 'badge' ? 'trophy' : reward.kind === 'arrive' ? 'pin' : 'check'} size={30}
+              color={reward.levelUp || reward.kind === 'badge' ? color.text : color.primaryInk} active />
+          </View>
+          <Text accessibilityRole="alert" style={{ color: color.text, ...type.title, textAlign: 'center' }}>{reward.title}</Text>
+          {reward.lines.map(line => <Text key={line} style={{ color: color.muted, ...type.label, textAlign: 'center' }}>{line}</Text>)}
+          {!!reward.xp && <Text style={{ color: color.accentInk, fontSize: 26, fontWeight: '900' }}>+{reward.xp} XP</Text>}
+          {reward.levelUp && <Text style={{ color: color.primaryInk, fontSize: 18, fontWeight: '900' }}>커플 레벨 업!</Text>}
         </Animated.View>
       </View>
     </Pressable>

@@ -47,6 +47,11 @@ class Commands(TestCase):
             ("comment", {"experience_id": "nope", "body": "ok"}),
             ("comment", {"experience_id": A, "body": "ok", "user_id": B}),
             ("avatar", {"avatar": {"body": "#FFFFFF", "accent": "#FFFFFF", "hat": "cap", "model": "cat"}}),
+            ("quest_create", {"name": "A", "kind": "SUB", "priority": 3, "reward": 50, "category": "dance"}),
+            ("quest_reorder", {"before": [A, B], "ids": [A, A]}),
+            ("quest_reorder", {"before": [A], "ids": [B]}),
+            ("record", {"kind": "sight", "together": False, "revisit": "yes"}),
+            ("record", {"kind": "sight", "together": False, "activity": "x" * 121}),
         ]:
             with self.subTest(action=action), self.assertRaises(ValueError):
                 validate_action(action, data)
@@ -73,6 +78,10 @@ class Commands(TestCase):
                                          "menu": "타코야키", "activity": "빅카메라", "budget": "3000",
                                          "budget_currency": "JPY", "day": None})
         validate_action("visit", {"saved_id": A, "manual": True, "simulated": True, "memo": ""})
+        validate_action("quest_create", {"name": "글리코상 앞에서 사진", "kind": "SUB", "priority": 3, "reward": 100,
+                                         "saved_id": A, "category": "photo"})
+        validate_action("quest_reorder", {"before": [A, B], "ids": [B, A]})
+        validate_action("record", {"kind": "sight", "together": True, "activity": "야경 감상", "revisit": False})
         validate_action("comment", {"experience_id": A, "body": "국물 최고"})
         validate_action("comment", {"experience_id": A, "body": ""})
         validate_action("avatar", {"avatar": {"body": "#FFD6A5", "accent": "#7FB3D5", "hat": "none", "model": "boy"}})

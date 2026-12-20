@@ -1,143 +1,215 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { Icon } from '@/components/Icon';
 import { validDate } from '@/features/trips/model';
 import { confirmAction } from '@/lib/dialog';
 import { discard, pending } from '@/services/offline';
-import { placeName, type Quest } from '@/types/adventure';
+import { color, radius, spacing, type } from '@/theme/tokens';
+import { placeName, type Quest, type QuestType } from '@/types/adventure';
 import { useGame } from '../game';
 import { categories } from '../places';
-import { Btn, Card, Chip, Input, P, Row } from '../ui';
+import { isOpen, phaseOf, progressOf, questTypeOrder, questTypes, swapped, typeOf, type Phase } from '../quests';
+import { Btn, Card, Chip, Input, Meter, P, Row, Section, Segments } from '../ui';
+import { QuestLine } from './HomePanel';
 
-const kinds = { MAIN: '⭐ 메인', SUB: '🌱 서브', HIDDEN: '🎁 히든' } as const;
-const ideas: Record<string, string[]> = {
-  food: ['라멘 먹기', '현지 디저트 맛보기', '메뉴판에서 모르는 음식 시켜보기'],
-  cafe: ['마음에 드는 카페 발견하기', '창가 자리에서 커피 한 잔'],
-  sight: ['함께 사진 찍기', '전망 좋은 곳 찾기', '기념 스탬프 찍기'],
-  shop: ['시계 구경하기', '기념품 하나씩 고르기', '서로 선물 사주기'],
-  other: ['둘이 셀카 찍기', '길거리 공연 보기', '새로운 골목 걷기'],
+type Filter = 'open' | 'done' | 'held' | 'all';
+const ideas: Record<QuestType, string[]> = {
+  visit: ['전망대 올라가기', '현지 시장 구경하기', '기념 스탬프 찍기'],
+  food: ['현지 라멘 먹고 별점 남기기', '디저트 하나씩 나눠 먹기', '메뉴판에서 모르는 음식 시켜보기'],
+  photo: ['간판 앞에서 커플 사진 찍기', '야경 배경으로 사진 찍기', '서로 몰래 찍어주기'],
+  shop: ['서로 기념품 골라주기', '편의점 간식 털기', '커플 아이템 하나 사기'],
+  experience: ['야경 보면서 산책하기', '유카타 입어보기', '오락실에서 인형 뽑기'],
+  free: ['강가 벤치에서 쉬어가기', '새로운 골목 걷기', '길거리 공연 보기'],
 };
 
 export function QuestPanel() {
   const game = useGame();
   const ready = game.ready;
   const client = useQueryClient();
-  const [filter, setFilter] = useState<'open' | 'done' | 'all'>('open');
+  const [filter, setFilter] = useState<Filter>('open');
   if (!ready) return <P soft>여행을 선택하면 퀘스트를 만들 수 있어요.</P>;
   const { data } = ready;
   const { queue, key } = game.state;
-  const list = data.quests.filter(q => filter === 'all' ? true : filter === 'done'
-    ? q.status === 'COMPLETED' : q.status !== 'COMPLETED' && q.status !== 'SKIPPED');
+  const phaseIn = (q: Quest) => phaseOf(q, data.visits);
+  const list = data.quests.filter(q => {
+    const p = phaseIn(q);
+    return filter === 'all' || (filter === 'open' ? isOpen(p) : filter === 'done' ? p === 'done' : p === 'held');
+  });
+  const progress = progressOf(data.quests);
+  const ordering = (data.schema ?? 0) >= 3 && filter === 'open';
   return <>
-    <Btn label="+ 새 퀘스트" tone="butter" onPress={() => game.open({ type: 'quest-edit' })} />
-    <Row>
-      <Chip label="진행 중" active={filter === 'open'} onPress={() => setFilter('open')} />
-      <Chip label="완료" active={filter === 'done'} onPress={() => setFilter('done')} />
-      <Chip label="전체" active={filter === 'all'} onPress={() => setFilter('all')} />
-    </Row>
-    {queue.map(command => <Card key={command.request_id} tone="pink">
-      <P>📶 완료 대기 · {data.quests.find(q => q.id === command.payload.id)?.name ?? '삭제된 퀘스트'}</P>
-      <P soft>연결되면 다시 보내요. 파트너가 먼저 바꿨다면 대기를 취소하세요.</P>
+    <View style={{ gap: 6 }}>
+      <Row style={{ flexWrap: 'nowrap' }}>
+        <Meter value={progress.fraction} color={color.secondary} />
+        <Text style={{ color: color.muted, ...type.label }}>{progress.done}/{progress.total} 완료</Text>
+      </Row>
+    </View>
+    <Segments value={filter} onChange={setFilter} options={[
+      { id: 'open', label: '진행' }, { id: 'done', label: '완료' }, { id: 'held', label: '보류' }, { id: 'all', label: '전체' }]} />
+    {queue.map(command => <Card key={command.request_id} tone="butter">
+      <P>연결 대기 · {data.quests.find(q => q.id === command.payload.id)?.name ?? (command.operation === 'record' ? '여행 기록' : '변경 사항')}</P>
+      <P soft>연결되면 한 번만 보내요. 파트너가 먼저 바꿨다면 대기를 취소하세요.</P>
       <Btn small tone="plain" label="대기 취소" onPress={() => {
         discard(key, command.request_id);
         client.setQueryData(['queue', key], pending(key));
       }} />
     </Card>)}
-    {!list.length && <P soft>{filter === 'done' ? '아직 완료한 퀘스트가 없어요.' : '하고 싶은 일을 자유롭게 퀘스트로 만들어 보세요. 순서도 날짜도 정하지 않아도 돼요.'}</P>}
-    {list.map(q => <QuestCard key={q.id} quest={q} />)}
+    {!list.length && <Card tone="mint">
+      <P bold>{filter === 'done' ? '아직 완료한 퀘스트가 없어요' : filter === 'held' ? '보류한 퀘스트가 없어요' : '하고 싶은 일을 퀘스트로 만들어요'}</P>
+      {filter === 'open' && <P soft>{'장소를 검색하거나 지도를 길게 눌러 장소를 고른 뒤 ‘퀘스트 만들기’를 눌러요. 장소 없이도 만들 수 있어요.'}</P>}
+      {filter === 'open' && <Btn label="퀘스트 만들기" icon="plus" onPress={() => game.open({ type: 'quest-edit' }, 'full')} />}
+    </Card>}
+    {list.map((q, i) => <QuestCard key={q.id} quest={q} phase={phaseIn(q)} ordering={ordering}
+      first={i === 0} last={i === list.length - 1} />)}
+    {(data.schema ?? 0) < 3 && data.quests.length > 1 && <P soft>순서 바꾸기는 서버에 새 마이그레이션(202612200001)이 적용되면 켜져요.</P>}
   </>;
 }
 
-export function QuestCard({ quest: q, compact }: { quest: Quest; compact?: boolean }) {
+function QuestCard({ quest: q, phase, ordering, first, last }: { quest: Quest; phase: Phase; ordering: boolean;
+  first: boolean; last: boolean }) {
   const game = useGame();
   const { data, busy, act, queue } = game.ready!;
-  const done = q.status === 'COMPLETED';
   const waiting = queue.some(c => c.payload.id === q.id);
-  const place = game.savedPlace(q.saved_id);
-  const remove = () => confirmAction('퀘스트를 삭제할까요?', q.name,
-    () => void act('quest_delete', { id: q.id, revision: q.revision }), '삭제');
-  return <Card tone={done ? 'mint' : 'plain'}>
-    <P bold>{done ? '✅ ' : ''}{q.name}</P>
-    <P soft>{q.status === 'IN_PROGRESS' ? '⭐ 진행 중 · ' : ''}{kinds[q.kind]} · {q.reward} XP{!compact && q.saved_id ? ' · 📍 ' + placeName(data, q.saved_id) : ''}</P>
-    {(!!q.menu || !!q.activity || q.budget != null || !!q.due) && <P soft>
-      {[q.menu && '🍜 ' + q.menu, q.activity && '🎯 ' + q.activity,
-        q.budget != null && '💰 ' + Number(q.budget).toLocaleString('ko-KR') + ' ' + q.budget_currency, q.due && '📅 ' + q.due]
-        .filter(Boolean).join('  ·  ')}</P>}
-    {!!q.description && <P soft>📝 {q.description}</P>}
-    <Row>
-      {done ? <Btn small tone="plain" label="완료 취소" disabled={busy}
-        onPress={() => act('quest_status', { id: q.id, revision: q.revision, status: 'NOT_STARTED' })} />
-        : <Btn small tone="mint" label={waiting ? '동기화 대기' : '✅ 완료!'} disabled={busy || waiting} onPress={() => game.complete(q)} />}
-      {!done && !waiting && <Btn small tone="sky" label={q.status === 'IN_PROGRESS' ? '🧭 이동' : '⭐ 시작'} disabled={busy || game.stage.busy}
-        onPress={() => game.begin(q)} />}
-      {!done && !waiting && <>
-        <Btn small tone="plain" label="✏️" onPress={() => game.open({ type: 'quest-edit', quest: q })} />
-        <Btn small tone="plain" label="🗑" disabled={busy} onPress={remove} />
+  const reorder = async (step: -1 | 1) => {
+    // Only open quests are shown; move among them while keeping everything else in place.
+    const all = data.quests.map(x => x.id);
+    const open = data.quests.filter(x => isOpen(phaseOf(x, data.visits))).map(x => x.id);
+    const next = swapped(all, q.id, open[open.indexOf(q.id) + step]);
+    if (next) await act('quest_reorder', { before: all, ids: next });
+  };
+  const remove = () => confirmAction('퀘스트를 삭제할까요?', q.name, () => void act('quest_delete', { id: q.id, revision: q.revision }), '삭제');
+  return <View style={{ gap: 6 }}>
+    <QuestLine quest={q} />
+    <Row style={{ paddingLeft: 4 }}>
+      {waiting && <Text style={{ color: color.accentInk, ...type.caption }}>연결 대기 중</Text>}
+      {!waiting && phase === 'done' && <SmallAction icon="undo" label="완료 취소" disabled={busy}
+        onPress={() => confirmAction('완료를 취소할까요?', '받은 경험치도 함께 돌려놔요.', () => void game.setStatus(q, 'NOT_STARTED'))} />}
+      {!waiting && phase === 'done' && <SmallAction icon="edit" label="기록" onPress={() => game.open({ type: 'record', saved: q.saved_id, quest: q,
+        kind: categories[game.savedPlace(q.saved_id)?.category ?? 'other'].record }, 'full')} />}
+      {!waiting && phase === 'held' && <SmallAction icon="play" label="다시 하기" disabled={busy} onPress={() => void game.setStatus(q, 'NOT_STARTED')} />}
+      {!waiting && isOpen(phase) && <>
+        {phase !== 'arrived' && <SmallAction icon="check" label="바로 완료" disabled={busy} onPress={() => void game.complete(q)} />}
+        {phase === 'moving' && <SmallAction icon="undo" label="예정으로" disabled={busy} onPress={() => void game.setStatus(q, 'NOT_STARTED')} />}
+        <SmallAction icon="hold" label="보류" disabled={busy} onPress={() => void game.setStatus(q, 'SKIPPED')} />
+        <SmallAction icon="edit" label="수정" onPress={() => game.open({ type: 'quest-edit', quest: q }, 'full')} />
+        <SmallAction icon="trash" label="삭제" disabled={busy} onPress={remove} />
+        {ordering && <>
+          <SmallAction icon="up" label="위로" hideLabel disabled={busy || first} onPress={() => void reorder(-1)} />
+          <SmallAction icon="down" label="아래로" hideLabel disabled={busy || last} onPress={() => void reorder(1)} />
+        </>}
       </>}
-      {done && <Btn small tone="plain" label="✍️ 기록" onPress={() => game.open({ type: 'record', saved: q.saved_id, quest: q,
-        kind: place ? categories[place.category].record : 'other' })} />}
     </Row>
-  </Card>;
+  </View>;
+}
+
+function SmallAction({ icon, label, onPress, disabled, hideLabel }: { icon: string; label: string; onPress: () => void;
+  disabled?: boolean; hideLabel?: boolean }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} hitSlop={4}
+    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, height: 34, paddingHorizontal: 10,
+      borderRadius: radius.pill, backgroundColor: pressed ? color.line : '#F6EFE5', opacity: disabled ? 0.35 : 1 })}>
+    <Icon name={icon} size={15} color={color.text} />
+    {!hideLabel && <Text style={{ color: color.text, fontSize: 12, fontWeight: '700' }}>{label}</Text>}
+  </Pressable>;
+}
+
+function tripDays(start: string, end: string) {
+  const out: string[] = [];
+  const d = new Date(start + 'T00:00:00Z');
+  for (let i = 0; i < 31 && d.toISOString().slice(0, 10) <= end; i++) {
+    out.push(d.toISOString().slice(0, 10));
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return out;
 }
 
 export function QuestEditor({ quest, saved }: { quest?: Quest; saved?: string | null }) {
   const game = useGame();
   const ready = game.ready;
+  const initialPlace = game.savedPlace(quest?.saved_id ?? saved ?? null);
+  const [kind, setKind] = useState<QuestType>(quest ? typeOf(quest, initialPlace) : initialPlace ? typeOf({}, initialPlace) : 'visit');
   const [name, setName] = useState(quest?.name ?? '');
   const [description, setDescription] = useState(quest?.description ?? '');
-  const [kind, setKind] = useState<Quest['kind']>(quest?.kind ?? 'SUB');
-  const [reward, setReward] = useState(quest?.reward ?? 100);
+  const [main, setMain] = useState(quest?.kind === 'MAIN');
   const [place, setPlace] = useState<string | null>(quest?.saved_id ?? saved ?? null);
   const [menu, setMenu] = useState(quest?.menu ?? '');
-  const [activity, setActivity] = useState(quest?.activity ?? '');
   const [budget, setBudget] = useState(quest?.budget != null ? String(quest.budget) : '');
-  const [currency, setCurrency] = useState(quest?.budget_currency ?? 'KRW');
+  const [currency, setCurrency] = useState(quest?.budget_currency ?? 'JPY');
   const [day, setDay] = useState(quest?.due ?? '');
+  const [more, setMore] = useState(!!(quest?.description || quest?.menu || quest?.budget));
   if (!ready) return <P soft>여행을 선택하면 퀘스트를 만들 수 있어요.</P>;
-  const { data, busy, act } = ready;
-  const target = game.savedPlace(place);
-  const suggestions = ideas[target?.category ?? 'other'] ?? [];
-  const dayOk = !day || (validDate(day) && day >= ready.trip.start_date && day <= ready.trip.end_date);
-  const budgetOk = !budget.trim() || (/^\d+(\.\d{1,3})?$/.test(budget.trim()) && +budget > 0 && /^[A-Z]{3}$/.test(currency));
+  const { data, busy, act, trip } = ready;
+  const days = tripDays(trip.start_date, trip.end_date);
+  const dayOk = !day || (validDate(day) && day >= trip.start_date && day <= trip.end_date);
+  const budgetOk = !budget.trim() || (/^\d+(\.\d{1,3})?$/.test(budget.trim()) && +budget > 0);
   const valid = name.trim().length > 0 && name.trim().length <= 80 && dayOk && budgetOk;
+  const back = () => game.open(place ? { type: 'place', saved: place } : { type: 'quests' }, 'half');
   async function save() {
     const result = await act(quest ? 'quest_edit' : 'quest_create', {
-      id: quest?.id, revision: quest?.revision, name, description, kind, priority: kind === 'MAIN' ? 5 : 3,
-      reward, saved_id: place, day: day || null, menu: menu.trim() || null, activity: activity.trim() || null,
+      id: quest?.id, revision: quest?.revision, name: name.trim(), description, kind: main ? 'MAIN' : 'SUB',
+      priority: main ? 5 : 3, reward: quest?.reward ?? (main ? 200 : 100), saved_id: place, day: day || null,
+      menu: menu.trim() || null, activity: quest?.activity ?? null, category: kind,
       budget: budget.trim() || null, budget_currency: budget.trim() ? currency : null,
     });
     if (!result) return;
-    game.toast(quest ? '퀘스트를 고쳤어요' : '✨ 새 퀘스트가 생겼어요!');
-    game.open(place ? { type: 'place', saved: place } : { type: 'quests' });
+    game.toast(quest ? '퀘스트를 고쳤어요' : '새 퀘스트가 생겼어요');
+    const at = game.savedPlace(place);
+    if (!quest && at) game.stage.perform(game.stage.frame().actors.map(a => a.id), 'love', 1600);
+    back();
   }
   return <>
-    <Input label="무엇을 해 볼까요?" value={name} maxLength={80} placeholder="예: 도톤보리에서 라멘 먹기" onChangeText={setName} />
-    <Row>{suggestions.map(s => <Chip key={s} label={s} tone="butter" onPress={() => setName(s)} />)}</Row>
-    <Input label="🍜 먹고 싶은 메뉴 (선택)" value={menu} maxLength={80} placeholder="예: 돈코츠 라멘" onChangeText={setMenu} />
-    <Input label="🎯 하고 싶은 활동 (선택)" value={activity} maxLength={120} placeholder="예: 글리코 간판 앞에서 같이 사진" onChangeText={setActivity} />
-    <Row style={{ flexWrap: 'nowrap' }}>
-      <View style={{ flex: 2 }}><Input label="💰 예상 비용 (선택)" value={budget} keyboardType="decimal-pad" placeholder="0" onChangeText={setBudget} /></View>
-      <View style={{ flex: 1 }}><Input label="통화" value={currency} maxLength={3} autoCapitalize="characters"
-        onChangeText={v => setCurrency(v.toUpperCase())} /></View>
-    </Row>
-    <Input label={`📅 방문 예정일 (선택 · ${ready.trip.start_date} ~ ${ready.trip.end_date})`} value={day} placeholder="YYYY-MM-DD" onChangeText={setDay} />
-    {!dayOk && <P soft>여행 기간 안의 날짜를 YYYY-MM-DD로 입력하세요. 비워 두면 언제든 괜찮아요.</P>}
-    {!budgetOk && <P soft>비용은 숫자로, 통화는 JPY처럼 영문 3자로 입력하세요.</P>}
-    <Input label="📝 메모 (선택)" value={description} maxLength={2000} multiline onChangeText={setDescription} />
-    <P soft>종류</P>
-    <Row>{(Object.keys(kinds) as Quest['kind'][]).map(k =>
-      <Chip key={k} label={kinds[k]} active={kind === k} onPress={() => setKind(k)} />)}</Row>
-    <P soft>보상</P>
-    <Row>{[50, 100, 200, 300].map(n => <Chip key={n} tone="butter" label={n + ' XP'} active={reward === n} onPress={() => setReward(n)} />)}</Row>
-    <P soft>장소 (선택 · 같은 장소에 퀘스트를 여러 개 만들 수 있어요)</P>
+    <Section title="어떤 퀘스트인가요?">
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        {questTypeOrder.map(t => {
+          const on = kind === t;
+          return <Pressable key={t} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={questTypes[t].label}
+            onPress={() => setKind(t)} style={{ width: '31%', flexGrow: 1, minHeight: 64, borderRadius: radius.lg, alignItems: 'center',
+              justifyContent: 'center', gap: 4, borderWidth: on ? 2 : 1, borderColor: on ? color.primary : color.line,
+              backgroundColor: on ? color.primarySoft : color.surface }}>
+            <Icon name={questTypes[t].icon} size={22} color={on ? color.primaryInk : color.text} active={on} />
+            <Text style={{ color: on ? color.primaryInk : color.text, fontSize: 12, fontWeight: '800' }}>{questTypes[t].label}</Text>
+          </Pressable>;
+        })}
+      </View>
+    </Section>
+    <Input label="퀘스트" value={name} maxLength={80} placeholder={questTypes[kind].hint} onChangeText={setName} />
+    <Row>{ideas[kind].map(s => <Chip key={s} label={s} onPress={() => setName(s)} />)}</Row>
+
+    <Section title="장소">
+      <Row>
+        <Chip label="장소 없음" active={!place} onPress={() => setPlace(null)} />
+        {data.places.slice(0, 30).map(p => <Chip key={p.id} icon={categories[p.category].icon} label={placeName(data, p.id)}
+          active={place === p.id} onPress={() => setPlace(p.id)} />)}
+      </Row>
+      {!data.places.length && <P soft>장소는 지도에서 검색하거나 길게 눌러 추가해요. 한 장소에 퀘스트 여러 개를 만들 수 있어요.</P>}
+    </Section>
+
+    <Section title="언제">
+      <Row>
+        <Chip label="언제든" active={!day} onPress={() => setDay('')} />
+        {days.map((d, i) => <Chip key={d} label={`Day ${i + 1} · ${d.slice(5).replace('-', '/')}`} active={day === d} onPress={() => setDay(d)} />)}
+      </Row>
+    </Section>
+
+    <Pressable accessibilityRole="button" onPress={() => setMore(!more)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36 }}>
+      <Icon name={more ? 'up' : 'down'} size={16} color={color.muted} />
+      <Text style={{ color: color.muted, ...type.label }}>메모 · 메뉴 · 예산 · 메인 퀘스트 (선택)</Text>
+    </Pressable>
+    {more && <>
+      <Input label="메모" value={description} maxLength={2000} multiline onChangeText={setDescription} placeholder="예: 줄이 길면 오픈 시간 맞춰 가기" />
+      {kind === 'food' && <Input label="먹고 싶은 메뉴" value={menu} maxLength={80} placeholder="예: 장어덮밥" onChangeText={setMenu} />}
+      <Row style={{ flexWrap: 'nowrap', alignItems: 'flex-end' }}>
+        <View style={{ flex: 1 }}><Input label="예상 비용" value={budget} keyboardType="decimal-pad" placeholder="0" onChangeText={setBudget} /></View>
+        <Row style={{ flexWrap: 'nowrap', paddingBottom: 4 }}>
+          {['JPY', 'KRW'].map(c => <Chip key={c} label={c === 'JPY' ? '엔' : '원'} active={currency === c} onPress={() => setCurrency(c)} />)}
+        </Row>
+      </Row>
+      <Chip icon="star" label={main ? '메인 퀘스트 (보상 200 XP)' : '메인 퀘스트로 만들기'} active={main} tone="butter" onPress={() => setMain(!main)} />
+    </>}
+    {!budgetOk && <P soft>비용은 숫자로 입력하세요.</P>}
     <Row>
-      <Chip label="장소 없음" active={!place} onPress={() => setPlace(null)} />
-      {data.places.map(p => <Chip key={p.id} label={categories[p.category].emoji + ' ' + placeName(data, p.id)}
-        active={place === p.id} onPress={() => setPlace(p.id)} />)}
-    </Row>
-    <Row>
-      <Btn grow label={quest ? '저장' : '퀘스트 만들기'} disabled={busy || !valid} onPress={save} />
-      <Btn tone="plain" label="취소" onPress={() => game.open(place ? { type: 'place', saved: place } : { type: 'quests' })} />
+      <Btn grow label={quest ? '저장' : '퀘스트 만들기'} icon="check" disabled={busy || !valid} onPress={save} />
+      <Btn tone="plain" label="취소" onPress={back} />
     </Row>
   </>;
 }
