@@ -1,0 +1,158 @@
+// Screen chrome around the map: top bar (trip, day, couple, search), map tools,
+// travel preview controls and the four-tab bar.
+import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { Icon } from '@/components/Icon';
+import { tripDay } from '@/features/trips/model';
+import type { Trip } from '@/features/trips/model';
+import { color, radius, shadow, spacing, touch, type } from '@/theme/tokens';
+import type { Model } from './characters';
+import { tabs, useGame, type Tab } from './game';
+import type { GpsState } from './live';
+import { Portrait } from './panels/AvatarView';
+import type { Stage } from './stage';
+import { MapButton } from './ui';
+
+export type Hero = { id: string; name: string; model: Model; accent: string; me: boolean; live: boolean };
+export const TAB_HEIGHT = 58;
+
+export function TopBar({ top, trip, heroes, level }: { top: number; trip: Trip | undefined; heroes: Hero[];
+  level: { rank: number; fraction: number } | null }) {
+  const game = useGame();
+  return (
+    <View pointerEvents="box-none" style={{ position: 'absolute', top: top + 8, left: 12, right: 12, gap: 8,
+      maxWidth: 640, marginHorizontal: 'auto' }}>
+      <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={trip ? `여행 ${trip.name}, ${tripDay(trip)}. 여행 바꾸기` : '여행 선택'}
+          onPress={() => router.push('/trips')}
+          style={({ pressed }) => ({ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: touch,
+            backgroundColor: color.surface, borderRadius: radius.pill, paddingLeft: 6, paddingRight: 14, opacity: pressed ? 0.85 : 1,
+            ...shadow.float })}>
+          <View style={{ backgroundColor: color.primary, borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 5, minWidth: 34,
+            alignItems: 'center' }}>
+            <Text style={{ color: color.text, fontSize: 12, fontWeight: '900' }}>{trip ? tripDay(trip).replace(/\/\d+$/, '') : '여행'}</Text>
+          </View>
+          <Text numberOfLines={1} style={{ color: color.text, ...type.heading, flexShrink: 1 }}>
+            {trip ? trip.name : game.me ? '여행을 골라 주세요' : 'TripQuest'}</Text>
+          <Icon name="down" size={16} color={color.muted} />
+        </Pressable>
+        <View style={{ flex: 1 }} />
+        <Pressable accessibilityRole="button" accessibilityLabel={`우리 · 커플 레벨 ${level?.rank ?? 1}`}
+          onPress={() => game.setTab('us')}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', backgroundColor: color.surface, borderRadius: radius.pill,
+            paddingLeft: 4, paddingRight: 10, minHeight: touch, gap: 6, opacity: pressed ? 0.85 : 1, ...shadow.float })}>
+          <View style={{ flexDirection: 'row' }}>
+            {heroes.slice(0, 2).map((h, i) => (
+              <View key={h.id} style={{ width: 34, height: 34, borderRadius: 17, marginLeft: i ? -10 : 0, borderWidth: 2,
+                borderColor: h.accent, backgroundColor: h.me ? color.accentSoft : color.primarySoft, overflow: 'hidden',
+                alignItems: 'center', justifyContent: 'center' }}>
+                <Portrait model={h.model} mood={h.live ? 'happy' : 'basic'} size={32} />
+              </View>
+            ))}
+          </View>
+          <Text style={{ color: color.text, fontSize: 12, fontWeight: '900' }}>Lv.{level?.rank ?? 1}</Text>
+        </Pressable>
+      </View>
+      <SearchField />
+    </View>
+  );
+}
+
+function SearchField() {
+  const game = useGame();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function run() {
+    if (text.trim().length < 2 || busy) { if (text.trim()) game.toast('두 글자 이상 입력해 주세요'); return; }
+    setBusy(true);
+    try { await game.search(text); } catch { game.toast('검색하지 못했어요. 연결을 확인하고 다시 시도해 주세요'); }
+    finally { setBusy(false); }
+  }
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: color.surface, borderRadius: radius.md,
+      minHeight: touch + 4, paddingLeft: 12, paddingRight: 4, gap: 8, ...shadow.float }}>
+      <Icon name="search" size={20} color={color.muted} />
+      <TextInput value={text} onChangeText={setText} onSubmitEditing={run} returnKeyType="search" maxLength={100}
+        placeholder="장소 검색 · 도톤보리, 라멘…" placeholderTextColor={color.faint} accessibilityLabel="장소 검색"
+        autoCorrect={false} style={{ flex: 1, color: color.text, fontSize: 16, paddingVertical: 10, minWidth: 0 }} />
+      {busy ? <ActivityIndicator color={color.primary} style={{ width: 40 }} />
+        : !!text && <Pressable accessibilityRole="button" accessibilityLabel="검색어 지우기" hitSlop={6}
+          onPress={() => { setText(''); game.showResults([]); }}
+          style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="close" size={18} color={color.muted} />
+        </Pressable>}
+      {!!text && !busy && <Pressable accessibilityRole="button" accessibilityLabel="검색" onPress={run}
+        style={{ backgroundColor: color.primary, borderRadius: radius.sm, height: 38, paddingHorizontal: 14, justifyContent: 'center' }}>
+        <Text style={{ color: color.text, fontWeight: '800' }}>검색</Text>
+      </Pressable>}
+    </View>
+  );
+}
+
+export function MapControls({ bottom, follow, gps, accuracy, onFollow, onGps }: { bottom: number; follow: boolean;
+  gps: GpsState; accuracy: number | null; onFollow: () => void; onGps: () => void }) {
+  const on = gps !== 'off' && gps !== 'denied' && gps !== 'insecure' && gps !== 'unavailable' && gps !== 'unsupported';
+  return (
+    <View pointerEvents="box-none" style={{ position: 'absolute', right: 14, bottom, gap: 10 }}>
+      <MapButton icon="follow" label={follow ? '캐릭터 따라가기 끄기' : '캐릭터 따라가기'} active={follow} onPress={onFollow} />
+      <MapButton icon="locate" label={on ? '현재 위치 끄기' : '현재 위치 켜기 (실제 여행 모드)'} active={on} onPress={onGps}
+        badge={gps === 'on' && accuracy != null ? '±' + Math.round(accuracy) + 'm' : gps === 'asking' || gps === 'weak' ? '…' : undefined} />
+    </View>
+  );
+}
+
+/** Preview and replay controls: pause, speed, skip, stop. Shown only while the couple is walking. */
+export function SimControls({ stage, top }: { stage: Stage; top: number }) {
+  const [state, setState] = useState({ simulating: false, speed: 1, paused: false });
+  useEffect(() => stage.subscribe(f => setState(s => (s.simulating === f.simulating && s.speed === f.speed && s.paused === f.paused
+    ? s : { simulating: f.simulating, speed: f.speed, paused: f.paused }))), [stage]);
+  if (!state.simulating) return null;
+  const button = (key: string, child: React.ReactNode, on: boolean, press: () => void, hint: string) => (
+    <Pressable key={key} accessibilityRole="button" accessibilityLabel={hint} onPress={press}
+      style={{ minWidth: 40, height: 36, paddingHorizontal: 8, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center',
+        backgroundColor: on ? color.accent : 'transparent' }}>
+      {child}
+    </Pressable>
+  );
+  const label = (text: string, on: boolean) => <Text style={{ color: on ? color.text : '#FFFFFF', fontWeight: '900', fontSize: 13 }}>{text}</Text>;
+  return (
+    <View pointerEvents="box-none" style={{ position: 'absolute', top, left: 0, right: 0, alignItems: 'center' }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: 'rgba(41,43,53,0.9)', padding: 4,
+        borderRadius: radius.md, ...shadow.float }}>
+        <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '800', paddingHorizontal: 8 }}>이동 미리보기</Text>
+        {button('p', <Icon name={state.paused ? 'play' : 'pause'} size={18} color="#FFFFFF" filled={state.paused} />, false,
+          () => (state.paused ? stage.resume() : stage.pause()), state.paused ? '계속 재생' : '일시정지')}
+        {[1, 2, 4].map(n => button('s' + n, label(n + '×', state.speed === n), state.speed === n, () => stage.setSpeed(n), n + '배속'))}
+        {button('k', <Icon name="skip" size={18} color="#FFFFFF" />, false, () => stage.skip(), '도착으로 건너뛰기')}
+        {button('x', <Icon name="close" size={18} color="#FFFFFF" />, false, () => stage.stop(), '미리보기 멈추기')}
+      </View>
+    </View>
+  );
+}
+
+export function TabBar({ tab, onTab, bottom, badge }: { tab: Tab; onTab: (tab: Tab) => void; bottom: number; badge: number }) {
+  return (
+    <View accessibilityRole="tablist" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: bottom,
+      backgroundColor: color.surface, borderTopWidth: 1, borderTopColor: color.line, flexDirection: 'row',
+      paddingHorizontal: spacing.sm }}>
+      {tabs.map(t => {
+        const on = t.id === tab;
+        return (
+          <Pressable key={t.id} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: on }}
+            onPress={() => onTab(t.id)} style={{ flex: 1, height: TAB_HEIGHT, alignItems: 'center', justifyContent: 'center', gap: 2 }}>
+            <View>
+              <Icon name={t.icon} size={24} color={on ? color.primaryInk : color.muted} active={on} />
+              {t.id === 'quests' && badge > 0 && <View style={{ position: 'absolute', top: -4, right: -10, minWidth: 18, height: 18,
+                borderRadius: 9, backgroundColor: color.primaryInk, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4,
+                borderWidth: 2, borderColor: color.surface }}>
+                <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '900' }}>{badge > 99 ? '99+' : badge}</Text>
+              </View>}
+            </View>
+            <Text style={{ fontSize: 11, fontWeight: on ? '900' : '700', color: on ? color.primaryInk : color.muted }}>{t.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}

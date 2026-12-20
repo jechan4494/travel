@@ -22,10 +22,15 @@ export type WorldMapProps = {
   onFollowChange: (follow: boolean) => void;
   onPickSaved: (id: string) => void;
   onPickPlace: (place: Picked) => void;
+  /** Long press (touch) or right click on empty map: make a custom place there. */
   onPickPoint: (lat: number, lng: number) => void;
+  /** Plain tap on empty map. */
+  onTapEmpty: () => void;
   onMove: (center: LngLat) => void;
   /** Tapping a character (random line in a speech bubble). */
   onCharacterTap: (id: string) => void;
   /** Places glowing as "in progress" (quests started there). */
   active: LngLat[];
+  /** Planned order of open quest places: a dashed plan line, never a road route. */
+  plan: LngLat[];
 };

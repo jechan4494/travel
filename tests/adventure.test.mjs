@@ -66,11 +66,14 @@ test('모든 멤버별 잔액은 정산 후 정확히 0원이다', () => {
   }
 });
 
-test('오프라인 대기열은 연결 실패한 퀘스트 완료만 받는다', () => {
+test('오프라인 대기열은 연결 실패한 완료·도착·새 기록만 받는다', () => {
   assert.equal(queueable('quest_status', 'COMPLETED', 0), true);
   assert.equal(queueable('quest_status', 'COMPLETED', 503), true);
   assert.equal(queueable('quest_status', 'COMPLETED', 409), false, '충돌은 즉시 알린다');
   assert.equal(queueable('quest_status', 'COMPLETED', undefined), false);
   assert.equal(queueable('quest_status', 'NOT_STARTED', 0), false);
-  assert.equal(queueable('record', 'COMPLETED', 0), false);
+  assert.equal(queueable('record', undefined, 0), true, '새 기록은 request_id로 한 번만 반영된다');
+  assert.equal(queueable('visit', undefined, 503), true);
+  assert.equal(queueable('record', undefined, 422), false);
+  assert.equal(queueable('quest_create', undefined, 0), false);
 });

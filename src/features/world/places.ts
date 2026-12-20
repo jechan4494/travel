@@ -1,12 +1,13 @@
 // Category rules for OpenStreetMap data. No value imports so Node tests can load it.
 import type { Category, RecordKind } from '../../types/adventure';
 
-export const categories: Record<Category, { label: string; emoji: string; color: string; record: RecordKind }> = {
-  food: { label: '음식점', emoji: '🍜', color: '#FF9B85', record: 'food' },
-  cafe: { label: '카페', emoji: '☕', color: '#E8B98A', record: 'food' },
-  sight: { label: '관광지', emoji: '🏯', color: '#8FC7E8', record: 'sight' },
-  shop: { label: '쇼핑', emoji: '🛍️', color: '#C9A8F0', record: 'shop' },
-  other: { label: '기타', emoji: '📍', color: '#9CD3B0', record: 'other' },
+/** icon names refer to src/components/Icon.tsx; emoji stays only for older text-only screens. */
+export const categories: Record<Category, { label: string; emoji: string; icon: string; color: string; record: RecordKind }> = {
+  food: { label: '음식점', emoji: '🍜', icon: 'food', color: '#FF8A73', record: 'food' },
+  cafe: { label: '카페', emoji: '☕', icon: 'cup', color: '#E39B5B', record: 'food' },
+  sight: { label: '관광지', emoji: '🏯', icon: 'flag', color: '#45AE9A', record: 'sight' },
+  shop: { label: '쇼핑', emoji: '🛍️', icon: 'bag', color: '#A783D6', record: 'shop' },
+  other: { label: '기타', emoji: '📍', icon: 'pin', color: '#7F88A0', record: 'other' },
 };
 
 const tileClasses: Record<string, Category> = {

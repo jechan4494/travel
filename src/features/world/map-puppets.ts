@@ -29,28 +29,29 @@ const CSS = `
 .tqc-fx.b{animation-delay:.7s}
 @keyframes tqc-rise{0%{opacity:0;transform:translateY(8px) scale(.6)}25%{opacity:1}100%{opacity:0;transform:translateY(-30px) scale(1.1)}}
 .tqc-name{position:absolute;left:50%;top:${BASELINE + 2}px;transform:translateX(-50%);white-space:nowrap;
- font:13px/1.25 Jua,-apple-system,system-ui,sans-serif;color:#4E3D55;background:rgba(255,255,255,.94);
- border:2px solid var(--tq-accent,#FFD166);border-radius:9px;padding:0 7px}
+ font:13px/1.25 Jua,-apple-system,system-ui,sans-serif;color:#292B35;background:rgba(255,255,255,.94);
+ border:2px solid var(--tq-accent,#FFC857);border-radius:9px;padding:0 7px}
 .tqc-say{position:absolute;left:50%;bottom:calc(var(--tq-s,.55) * 98px + 4px);transform:translateX(-50%);
- font:14px/1.35 Jua,-apple-system,system-ui,sans-serif;color:#4E3D55;background:#FFFDF6;padding:6px 10px;
- max-width:190px;width:max-content;text-align:center;border:3px solid #4E3D55;
+ font:14px/1.35 Jua,-apple-system,system-ui,sans-serif;color:#292B35;background:#FFFDF6;padding:6px 10px;
+ max-width:190px;width:max-content;text-align:center;border:3px solid #292B35;
  clip-path:polygon(0 4px,4px 4px,4px 0,calc(100% - 4px) 0,calc(100% - 4px) 4px,100% 4px,100% calc(100% - 4px),
  calc(100% - 4px) calc(100% - 4px),calc(100% - 4px) 100%,4px 100%,4px calc(100% - 4px),0 calc(100% - 4px));
  animation:tqc-pop .22s ease-out}
 .tqc-tail{position:absolute;left:50%;bottom:calc(var(--tq-s,.55) * 98px - 4px);width:10px;height:10px;margin-left:-5px;
- background:#4E3D55;clip-path:polygon(0 0,100% 0,50% 100%)}
+ background:#292B35;clip-path:polygon(0 0,100% 0,50% 100%)}
 @keyframes tqc-pop{from{transform:translateX(-50%) scale(.6)}to{transform:translateX(-50%) scale(1)}}
 .tqc-float{position:absolute;left:50%;bottom:calc(var(--tq-s,.55) * 98px);transform:translateX(-50%);
- font:18px Jua,-apple-system,sans-serif;color:#E8A400;-webkit-text-stroke:1px #fff;text-shadow:0 2px 0 #4E3D55;
+ font:18px Jua,-apple-system,sans-serif;color:#E8A400;-webkit-text-stroke:1px #fff;text-shadow:0 2px 0 #292B35;
  white-space:nowrap;animation:tqc-up 1.6s ease-out forwards}
 @keyframes tqc-up{0%{opacity:0;margin-bottom:0}15%{opacity:1}100%{opacity:0;margin-bottom:46px}}
 .tq-glow{position:absolute;width:60px;height:60px;pointer-events:none}
-.tq-glow i{position:absolute;inset:0;border-radius:50%;border:3px solid #FFD166;box-shadow:0 0 14px #FFD166;
+.tq-glow i{position:absolute;inset:0;border-radius:50%;border:3px solid #FFC857;box-shadow:0 0 14px #FFC857;
  animation:tq-ring 1.6s ease-out infinite;transform:scale(.3)}
 .tq-glow i:nth-child(2){animation-delay:.8s}
-.tq-glow b{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border-radius:50%;background:#FFD166;
+.tq-glow b{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border-radius:50%;background:#FFC857;
  box-shadow:0 0 12px 4px rgba(255,209,102,.9)}
 @keyframes tq-ring{to{transform:scale(1.25);opacity:0}}
+@media (prefers-reduced-motion: reduce){.aux-bob,.aux-bob-fast,.aux-float,.aux-breathe,.tq-glow i,.tqc-fx{animation:none!important}}
 ${[1, 2, 3, 4, 5, 6, 8].map(n => `@keyframes tqc-steps-${n}{from{background-position-x:0}to{background-position-x:-${n * CELL}px}}`).join('\n')}
 `;
 
@@ -130,6 +131,8 @@ export class Puppet {
       this.name.textContent = actor.name;
       this.root.style.setProperty('--tq-accent', actor.avatar.accent);
     }
+    const faded = actor.stale ? '0.45' : '';
+    if (this.root.style.opacity !== faded) this.root.style.opacity = faded;
     this.speech(actor.speech?.text ?? '');
     this.pop(actor.float?.text ?? '');
   }

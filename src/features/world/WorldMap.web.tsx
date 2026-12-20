@@ -42,7 +42,7 @@ export default function WorldMap(props: WorldMapProps) {
     injectPuppetCss();
     const map = new MapLibre({
       container: container.current, style: worldStyle(worldTime()) as StyleSpecification,
-      center: latest.current.home, zoom: 15.6, pitch: 42, bearing: -12, maxPitch: 60,
+      center: latest.current.home, zoom: 15.6, pitch: 34, bearing: -8, maxPitch: 60,
       // Attribution is shown in the sheet header (World.tsx) so the sheet never covers it.
       attributionControl: false,
     });
@@ -56,6 +56,8 @@ export default function WorldMap(props: WorldMapProps) {
     scaleChars();
     map.on('zoom', scaleChars);
     let route: LngLat[] | null = null;
+    let guide: LngLat[] | null = null;
+    let trail: LngLat[] | null = null;
     let frames = 0;
 
     map.on('load', () => {
@@ -64,6 +66,19 @@ export default function WorldMap(props: WorldMapProps) {
       map.addSource('route', { type: 'geojson', data: line(null) });
       map.addSource('route-done', { type: 'geojson', data: line(null) });
       map.addSource('me', { type: 'geojson', data: featureCollection([]) });
+      map.addSource('plan', { type: 'geojson', data: line(latest.current.plan) });
+      map.addSource('guide', { type: 'geojson', data: line(null) });
+      map.addSource('trail', { type: 'geojson', data: line(null) });
+      // Three different lines that must never be confused: the plan (teal dots between places),
+      // the way to the current destination (coral dashes) and where I actually walked (solid blue).
+      map.addLayer({ id: 'plan-line', type: 'line', source: 'plan', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#58BCA9', 'line-width': 3, 'line-opacity': 0.85, 'line-dasharray': [0.1, 2] } });
+      map.addLayer({ id: 'trail-line', type: 'line', source: 'trail', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#3D8BD9', 'line-width': 4, 'line-opacity': 0.75 } });
+      map.addLayer({ id: 'guide-casing', type: 'line', source: 'guide', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#FFFFFF', 'line-width': 8, 'line-opacity': 0.9 } });
+      map.addLayer({ id: 'guide-line', type: 'line', source: 'guide', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#FF766D', 'line-width': 4, 'line-dasharray': [1.4, 1.3] } });
       map.addLayer({ id: 'me-accuracy', type: 'fill', source: 'me', filter: ['==', ['geometry-type'], 'Polygon'],
         paint: { 'fill-color': '#6FA8D0', 'fill-opacity': 0.16 } });
       map.addLayer({ id: 'me-accuracy-edge', type: 'line', source: 'me', filter: ['==', ['geometry-type'], 'Polygon'],
@@ -74,22 +89,22 @@ export default function WorldMap(props: WorldMapProps) {
       map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': '#FFFFFF', 'line-width': 9, 'line-opacity': 0.9 } });
       map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#FFB3C6', 'line-width': 5, 'line-dasharray': [1.2, 1.4] } });
+        paint: { 'line-color': '#FFB3AC', 'line-width': 5, 'line-dasharray': [1.2, 1.4] } });
       map.addLayer({ id: 'route-walked', type: 'line', source: 'route-done', layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#FF6B8B', 'line-width': 5 } });
+        paint: { 'line-color': '#FF766D', 'line-width': 5 } });
       map.addLayer({ id: 'saved-halo', type: 'circle', source: 'saved', filter: ['==', ['get', 'selected'], true],
-        paint: { 'circle-radius': 28, 'circle-color': 'rgba(255,209,102,0.35)', 'circle-stroke-color': '#FFD166',
+        paint: { 'circle-radius': 28, 'circle-color': 'rgba(255,118,109,0.18)', 'circle-stroke-color': '#FF766D',
           'circle-stroke-width': 3, 'circle-translate': [0, -18] } });
       map.addLayer({ id: 'results-pins', type: 'symbol', source: 'results',
         layout: { 'icon-image': 'search-pin', 'icon-allow-overlap': true, 'text-field': ['get', 'name'],
           'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-offset': [0, 1.4], 'text-anchor': 'top', 'text-optional': true },
-        paint: { 'text-color': '#6A55C2', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.8 } });
+        paint: { 'text-color': '#C7443B', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.8 } });
       map.addLayer({ id: 'saved-pins', type: 'symbol', source: 'saved',
         layout: { 'icon-image': ['concat', 'pin-', ['get', 'category'], ['case', ['get', 'visited'], '-done', '']],
           'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'],
           'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 0.3], 'text-optional': true,
           'symbol-sort-key': ['case', ['get', 'selected'], 1, 0] },
-        paint: { 'text-color': '#5B4A5E', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2 } });
+        paint: { 'text-color': '#292B35', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2 } });
       // Quest state on each pin: yellow "!" while something is left to do there, green
       // check once visited or done, and a heart for places marked special.
       map.addLayer({ id: 'saved-quests', type: 'symbol', source: 'saved',
@@ -119,7 +134,7 @@ export default function WorldMap(props: WorldMapProps) {
         if (label) return p.onPickPlace({ name: label.slice(0, 80), category: fromTile(props.class, props.subclass) as Category,
           lat, lng, osm_ref: tileRef(poi.id, label, lat, lng) });
       }
-      p.onPickPoint(e.lngLat.lat, e.lngLat.lng);
+      p.onTapEmpty();
     });
     for (const layer of ['saved-pins', 'results-pins', 'poi', 'saved-quests']) {
       map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
@@ -171,6 +186,8 @@ export default function WorldMap(props: WorldMapProps) {
         (map.getSource('route') as GeoJSONSource).setData(line(route));
         if (!route) (map.getSource('route-done') as GeoJSONSource).setData(line(null));
       }
+      if (frame.guide !== guide) { guide = frame.guide; (map.getSource('guide') as GeoJSONSource).setData(line(guide)); }
+      if (frame.trail !== trail) { trail = frame.trail; (map.getSource('trail') as GeoJSONSource).setData(line(trail)); }
       if (frame.done && frames++ % 3 === 0) (map.getSource('route-done') as GeoJSONSource).setData(line(frame.done));
       if (latest.current.follow && frame.leader && (latest.current.stage.busy || frame.actors.some(a => a.mode === 'gps'))) {
         const c = map.getCenter();
@@ -210,6 +227,10 @@ export default function WorldMap(props: WorldMapProps) {
     ] : []));
   }
   useEffect(sync, [props.places, props.results, props.selected, props.gps]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map && ready.current) (map.getSource('plan') as GeoJSONSource | undefined)?.setData(line(props.plan));
+  }, [props.plan]);
   useEffect(() => { props.stage.refresh(); }, [props.active, props.stage]);
 
   useEffect(() => {

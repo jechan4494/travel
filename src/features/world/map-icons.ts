@@ -1,10 +1,11 @@
 import type { Map as MapLibre } from 'maplibre-gl';
 import { heartUrl } from './map-puppets';
+import { iconPaths } from '@/components/Icon';
 import { categories } from './places';
 import type { Category } from '@/types/adventure';
 
 const RATIO = 2;
-const INK = '#5B4A5E';
+const INK = '#292B35';
 
 function canvas(w: number, h: number) {
   const c = document.createElement('canvas');
@@ -15,42 +16,44 @@ function canvas(w: number, h: number) {
   return { c, ctx };
 }
 
-function emoji(ctx: CanvasRenderingContext2D, glyph: string, x: number, y: number, size: number) {
-  ctx.font = `${size}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(glyph, x, y + 1);
+/** Draws one of the app's line icons (src/components/Icon.tsx) so map pins match the lists. */
+function glyph(ctx: CanvasRenderingContext2D, name: string, x: number, y: number, size: number, stroke: string) {
+  const d = (iconPaths as Record<string, string>)[name] ?? iconPaths.pin;
+  ctx.save();
+  ctx.translate(x - size / 2, y - size / 2);
+  ctx.scale(size / 24, size / 24);
+  ctx.strokeStyle = stroke; ctx.lineWidth = 2.3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.stroke(new Path2D(d));
+  ctx.restore();
 }
 
 function poi(cat: Category) {
   const { c, ctx } = canvas(26, 26);
   ctx.fillStyle = '#FFFFFF';
   ctx.strokeStyle = categories[cat].color;
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(13, 13, 10.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  emoji(ctx, categories[cat].emoji, 13, 13, 12);
+  glyph(ctx, categories[cat].icon, 13, 13, 13, categories[cat].color);
   return c;
 }
 
-/** Saved place: a chunky pin. Visited places become a golden stamp with a check. */
+/** Saved place: a soft teardrop pin. Visited places turn butter-gold with a check badge. */
 function pin(cat: Category, done: boolean) {
   const { c, ctx } = canvas(44, 52);
-  ctx.fillStyle = 'rgba(91,74,94,0.18)';
-  ctx.beginPath(); ctx.ellipse(22, 48, 9, 3, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = done ? '#FFE08A' : categories[cat].color;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2;
+  ctx.fillStyle = 'rgba(60,40,30,0.18)';
+  ctx.beginPath(); ctx.ellipse(22, 48, 8, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = done ? '#FFC857' : categories[cat].color;
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
   ctx.moveTo(22, 46);
-  ctx.bezierCurveTo(8, 32, 4, 26, 4, 20);
-  ctx.arc(22, 20, 18, Math.PI, 0);
-  ctx.bezierCurveTo(40, 26, 36, 32, 22, 46);
+  ctx.bezierCurveTo(9, 32, 5, 26, 5, 20);
+  ctx.arc(22, 20, 17, Math.PI, 0);
+  ctx.bezierCurveTo(39, 26, 35, 32, 22, 46);
   ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath(); ctx.arc(22, 20, 12.5, 0, Math.PI * 2); ctx.fill();
-  emoji(ctx, categories[cat].emoji, 22, 20, 15);
+  glyph(ctx, categories[cat].icon, 22, 20, 18, done ? INK : '#FFFFFF');
   if (done) {
-    ctx.fillStyle = '#6CC4A1'; ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
+    ctx.fillStyle = '#58BCA9'; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(35, 8, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(31.5, 8); ctx.lineTo(34, 10.5); ctx.lineTo(38.5, 5.5); ctx.stroke();
@@ -60,7 +63,7 @@ function pin(cat: Category, done: boolean) {
 
 function questMark() {
   const { c, ctx } = canvas(24, 28);
-  ctx.fillStyle = '#FFD166'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+  ctx.fillStyle = '#FFC857'; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.roundRect(2, 2, 20, 18, 7);
   ctx.moveTo(9, 20); ctx.lineTo(12, 26); ctx.lineTo(15, 20);
@@ -72,7 +75,7 @@ function questMark() {
 
 function questDone() {
   const { c, ctx } = canvas(24, 28);
-  ctx.fillStyle = '#7ACFAB'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+  ctx.fillStyle = '#58BCA9'; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.roundRect(2, 2, 20, 18, 7);
   ctx.moveTo(9, 20); ctx.lineTo(12, 26); ctx.lineTo(15, 20);
@@ -84,9 +87,9 @@ function questDone() {
 
 function searchPin() {
   const { c, ctx } = canvas(30, 30);
-  ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = '#9D8DF1'; ctx.lineWidth = 3;
+  ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = '#FF766D'; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(15, 15, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  emoji(ctx, '✨', 15, 15, 13);
+  glyph(ctx, 'search', 15, 15, 13, '#C7443B');
   return c;
 }
 

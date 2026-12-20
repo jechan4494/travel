@@ -46,15 +46,15 @@ export function useGps(onFix: (fix: Fix, first: boolean) => void) {
 /** Short Korean status line for the map, with the fix for common iPhone settings problems. */
 export function gpsMessage(state: GpsState, fix: Fix | null) {
   switch (state) {
-    case 'asking': return '📡 현재 위치를 찾는 중…';
+    case 'asking': return '현재 위치를 찾는 중…';
     case 'on': return fix?.accuracy != null && fix.accuracy > 100
-      ? `📡 위치 오차가 커요 (±${Math.round(fix.accuracy)}m). 밖으로 나가면 더 정확해져요.`
-      : `📡 실시간 위치 ±${Math.round(fix?.accuracy ?? 0)}m`;
-    case 'weak': return '📡 GPS 신호를 기다리는 중… (실내라면 창가나 밖으로 나가 보세요)';
-    case 'denied': return '📍 위치 권한이 꺼져 있어요. 설정 › 개인정보 보호 및 보안 › 위치 서비스 › Safari 웹 사이트를 "앱을 사용하는 동안"으로, 주소창 "가가" › 웹 사이트 설정 › 위치를 "허용"으로 바꿔 주세요.';
-    case 'insecure': return '📍 위치는 HTTPS 주소에서만 쓸 수 있어요. 방문은 수동으로 기록할 수 있어요.';
-    case 'unavailable': return '📍 위치를 확인할 수 없어요. 위치 서비스가 켜져 있는지 확인해 주세요.';
-    case 'unsupported': return '📍 이 브라우저는 위치 기능을 지원하지 않아요.';
+      ? `위치 오차가 커요 (±${Math.round(fix.accuracy)}m). 밖으로 나가면 더 정확해져요.`
+      : `실시간 위치 ±${Math.round(fix?.accuracy ?? 0)}m`;
+    case 'weak': return 'GPS 신호를 기다리는 중… (실내라면 창가나 밖으로 나가 보세요)';
+    case 'denied': return '위치 권한이 꺼져 있어요. 설정 › 개인정보 보호 및 보안 › 위치 서비스 › Safari 웹 사이트를 "앱을 사용하는 동안"으로, 주소창 "가가" › 웹 사이트 설정 › 위치를 "허용"으로 바꿔 주세요.';
+    case 'insecure': return '위치는 HTTPS 주소에서만 쓸 수 있어요. 방문은 수동으로 기록할 수 있어요.';
+    case 'unavailable': return '위치를 확인할 수 없어요. 위치 서비스가 켜져 있는지 확인해 주세요.';
+    case 'unsupported': return '이 브라우저는 위치 기능을 지원하지 않아요.';
     default: return '';
   }
 }
@@ -98,7 +98,7 @@ export function useLiveShare(trip: string | undefined, me: string, sharing: bool
     channelRef.current = channel;
     // A partner who stops sending (app closed, signal lost) stops being "live" after two minutes.
     const sweep = setInterval(() => {
-      for (const [user, at] of seen) if (Date.now() - at > 120000) { seen.delete(user); stage.release(user); }
+      for (const [user, at] of seen) if (Date.now() - at > 120000) { seen.delete(user); stage.lost(user); }
       setPartners([...seen.keys()]);
     }, 30000);
     return () => {

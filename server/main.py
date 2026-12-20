@@ -192,7 +192,7 @@ class Command(Input):
         "quest_create", "quest_edit", "quest_delete", "quest_status", "schedule",
         "reorder", "item_done", "item_delete", "note", "note_delete", "photo",
         "expense", "expense_delete", "avatar", "spot", "spot_delete", "record",
-        "record_edit", "record_delete", "comment",
+        "record_edit", "record_delete", "comment", "quest_reorder",
     ]
     payload: dict[str, Any] = Field(max_length=16)
 

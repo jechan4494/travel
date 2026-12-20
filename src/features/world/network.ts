@@ -63,3 +63,20 @@ export async function cityCentre(city: string, country: string): Promise<LngLat 
   const c = data.features?.[0]?.geometry?.coordinates;
   return Array.isArray(c) && typeof c[0] === 'number' && typeof c[1] === 'number' ? [c[0], c[1]] : null;
 }
+
+/** Street address for a point (Photon reverse geocoding, OSM data). Empty when unknown. */
+export async function reverseAddress(lat: number, lng: number, signal?: AbortSignal) {
+  const params = new URLSearchParams({ lat: lat.toFixed(6), lon: lng.toFixed(6), limit: '1' });
+  const data = await getJson('https://photon.komoot.io/reverse?' + params, 6000, signal) as
+    { features?: { properties?: Record<string, unknown> }[] };
+  const p = data.features?.[0]?.properties ?? {};
+  return [p.street && [p.street, p.housenumber].filter(Boolean).join(' '), p.district, p.city]
+    .filter(v => typeof v === 'string' && v.trim()).join(' · ');
+}
+
+/** Opens turn-by-turn directions in the phone's map app (Apple Maps on iOS, Google Maps elsewhere). */
+export function directionsUrl(lat: number, lng: number, name: string, ios: boolean) {
+  const q = encodeURIComponent(name);
+  return ios ? `https://maps.apple.com/?daddr=${lat},${lng}&q=${q}&dirflg=w`
+    : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=walking`;
+}

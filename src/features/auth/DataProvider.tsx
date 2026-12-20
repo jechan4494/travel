@@ -3,6 +3,7 @@ import { AppState, ActivityIndicator } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cloud } from '@/lib/cloud';
 import { Sync } from '@/features/trips/Sync';
+import { InviteJoiner } from '@/features/trips/invite';
 import { User } from './user';
 
 export { useUser } from './user';
@@ -14,7 +15,7 @@ function Scope({ id, children }: { id: string; children: ReactNode }) {
   useEffect(() => () => client.clear(), [client]);
   return (
     <User.Provider value={id}>
-      <QueryClientProvider client={client}>{id && <Sync />}{children}</QueryClientProvider>
+      <QueryClientProvider client={client}>{id && <><Sync /><InviteJoiner /></>}{children}</QueryClientProvider>
     </User.Provider>
   );
 }

@@ -35,7 +35,10 @@ export function pending(key: string) {
 
 export function enqueue(key: string, command: Command) {
   const list = pending(key);
-  if (!list.some(item => item.payload.id === command.payload.id)) write('queue-' + key, [...list, command]);
+  // A quest waits once (its latest completion); a new record waits under its own request id.
+  const same = (item: Command) => command.payload.id != null ? item.payload.id === command.payload.id
+    : item.request_id === command.request_id;
+  if (!list.some(same)) write('queue-' + key, [...list, command]);
 }
 
 export function discard(key: string, request: string) {

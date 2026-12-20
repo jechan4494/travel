@@ -1,38 +1,41 @@
 import * as Haptics from 'expo-haptics';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { level } from '@/features/gamification/rules';
-import { tripDay } from '@/features/trips/model';
+import { pendingInvite } from '@/features/trips/invite';
 import { useAdventure, type Ready } from '@/features/trips/useAdventure';
 import { useUser } from '@/features/auth/user';
 import { read, remember } from '@/services/offline';
+import { color, radius, shadow, type } from '@/theme/tokens';
 import { member, type Quest } from '@/types/adventure';
 import { avatarOf, type Model } from './characters';
+import { MapControls, SimControls, TabBar, TopBar, TAB_HEIGHT, type Hero } from './Chrome';
 import { doneQuests, lastSpot, located, openQuests, stamps } from './dex';
-import { GameContext, useReward, useToast, type Game, type Panel } from './game';
-import { PartyHud, SimControls, type Hero } from './Hud';
+import { GameContext, rootOf, tabSnap as snapFor, useReward, useToast, type Game, type Goal, type Panel, type Tab } from './game';
 import { gpsMessage, useGps, useLiveShare } from './live';
 import type { MapPlace } from './map-types';
-import { metres, type LngLat } from './motion';
-import { cityCentre, walkingRoute } from './network';
+import { measure, metres, type LngLat } from './motion';
+import { cityCentre, searchPlaces, walkingRoute } from './network';
 import { categories, type Picked } from './places';
-import { Panels, panelTitle } from './panels/Panels';
-import { QuestTracker } from './QuestTracker';
+import { Panels, SheetHeader } from './panels/Panels';
+import { distanceLabel, planLine } from './quests';
 import { RewardBurst } from './Reward';
 import { Stage } from './stage';
 import { worldStyle, worldTime } from './style';
-import { Fab, Sheet, font, g, type Snap } from './ui';
+import { PEEK, Sheet, type Snap } from './ui';
 import WorldMap from './WorldMap';
 
 const SEOUL: LngLat = [126.978, 37.5665];
 const buzz = () => void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+const tap = () => void Haptics.selectionAsync().catch(() => {});
 const lines: Record<Model, string[]> = {
-  boy: ['배고파… 라멘 먹으러 가자 🍜', '여기서 사진 하나 찍자! 📸', '다리 아파… 조금만 쉬었다 가자', '오늘도 같이 와서 좋다 💕',
-    '다음 퀘스트 어디야?', '길 잃어도 괜찮아, 같이 있잖아', '지도 내가 볼게! 🗺️'],
-  girl: ['우와 여기 너무 예쁘다! ✨', '이거 같이 먹어볼래? 😋', '사진 찍어줘~ 📸', '오늘 걸음 수 엄청나겠다 👟',
-    '같이 여행 와서 행복해 💖', '다음은 카페 가자 ☕', '기념품 하나만 사자!'],
+  boy: ['배고파… 뭐 먹으러 갈까?', '여기서 사진 하나 찍자!', '다리 아파… 조금만 쉬었다 가자', '오늘도 같이 와서 좋다',
+    '다음 퀘스트 어디야?', '길 잃어도 괜찮아, 같이 있잖아', '지도는 내가 볼게!'],
+  girl: ['우와 여기 너무 예쁘다!', '이거 같이 먹어볼래?', '사진 찍어줘~', '오늘 걸음 수 엄청나겠다',
+    '같이 여행 와서 행복해', '다음은 카페 가자', '기념품 하나만 사자!'],
 };
 
 export default function World() {
@@ -42,18 +45,23 @@ export default function World() {
   const insets = useSafeAreaInsets();
   const stage = useMemo(() => new Stage(), []);
   const params = useLocalSearchParams<{ place?: string }>();
+  const reduced = useReducedMotion();
+  useEffect(() => stage.setReduced(reduced), [stage, reduced]);
   // Development-only handle for driving the stage from browser devtools (and exporting the style).
   useEffect(() => {
     if (__DEV__ && Platform.OS === 'web') (globalThis as { __tripquest?: unknown }).__tripquest = {
       stage, style: () => worldStyle(worldTime()) };
   }, [stage]);
 
+  const [tab, setTabState] = useState<Tab>('map');
   const [panel, setPanel] = useState<Panel>({ type: 'home' });
-  const [snap, setSnap] = useState<Snap>('peek');
+  // Someone arriving from an invite link sees the sign-up / login form straight away.
+  const [snap, setSnap] = useState<Snap>(() => !me && pendingInvite() ? 'full' : 'peek');
   const [follow, setFollow] = useState(false);
-  const [results, setResults] = useState<Picked[]>([]);
+  const [results, setResults] = useState<(Picked & { address?: string })[]>([]);
   const [center, setCenter] = useState<LngLat | null>(null);
   const [nearby, setNearby] = useState<string | null>(null);
+  const [goal, setGoal] = useState<Goal | null>(null);
   const toast = useToast(s => s.show);
   const reward = useReward(s => s.reward);
   const showReward = useReward(s => s.show);
@@ -116,18 +124,22 @@ export default function World() {
 
   const live = useLiveShare(trip?.id, me, sharing, stage);
   const myId = me || 'guest';
+  const goalRef = useRef(goal);
+  useEffect(() => { goalRef.current = goal; }, [goal]);
   const gps = useGps((fix, first) => {
     const point: LngLat = [fix.longitude, fix.latitude];
     stage.gps(myId, point, fix.accuracy);
+    // Partners who are not sharing their own location walk with me (we travel together).
+    stage.follow();
     live.publish(point, fix.accuracy);
-    // Real-movement mode: arriving near a quest's place makes it completable.
+    // Real travel: entering the check-in radius of the destination (or any open quest place) offers arrival.
     if (data && (fix.accuracy ?? 0) <= Math.max(60, data.radius)) {
       const open = openQuests(data);
-      const close = data.places.filter(located).filter(p => open.has(p.id))
+      const close = data.places.filter(located).filter(p => open.has(p.id) || p.id === goalRef.current?.saved)
         .map(p => ({ p, d: metres(point, [p.lng, p.lat]) })).filter(x => x.d <= data.radius).sort((a, b) => a.d - b.d)[0];
       const id = close?.p.id ?? null;
       if (id && id !== nearby) {
-        toast(`🎯 ${close!.p.label || close!.p.name} 도착! 퀘스트를 완료할 수 있어요`);
+        toast(`${close!.p.label || close!.p.name} 근처에 왔어요. 도착을 기록할 수 있어요`);
         stage.perform([myId], 'jump', 900);
         buzz();
       }
@@ -137,13 +149,16 @@ export default function World() {
     // First fix: bring the camera to where I really am, even if that is far from the trip city.
     setFollow(true);
     focusOn(point, 17);
-    if (trip && metres(point, home) > 30000) toast(`📍 지금은 ${trip.city}에서 멀리 있어요. 캐릭터를 현재 위치로 옮겼어요.`);
+    const walking = data?.members.filter(m => m.user_id !== myId && stage.get(m.user_id)?.mode === 'follow') ?? [];
+    if (trip && metres(point, home) > 30000) toast(`지금은 ${trip.city}에서 멀리 있어요. 캐릭터를 현재 위치로 옮겼어요.`);
+    else if (walking.length) toast(`${walking.map(m => member(data!, m.user_id)).join(', ')}도 옆에서 같이 걸어요. 각자 위치는 둘 다 위치 공유를 켜면 보여요`);
   });
   const gpsOn = gps.on;
   const switchGps = (on: boolean) => {
     if (on) { gps.start(); return; }
     gps.stop();
     stage.release(myId);
+    stage.unfollow();
     setNearby(null);
   };
   const precise = gps.state === 'on' && (gps.fix?.accuracy ?? 0) <= 100;
@@ -169,16 +184,15 @@ export default function World() {
   const seen = useRef<{ trip?: string; level?: number; badges?: string[] }>({});
   useEffect(() => {
     if (!data || !trip || !me) return;
-    const myXp = data.members.find(m => m.user_id === me)?.xp ?? data.xp;
-    const rank = level(myXp).rank;
+    const rank = level(data.xp).rank;
     const prior = seen.current;
     if (prior.trip === trip.id) {
       const unlocked = data.badges.filter(b => !prior.badges?.includes(b));
       if (prior.level != null && rank > prior.level) {
-        showReward({ title: '레벨 업!', lines: [`Lv.${prior.level} → Lv.${rank}`, ...unlocked.map(b => '🏆 ' + b)], levelUp: true });
+        showReward({ title: '커플 레벨 업!', lines: [`Lv.${prior.level} → Lv.${rank}`, ...unlocked], levelUp: true, kind: 'level' });
         stage.cheer(stage.frame().actors.map(a => a.id));
       } else if (unlocked.length) {
-        showReward({ title: '업적 해금!', lines: unlocked.map(b => '🏆 ' + b) });
+        showReward({ title: '배지 획득!', lines: unlocked, kind: 'badge' });
         stage.perform(stage.frame().actors.map(a => a.id), 'love');
       }
     }
@@ -193,10 +207,8 @@ export default function World() {
     lat: p.lat, lng: p.lng, visited: visited.has(p.id), quests: quests.get(p.id) ?? 0,
     done: finished.get(p.id) ?? 0, favorite: p.favorite,
   })), [data?.places, visited, quests, finished]);
-  const active: LngLat[] = useMemo(() => {
-    const ids = new Set((data?.quests ?? []).filter(q => q.status === 'IN_PROGRESS' && q.saved_id).map(q => q.saved_id));
-    return (data?.places ?? []).filter(p => ids.has(p.id) && located(p)).map(p => [p.lng!, p.lat!] as LngLat);
-  }, [data?.quests, data?.places]);
+  const active: LngLat[] = useMemo(() => goal ? [goal.point] : [], [goal]);
+  const plan = useMemo(() => data ? planLine(data) : [], [data]);
 
   // Deep link from other screens (e.g. the itinerary) shows that place until the player opens something else.
   const [linkSeen, setLinkSeen] = useState<string | undefined>();
@@ -212,31 +224,36 @@ export default function World() {
     setSnap(size);
   }, [params.place]);
   const resize = useCallback((size: Snap) => { setLinkSeen(params.place); setSnap(size); }, [params.place]);
+  const setTab = useCallback((next: Tab) => {
+    tap();
+    setLinkSeen(params.place);
+    setTabState(next);
+    setPanel(rootOf[next]);
+    setSnap(snapFor[next]);
+  }, [params.place]);
   const ready: Ready | null = trip && data ? { ...state, trip, data } : null;
+  const myPoint = (): LngLat => gps.fix && gps.state === 'on' ? [gps.fix.longitude, gps.fix.latitude]
+    : stage.get(myId)?.point ?? home;
 
-  const travelTo: Game['travelTo'] = async place => {
-    const actor = stage.get(myId);
-    const from = actor?.point ?? home;
-    const to: LngLat = [place.lng, place.lat];
-    const travellers = stage.frame().actors.filter(a => a.me || a.mode !== 'gps').map(a => a.id);
-    toast('🧭 ' + place.name + '(으)로 출발! (이동 연출)');
-    setFollow(true);
-    resize('peek');
-    const { path, routed } = await walkingRoute(from, to);
-    if (!routed && path.length > 3) toast('도보 경로를 찾지 못해 직선으로 이동해요');
-    stage.travel(travellers, path, () => {
-      buzz();
-      toast(`🎉 ${place.name} 도착! (연출)`);
-      open({ type: 'place', saved: place.saved, picked: place.picked, arrived: true, simulated: true });
-    });
+  const pop = (ids: string[], xp?: number) => {
+    stage.perform(ids, 'jump', 800);
+    setTimeout(() => stage.cheer(ids), 800);
+    if (xp) stage.pop(myId, `+${xp} XP`);
   };
 
   const game: Game = {
-    state, ready, me, stage, center,
-    open, focus: focusOn, toast, travelTo,
+    state, ready, me, stage, center, tab, goal, live: gpsOn,
+    open, setTab, focus: focusOn, toast, results,
     showResults: setResults,
     savedPlace: id => id ? data?.places.find(p => p.id === id) : undefined,
     celebrate: r => { showReward(r); buzz(); },
+    async search(text) {
+      const rows = await searchPlaces(text, center ?? home);
+      setResults(rows);
+      setTabState('map');
+      open({ type: 'search' }, 'half');
+      if (rows[0]) focusOn([rows[0].lng, rows[0].lat], 15.5);
+    },
     async saveSpot(picked) {
       const existing = picked.osm_ref ? data?.places.find(p => p.osm_ref === picked.osm_ref) : undefined;
       if (existing) return existing.id;
@@ -246,30 +263,79 @@ export default function World() {
       await state.query.refetch();
       return result.id;
     },
-    async begin(quest: Quest) {
-      if (quest.status === 'NOT_STARTED') {
-        if (!await state.act('quest_status', { id: quest.id, revision: quest.revision, status: 'IN_PROGRESS' })) return;
-        toast('⭐ 퀘스트 시작: ' + quest.name);
+    async headTo(target) {
+      if (target.quest && target.quest.status === 'NOT_STARTED' &&
+        !await state.act('quest_status', { id: target.quest.id, revision: target.quest.revision, status: 'IN_PROGRESS' })) return;
+      const from = myPoint();
+      const to: LngLat = [target.lng, target.lat];
+      setTabState('map');
+      open({ type: 'home' }, 'peek');
+      const { path, routed } = await walkingRoute(from, to);
+      const length = measure(path).at(-1) ?? metres(from, to);
+      stage.guide(path);
+      setGoal({ quest: target.quest?.id, saved: target.saved, name: target.name, point: to, routed, metres: length });
+      // Show both ends of the trip: midpoint, zoomed out by distance.
+      const mid: LngLat = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
+      focusOn(mid, Math.max(12.5, Math.min(17, 17.3 - Math.log2(Math.max(1, length / 120)))));
+      toast(routed ? `${target.name}까지 도보 ${distanceLabel(length)} · 경로 미리보기로 함께 걸어가 볼 수 있어요`
+        : `${target.name}까지 ${distanceLabel(length)} · 도보 경로가 없어 직선 계획선으로 보여요`);
+    },
+    preview() {
+      const path = stage.frame().guide;
+      const target = goalRef.current;
+      if (!path || !target) return;
+      const travellers = stage.frame().actors.filter(a => a.me || a.mode !== 'gps').map(a => a.id);
+      setFollow(true);
+      stage.travel(travellers, path, () => {
+        buzz();
+        stage.guide(null);
+        toast(`${target.name}에 도착했어요 (미리보기)`);
+        if (target.saved) open({ type: 'place', saved: target.saved, arrived: true, simulated: true }, 'half');
+      });
+    },
+    async arrive(saved, simulated) {
+      const place = data?.places.find(p => p.id === saved);
+      if (!place || !data) return false;
+      const mineHere = data.visits.some(v => v.saved_id === saved && v.user_id === me && (simulated || !v.simulated));
+      let xp: number | undefined;
+      if (!mineHere) {
+        const result = await state.act('visit', { saved_id: saved, manual: true, memo: '', simulated });
+        if (!result) return false;
+        xp = result.delta;
       }
-      const place = quest.saved_id ? data?.places.find(p => p.id === quest.saved_id) : undefined;
-      if (place && located(place)) await travelTo({ name: place.label || place.name || '장소', lat: place.lat, lng: place.lng, saved: place.id });
+      const pair = stage.frame().actors.map(a => a.id);
+      if (!stage.busy && located(place)) stage.place(pair.filter(id => stage.get(id)?.mode !== 'gps'), [place.lng, place.lat]);
+      pop(pair, xp);
+      stage.guide(null);
+      buzz();
+      showReward({ title: simulated ? '미리 도착!' : '도착!', kind: 'arrive', xp,
+        lines: [place.label || place.name || '장소', simulated ? '미리보기 방문이라 경험치는 없어요' : '스탬프를 찍었어요'] });
+      return true;
     },
     async complete(quest: Quest) {
-      const myXp = data?.members.find(m => m.user_id === me)?.xp ?? data?.xp ?? 0;
+      const myXp = data?.xp ?? 0;
       const result = await state.act('quest_status', { id: quest.id, revision: quest.revision, status: 'COMPLETED' });
-      if (result?.queued) { toast('📶 오프라인이에요. 연결되면 완료가 반영돼요.'); return; }
-      if (!result?.delta) return;
+      if (result?.queued) { toast('오프라인이에요. 연결되면 완료가 반영돼요.'); return; }
+      if (!result) return;
+      if (goalRef.current?.quest === quest.id) { setGoal(null); stage.guide(null); }
       // Both jump, then cheer; the partner sends hearts.
       const ids = stage.frame().actors.map(a => a.id);
-      stage.perform(ids, 'jump', 800);
-      setTimeout(() => { stage.cheer(ids); ids.filter(id => id !== myId).forEach(id => stage.perform([id], 'love', 2400)); }, 800);
-      stage.pop(myId, `+${result.delta} XP`);
-      showReward({ title: '퀘스트 완료!', lines: [quest.name], xp: result.delta,
-        levelUp: level(myXp + result.delta).rank > level(myXp).rank });
+      pop(ids, result.delta);
+      setTimeout(() => ids.filter(id => id !== myId).forEach(id => stage.perform([id], 'love', 2400)), 800);
+      showReward({ title: '퀘스트 완료!', lines: [quest.name], xp: result.delta, kind: 'quest',
+        levelUp: !!result.delta && level(myXp + result.delta).rank > level(myXp).rank });
       buzz();
       const place = quest.saved_id ? data?.places.find(p => p.id === quest.saved_id) : undefined;
-      open({ type: 'record', saved: quest.saved_id, quest, kind: place ? categories[place.category].record : 'other' });
+      open({ type: 'record', saved: quest.saved_id, quest, kind: place ? categories[place.category].record : 'other' }, 'full');
     },
+    async setStatus(quest, status) {
+      const result = await state.act('quest_status', { id: quest.id, revision: quest.revision, status });
+      if (!result) return;
+      if (goalRef.current?.quest === quest.id && status !== 'IN_PROGRESS') { setGoal(null); stage.guide(null); }
+      toast(status === 'SKIPPED' ? '보류했어요. 언제든 다시 꺼낼 수 있어요' : status === 'NOT_STARTED'
+        ? (quest.status === 'COMPLETED' ? '완료를 취소했어요' : '방문 예정으로 돌려놨어요') : '이동 중으로 바꿨어요');
+    },
+    clearGoal() { setGoal(null); stage.guide(null); stage.stop(); },
   };
 
   const tapCharacter = useCallback((id: string) => {
@@ -281,91 +347,56 @@ export default function World() {
     else stage.perform([id], 'jump', 700);
   }, [stage]);
 
-  // Me first, then my partner. Per-member XP comes from the snapshot; older servers only send the trip total.
+  // Me first, then my partner.
   const heroes: Hero[] = data && me ? data.members.map((m, i) => {
     const look = avatarOf(m, i);
     return { id: m.user_id, name: m.nickname || (m.user_id === me ? '나' : '파트너'), model: look.model, accent: look.accent,
-      xp: m.xp ?? data.xp, me: m.user_id === me, live: live.partners.includes(m.user_id) };
+      me: m.user_id === me, live: live.partners.includes(m.user_id) };
   }).sort((a, b) => Number(b.me) - Number(a.me))
-    : [{ id: 'guest', name: '나', model: 'boy', accent: '#7FB3D5', xp: null, me: true, live: false },
-      { id: 'guest-partner', name: '여자친구', model: 'girl', accent: '#FF8FAB', xp: null, me: false, live: false }];
-  const together = data ? level(data.xp) : null;
-  const total = data?.quests.length ?? 0;
-  const cleared = data?.quests.filter(q => q.status === 'COMPLETED').length ?? 0;
-  const pending = total - cleared - (data?.quests.filter(q => q.status === 'SKIPPED').length ?? 0);
+    : [{ id: 'guest', name: '나', model: 'boy', accent: '#7FB3D5', me: true, live: false },
+      { id: 'guest-partner', name: '여자친구', model: 'girl', accent: '#FF8FAB', me: false, live: false }];
+  const tabBar = TAB_HEIGHT + insets.bottom;
+  const topBar = insets.top + 108;
 
   return (
     <GameContext.Provider value={game}>
-      <View style={{ flex: 1, backgroundColor: '#F8F1E2' }}>
-        <WorldMap stage={stage} home={home} places={places} results={results} active={active}
+      <View style={{ flex: 1, backgroundColor: color.bg }}>
+        <WorldMap stage={stage} home={home} places={places} results={results} active={active} plan={plan}
           selected={shownPanel.type === 'place' ? shownPanel.saved ?? null : null}
           follow={follow} onFollowChange={setFollow} onMove={setCenter} gps={gps.fix} onCharacterTap={tapCharacter}
-          onPickSaved={id => open({ type: 'place', saved: id })}
+          onPickSaved={id => { setTabState('map'); open({ type: 'place', saved: id }); }}
           onPickPlace={picked => {
             const existing = picked.osm_ref ? data?.places.find(p => p.osm_ref === picked.osm_ref) : undefined;
+            setTabState('map');
             open(existing ? { type: 'place', saved: existing.id } : { type: 'place', picked });
           }}
           onPickPoint={(lat, lng) => {
-            if (!ready) return;
+            if (!ready) { toast('여행을 선택하면 지도에 나만의 장소를 만들 수 있어요'); return; }
+            tap();
+            setTabState('map');
             open({ type: 'place', picked: { name: '', category: 'other', lat, lng, osm_ref: null } });
-          }} />
+          }}
+          onTapEmpty={() => { if (panel.type === 'place' || panel.type === 'search') open(rootOf[tab], snapFor[tab]); }} />
 
-        {/* HUD: trip day and progress, the couple's faces and levels, settings. */}
-        <View pointerEvents="box-none" style={{ position: 'absolute', top: insets.top + 8, left: 10, right: 10, gap: 6 }}>
-          <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Pressable accessibilityRole="button" accessibilityLabel="여행 선택" onPress={() => router.push('/trips')}
-              style={{ flexShrink: 1, backgroundColor: 'rgba(78,61,85,0.86)', borderRadius: 14, paddingHorizontal: 12,
-                paddingVertical: 6, borderWidth: 2, borderColor: '#FFD166' }}>
-              <Text numberOfLines={1} style={{ color: '#FFF8E6', fontFamily: font, fontSize: 15 }}>
-                🗺️ {trip ? trip.name : me ? '여행을 골라 주세요' : 'TripQuest'} ▾</Text>
-              {trip && <Text numberOfLines={1} style={{ color: '#FFD166', fontFamily: font, fontSize: 12 }}>
-                {tripDay(trip)} · 퀘스트 {cleared}/{total}{together ? ` · 👫 Lv.${together.rank}` : ''}</Text>}
-            </Pressable>
-            <View style={{ flex: 1 }} />
-            <Fab emoji="⚙️" label="설정" onPress={() => router.push('/settings')} />
-          </View>
-          <View pointerEvents="box-none" style={{ flexDirection: 'row' }}>
-            <PartyHud heroes={heroes} onPress={() => ready ? open({ type: 'party' }) : open({ type: 'home' })} />
-          </View>
-        </View>
-
-        {/* Right edge: quest log, inventory, album, collections, then map tools. */}
-        <View pointerEvents="box-none" style={{ position: 'absolute', right: 10, top: insets.top + 132, gap: 8 }}>
-          {ready && <>
-            <Fab emoji="📜" label="퀘스트" badge={pending} onPress={() => open({ type: 'quests' })} />
-            <Fab emoji="🎒" label="가방" onPress={() => open({ type: 'inventory' })} />
-            <Fab emoji="📸" label="앨범" onPress={() => open({ type: 'memories' })} />
-            <Fab emoji="📖" label="도감" onPress={() => open({ type: 'dex' })} />
-          </>}
-          <Fab emoji="🎯" label="따라가기" active={follow} onPress={() => {
+        <TopBar top={insets.top} trip={trip} heroes={heroes} level={data ? level(data.xp) : null} />
+        {snap === 'peek' && <MapControls bottom={tabBar + PEEK + 12} follow={follow} gps={gps.state} accuracy={gps.fix?.accuracy ?? null}
+          onFollow={() => {
             const next = !follow;
             setFollow(next);
             const leader = stage.frame().leader;
             if (next && leader) focusOn(leader);
-          }} />
-          <Fab emoji="📡" label={gps.state === 'on' && gps.fix?.accuracy != null ? '±' + Math.round(gps.fix.accuracy) + 'm'
-            : gps.state === 'asking' || gps.state === 'weak' ? '찾는 중' : '내 위치'} active={gpsOn} onPress={() => switchGps(!gpsOn)} />
-        </View>
+          }}
+          onGps={() => switchGps(!gpsOn)} />}
+        <SimControls stage={stage} top={topBar + 4} />
+        <Toast top={topBar + 52} extra={gpsOn ? gpsNotice : ''} />
 
-        <SimControls stage={stage} top={insets.top + 132} />
-        <Toast top={insets.top + 180} extra={gpsOn ? gpsNotice : ''} />
-
-        <Sheet snap={shownSnap} onSnap={resize} header={<View style={{ gap: 4 }}>
-          <QuestTracker nearby={nearby} />
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Pressable accessibilityRole="button" onPress={() => open({ type: 'home' })}>
-              <Text style={{ color: g.ink, fontFamily: font, fontSize: 14 }}>
-                {shownPanel.type === 'home' ? '🔍 탐험 · 장소 찾기' : panelTitle(shownPanel) + '   ·   🔍 탐험으로'}</Text>
-            </Pressable>
-            <View style={{ flex: 1 }} />
-            <Text accessibilityRole="link" onPress={() => Linking.openURL('https://www.openstreetmap.org/copyright')}
-              style={{ color: g.soft, fontSize: 9 }}>
-              © OpenStreetMap{Platform.OS === 'web' ? ' · OpenFreeMap' : ''}</Text>
-          </View>
-        </View>}>
+        <Sheet snap={shownSnap} onSnap={resize} bottom={tabBar} top={insets.top + 8} page={shownPanel}
+          header={<SheetHeader panel={shownPanel} nearby={nearby} />}>
           <Panels panel={shownPanel} sharing={sharing} setSharing={setSharing} gpsOn={gpsOn} setGpsOn={switchGps}
             partners={live.partners} />
         </Sheet>
+        <TabBar tab={tab} onTab={setTab} bottom={insets.bottom}
+          badge={data ? data.quests.filter(q => q.status === 'NOT_STARTED' || q.status === 'IN_PROGRESS').length : 0} />
         {reward && <RewardBurst reward={reward} onClose={closeReward} />}
       </View>
     </GameContext.Provider>
@@ -376,15 +407,16 @@ function Toast({ top, extra }: { top: number; extra: string }) {
   const { message, at, clear } = useToast();
   useEffect(() => {
     if (!message) return;
-    const timer = setTimeout(clear, 2800);
+    const timer = setTimeout(clear, 3200);
     return () => clearTimeout(timer);
   }, [message, at, clear]);
   const text = message || extra;
   if (!text) return null;
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', top, left: 16, right: 76, alignItems: 'flex-start' }}>
-      <Text accessibilityLiveRegion="polite" style={{ backgroundColor: '#FFFDF6', color: g.ink, fontFamily: font, fontSize: 14,
-        paddingHorizontal: 12, paddingVertical: 8, borderRadius: 6, borderWidth: 3, borderColor: '#4E3D55', overflow: 'hidden' }}>
+    <View pointerEvents="none" style={{ position: 'absolute', top, left: 16, right: 16, alignItems: 'center' }}>
+      <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ backgroundColor: 'rgba(41,43,53,0.9)',
+        color: '#FFFFFF', ...type.label, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.md, overflow: 'hidden',
+        maxWidth: 520, textAlign: 'center', ...shadow.float }}>
         {text}</Text>
     </View>
   );

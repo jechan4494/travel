@@ -1,0 +1,490 @@
+// End-to-end journey on Expo Web with an in-memory fake backend and a fake dev session.
+// No real Supabase/FastAPI/Places request leaves the browser: those are answered here or aborted,
+// so it needs no credentials and never touches production data.
+//
+//   npm run web                                   (or: npx expo start --web)
+//   npm i --no-save playwright-core               (uses the installed Edge/Chrome, no browser download)
+//   node scripts/e2e-journey.mjs http://localhost:8081 e2e-output 390x844 --flow
+//
+// Flags: --flow runs the 12-step scenario, --reduced emulates reduced motion, --probe lists overflowing boxes.
+// Set E2E_CHANNEL=chrome to use Chrome instead of Edge.
+import { chromium } from 'playwright-core';
+import { randomUUID } from 'node:crypto';
+import { readFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const [base = 'http://localhost:8081', out = './out', size = '390x844', ...flags] = process.argv.slice(2);
+const flow = flags.includes('--flow');
+const [width, height] = size.split('x').map(Number);
+mkdirSync(out, { recursive: true });
+const ME = '11111111-1111-4111-8111-111111111111';
+const YOU = '22222222-2222-4222-8222-222222222222';
+const TRIP = '33333333-3333-4333-8333-333333333333';
+const now = () => new Date().toISOString();
+const fixture = new URL('../assets/characters/boy.png', import.meta.url);
+const png = readFileSync(fixture);
+
+// ---- fake backend state ----
+const trip = { id: TRIP, owner_id: ME, revision: 1, name: '우리의 오사카', country: '일본', city: '오사카',
+  start_date: '2026-12-19', end_date: '2026-12-23', timezone: 'Asia/Tokyo' };
+const S = {
+  members: [{ user_id: ME, nickname: '하루', avatar: { body: '#5B8DEF', accent: '#FFC857', hat: 'none', model: 'boy' }, xp: 0 },
+    { user_id: YOU, nickname: '봄', avatar: { body: '#FF766D', accent: '#58BCA9', hat: 'ribbon', model: 'girl' }, xp: 0 }],
+  quests: [], xp: 0, badges: [], places: [], visits: [], experiences: [], comments: [], items: [], expenses: [], notes: [],
+  photos: [], activity: [], radius: 150, budget: 0, schema: 3,
+};
+const seen = new Map();
+let invite = null;
+let joined = false;
+const log = [];
+function act({ request_id, operation, payload: p }) {
+  if (seen.has(request_id)) return { ...seen.get(request_id), replayed: true };
+  log.push(operation);
+  let r = {};
+  const q = S.quests.find(x => x.id === p.id);
+  switch (operation) {
+    case 'spot': {
+      const id = randomUUID();
+      S.places.push({ id, label: null, favorite: false, google_id: null, name: p.name, category: p.category, lat: p.lat, lng: p.lng,
+        osm_ref: p.osm_ref ?? null, created_by: ME });
+      r = { id }; break;
+    }
+    case 'quest_create': {
+      const id = randomUUID();
+      S.quests.push({ id, name: p.name, description: p.description ?? '', reward: p.reward ?? 100, priority: p.priority ?? 3,
+        status: 'NOT_STARTED', revision: 1, kind: p.kind ?? 'SUB', due: p.day ?? null, saved_id: p.saved_id ?? null,
+        menu: p.menu ?? null, activity: p.activity ?? null, budget: p.budget ? +p.budget : null, budget_currency: p.budget_currency ?? null,
+        category: p.category ?? 'free', position: S.quests.length + 1 });
+      r = { id }; break;
+    }
+    case 'quest_status': {
+      if (!q || q.revision !== p.revision) return { error: 409 };
+      const was = q.status; q.status = p.status; q.revision++;
+      if (p.status === 'COMPLETED' && was !== 'COMPLETED') { S.xp += q.reward; r = { delta: q.reward }; }
+      if (was === 'COMPLETED' && p.status !== 'COMPLETED') { S.xp -= q.reward; r = { delta: -q.reward }; }
+      break;
+    }
+    case 'visit': {
+      if (!S.visits.some(v => v.user_id === ME && v.saved_id === p.saved_id)) {
+        S.visits.push({ id: randomUUID(), created_at: now(), user_id: ME, saved_id: p.saved_id, memo: '', manual: true, simulated: !!p.simulated });
+        if (!p.simulated) { S.xp += 30; r = { delta: 30 }; }
+      }
+      break;
+    }
+    case 'record': {
+      const id = randomUUID();
+      S.experiences.push({ id, created_at: now(), user_id: ME, saved_id: p.saved_id ?? null, quest_id: p.quest_id ?? null, kind: p.kind,
+        together: !!p.together, title: p.title ?? null, body: p.body ?? null, rating: p.rating ?? null,
+        amount: p.amount ? +p.amount : null, currency: p.currency ?? null, visited_at: p.visited_at ?? now(),
+        activity: p.activity ?? null, revisit: p.revisit ?? null });
+      r = { id, delta: 20 }; S.xp += 20; break;
+    }
+    case 'place': {
+      const pl = S.places.find(x => x.id === p.id);
+      if (pl) Object.assign(pl, { label: p.label || null, favorite: !!p.favorite, ...(p.category ? { category: p.category } : {}) });
+      break;
+    }
+    case 'invite': invite = randomUUID().replace(/-/g, '').slice(0, 20); r = { code: invite }; break;
+    case 'record_edit': Object.assign(S.experiences.find(e => e.id === p.id), p); break;
+    case 'photo': S.photos.push({ id: randomUUID(), created_at: now(), user_id: ME, path: p.path, cover: !!p.cover,
+      saved_id: p.saved_id ?? null, experience_id: p.experience_id ?? null }); break;
+    case 'comment': S.comments.push({ id: randomUUID(), created_at: now(), user_id: ME, experience_id: p.experience_id, body: p.body }); break;
+    case 'quest_reorder': {
+      const ids = S.quests.map(x => x.id);
+      if (JSON.stringify(ids) !== JSON.stringify(p.before)) return { error: 409 };
+      S.quests.sort((a, b) => p.ids.indexOf(a.id) - p.ids.indexOf(b.id)).forEach((x, i) => { x.position = i + 1; });
+      break;
+    }
+    default: break;
+  }
+  seen.set(request_id, r);
+  return r;
+}
+
+// ---- Photon fixtures (Dotonbori) ----
+const feature = (name, lng, lat, key, value, id) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] },
+  properties: { name, osm_type: 'N', osm_id: id, osm_key: key, osm_value: value, street: '道頓堀', city: '大阪市', district: '中央区' } });
+const photon = { type: 'FeatureCollection', features: [
+  feature('글리코 사인', 135.50102, 34.66876, 'tourism', 'attraction', 1001),
+  feature('도톤보리', 135.50133, 34.66871, 'place', 'neighbourhood', 1002),
+  feature('도톤보리 쿠쿠루 타코야키', 135.50211, 34.66867, 'amenity', 'fast_food', 1003)] };
+
+const sessionFor = id => {
+  const b = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const jwt = b({ alg: 'HS256', typ: 'JWT' }) + '.' + b({ sub: id, exp: 4102444800, role: 'authenticated', aud: 'authenticated' }) + '.e2e';
+  return { access_token: jwt, token_type: 'bearer', expires_in: 3600 * 24 * 365, expires_at: 4102444800, refresh_token: 'e2e',
+    user: { id, aud: 'authenticated', role: 'authenticated', email: id.slice(0, 4) + '@example.test', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' } };
+};
+const session = sessionFor(ME);
+const userOf = req => {
+  const token = (req.headers().authorization ?? '').split(' ')[1] ?? '';
+  try { return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).sub; } catch { return null; }
+};
+
+const browser = await chromium.launch({ channel: process.env.E2E_CHANNEL ?? 'msedge', headless: true });
+const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: width < 800,
+  isMobile: false, geolocation: { latitude: 34.6655, longitude: 135.5005 }, permissions: ['geolocation'], locale: 'ko-KR',
+  timezoneId: 'Asia/Tokyo', reducedMotion: flags.includes('--reduced') ? 'reduce' : 'no-preference' });
+await context.addInitScript(s => {
+  const get = Storage.prototype.getItem;
+  Storage.prototype.getItem = function (key) {
+    if (/^sb-.*-auth-token$/.test(key)) return s;
+    return get.call(this, key);
+  };
+}, JSON.stringify(session));
+
+const blocked = new Set();
+const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body),
+  headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
+const handler = async route => {
+  const req = route.request();
+  const url = new URL(req.url());
+  if (req.method() === 'OPTIONS' && !/localhost/.test(url.host)) return json(route, {});
+  if (url.host.startsWith('localhost') || /openfreemap\.org$/.test(url.host)) return route.continue();
+  if (url.host === 'photon.komoot.io') return json(route, url.pathname.includes('reverse') ? { features: [photon.features[0]] } : photon);
+  if (url.host === 'routing.openstreetmap.de') return json(route, { code: 'NoRoute' }, 400);
+  if (url.host === 'nominatim.openstreetmap.org') {
+    const ids = url.searchParams.get('osm_ids') ?? '';
+    if (ids === 'N1001') return json(route, [{ osm_type: 'node', category: 'tourism', type: 'attraction', lat: '34.66876', lon: '135.50102',
+      extratags: { wikidata: 'Q90000001' }, namedetails: { name: 'グリコサイン', 'name:ko': '글리코 사인' } }]);
+    if (ids === 'N1003') return json(route, [{ osm_type: 'node', category: 'amenity', type: 'fast_food', lat: '34.66867', lon: '135.50211',
+      extratags: { cuisine: 'takoyaki', opening_hours: 'Mo-Su 11:00-22:00', website: 'https://example.test' },
+      namedetails: { name: '도톤보리 쿠쿠루 타코야키' } }]);
+    return json(route, []);
+  }
+  if (url.host === 'www.wikidata.org') return json(route, { entities: { Q90000001: {
+    sitelinks: { jawiki: { title: 'グリコサイン' } }, descriptions: { ko: { value: '오사카 도톤보리의 대형 광고판' } } } } });
+  if (url.host.endsWith('.wikipedia.org')) return json(route, { type: 'standard', title: 'グリコサイン',
+    extract: '도톤보리 강변에 있는 제과 회사의 대형 네온 광고판으로, 두 팔을 들고 달리는 선수 그림이 오사카의 상징처럼 알려져 있다.',
+    content_urls: { mobile: { page: 'https://ja.m.wikipedia.org/wiki/x' } } });
+  const path = url.pathname;
+  if (/\/auth\/v1\//.test(path)) return json(route, session.user);
+  if (/\/storage\/v1\/object\/sign\//.test(path)) {
+    if (req.method() === 'POST') return json(route, { signedURL: path.replace(/^.*\/storage\/v1/, '') + '?token=e2e' });
+    return route.fulfill({ status: 200, contentType: 'image/png', body: png, headers: { 'access-control-allow-origin': '*' } });
+  }
+  if (/\/storage\/v1\/object\//.test(path)) return json(route, { Key: path, Id: randomUUID() });
+  if (/\/v1\/join$/.test(path) && !/\/rest\/v1/.test(path)) {
+    const { code } = req.postDataJSON();
+    if (!invite || code !== invite) return json(route, { message: 'invalid invite' }, 400);
+    invite = null; joined = true;
+    return json(route, TRIP);
+  }
+  if (/^(.*)\/v1\/trips$/.test(path) && !/\/rest\/v1/.test(path)) return json(route, userOf(req) === YOU && !joined ? [] : [trip]);
+  if (/\/v1\/trips\/[^/]+\/snapshot$/.test(path)) return json(route, S);
+  if (/\/v1\/trips\/[^/]+\/actions$/.test(path)) {
+    const r = act(req.postDataJSON());
+    return r.error ? json(route, { message: 'conflict' }, r.error) : json(route, r);
+  }
+  blocked.add(path.slice(0, 40));
+  return route.abort();
+};
+await context.route('**/*', handler);
+
+const page = await context.newPage();
+const errors = [];
+page.on('pageerror', e => errors.push('pageerror ' + e.message));
+page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, flags.includes('--verbose') ? 1500 : 160)); });
+const shot = async name => { await page.waitForTimeout(500); await page.screenshot({ path: join(out, `${size}-${name}.png`) }); console.log('  shot', name); };
+const btn = (name, exact = true) => page.getByRole('button', { name, exact });
+const step = async (name, fn) => {
+  try { await fn(); console.log('PASS', name); }
+  catch (e) { console.log('FAIL', name, '-', e.message.split('\n')[0]); await shot('fail-' + name.replace(/\W+/g, '_')); throw e; }
+};
+
+/** Layout checks: anything clipped off-screen horizontally, and tappable things under 44px (iOS HIG). */
+async function audit(label) {
+  const r = await page.evaluate(() => {
+    const W = innerWidth;
+    const over = [], small = [];
+    for (const el of document.querySelectorAll('[role=button],[role=tab],input,textarea')) {
+      const b = el.getBoundingClientRect();
+      if (!b.width || !b.height || getComputedStyle(el).visibility === 'hidden') continue;
+      const name = (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 24);
+      if (b.right > W + 1 || b.left < -1) over.push(name);
+      if (Math.min(b.width, b.height) < 30) small.push(`${name}(${Math.round(b.width)}x${Math.round(b.height)})`);
+    }
+    return { over, small, scroll: document.documentElement.scrollWidth > W + 1 };
+  });
+  console.log(`  audit ${label}: offscreen=${JSON.stringify(r.over)} under30px=${JSON.stringify(r.small.slice(0, 8))} hscroll=${r.scroll}`);
+}
+
+await page.goto(base, { waitUntil: 'load', timeout: 120000 });
+await step('1 map opens with the Osaka trip', async () => {
+  await page.getByRole('button', { name: /여행 우리의 오사카/ }).waitFor({ timeout: 60000 });
+  await page.getByRole('tab', { name: '지도' }).waitFor();
+});
+await page.waitForTimeout(3500);
+await shot('01-home');
+await audit('home');
+if (flags.includes('--probe')) {
+  console.log(await page.evaluate(() => {
+    const W = innerWidth; const out = [];
+    for (const el of document.querySelectorAll('body *')) {
+      const b = el.getBoundingClientRect();
+      if (b.right > W + 1 && b.width > 0) {
+        const p = el.parentElement?.getBoundingClientRect();
+        if (!p || p.right <= W + 1) out.push(`${el.tagName} ${el.getAttribute('aria-label') ?? ''} ${el.className.toString().slice(0, 60)} L${Math.round(b.left)} R${Math.round(b.right)} W${Math.round(b.width)}`);
+      }
+    }
+    return out.slice(0, 12).join('\n');
+  }));
+}
+
+if (flow) {
+  await step('2 search 도톤보리', async () => {
+    const box = page.getByLabel('장소 검색');
+    await box.click();
+    await box.fill('도톤보리');
+    await box.press('Enter');
+    await btn('글리코 사인').waitFor({ timeout: 15000 });
+  });
+  await shot('02-search');
+  await step('3 select the Glico sign', async () => {
+    await btn('글리코 사인').click();
+    await page.getByText('관광', { exact: false }).first().waitFor();
+    await page.getByText('오사카 도톤보리의 대형 광고판').waitFor({ timeout: 15000 });
+    await btn('퀘스트 등록: 앞에서 커플 사진 찍기').waitFor();
+  });
+  await shot('03-place');
+  await audit('place');
+  await step('4 create the photo quest', async () => {
+    await btn('직접 퀘스트 쓰기').click();
+    await page.getByRole('radio', { name: '사진 찍기' }).click();
+    await page.getByRole('textbox', { name: '퀘스트', exact: true }).fill('글리코상 앞에서 커플 사진 찍기');
+    await shot('04-quest-editor');
+    await audit('editor');
+    await btn('퀘스트 만들기').click();
+    await page.getByText('글리코상 앞에서 커플 사진 찍기').first().waitFor({ timeout: 15000 });
+    if (!log.includes('spot') || !log.includes('quest_create')) throw Error('spot/quest_create not sent: ' + log);
+    if (S.quests[0].category !== 'photo') throw Error('category not saved');
+  });
+  await shot('05-place-with-quest');
+  await step('5 set as destination', async () => {
+    await btn('목적지로').first().click();
+    await page.getByText(/까지|목적지/).first().waitFor({ timeout: 15000 });
+    if (S.quests[0].status !== 'IN_PROGRESS') throw Error('quest not IN_PROGRESS: ' + S.quests[0].status);
+  });
+  await page.waitForTimeout(1200);
+  await shot('06-destination');
+  await audit('destination');
+  await step('6 character preview walks to the place', async () => {
+    await btn('미리보기').first().click();
+    await page.waitForTimeout(900);
+    await shot('07-preview-walking');
+    await btn('실제로 왔어요').waitFor({ timeout: 60000 });
+  });
+  await shot('08-arrived');
+  await step('7 arrival recorded', async () => {
+    await btn('실제로 왔어요').click();
+    await page.waitForTimeout(1500);
+    if (!S.visits.length || S.visits[0].simulated) throw Error('visit missing or simulated');
+  });
+  await shot('09-arrival-reward');
+  await step('8 complete the quest -> record form', async () => {
+    const done = btn('완료');
+    await done.first().waitFor({ timeout: 10000 });
+    await done.first().click();
+    await page.getByLabel('한 줄 감상').waitFor({ timeout: 15000 });
+    if (S.quests[0].status !== 'COMPLETED') throw Error('not completed');
+  });
+  await shot('10-complete-celebration');
+  await step('9 write record with photo', async () => {
+    await btn('5점').click();
+    await page.getByLabel('한 줄 감상').fill('밤에 보니까 더 반짝였다. 다음엔 낮에도 오자!');
+    await page.getByLabel('무엇을 했나요').fill('글리코상 포즈 따라하기');
+    await btn('또 올래요').click();
+    await audit('record');
+    await shot('11-record-form');
+    const chooser = page.waitForEvent('filechooser', { timeout: 15000 });
+    await btn('사진도 올리기').click();
+    await (await chooser).setFiles(fileURLToPath(fixture));
+    for (let i = 0; i < 40 && !S.photos.length; i++) await page.waitForTimeout(250);
+    if (!S.experiences.length) throw Error('record not saved');
+    if (!S.photos.length) throw Error('photo not saved');
+    const e = S.experiences[0];
+    if (e.rating !== 5 || e.revisit !== true || !e.activity) throw Error('record fields lost ' + JSON.stringify(e));
+  });
+  await page.waitForTimeout(1500);
+  await shot('12-record-saved');
+  await step('10 memories tab shows it', async () => {
+    await page.getByRole('tab', { name: '추억' }).click();
+    await page.getByText('밤에 보니까 더 반짝였다', { exact: false }).first().waitFor({ timeout: 10000 });
+  });
+  await page.waitForTimeout(1200);
+  await shot('13-memories');
+  await audit('memories');
+  await step('11 reload keeps everything', async () => {
+    await page.reload({ waitUntil: 'load' });
+    await page.getByRole('tab', { name: '추억' }).waitFor({ timeout: 60000 });
+    await page.getByRole('tab', { name: '추억' }).click();
+    await page.getByText('밤에 보니까 더 반짝였다', { exact: false }).first().waitFor({ timeout: 15000 });
+  });
+  await shot('14-after-reload');
+  await step('12 quests tab and us tab', async () => {
+    await page.getByRole('tab', { name: '퀘스트' }).click();
+    await page.getByText('1/1 완료').waitFor({ timeout: 8000 });
+    await shot('15-quests');
+    await page.getByRole('tab', { name: '우리' }).click();
+    await page.getByText('도전 과제', { exact: false }).first().waitFor({ timeout: 8000 });
+  });
+  await shot('16-us');
+  await audit('us');
+  console.log('xp', S.xp, 'operations', log.join(','));
+}
+
+if (flags.includes('--places-gps')) {
+  const trail = () => page.evaluate(() => {
+    const src = globalThis.__tripquestMap?.getSource('trail');
+    const data = src?.serialize?.().data ?? src?._data;
+    return data?.geometry?.coordinates?.length ?? data?.features?.[0]?.geometry?.coordinates?.length ?? 0;
+  });
+  await step('P1 save a food shop from search', async () => {
+    const box = page.getByLabel('장소 검색');
+    await box.click(); await box.fill('타코야키'); await box.press('Enter');
+    await btn('도톤보리 쿠쿠루 타코야키').click();
+    await page.getByText('월-일 11:00-22:00').waitFor({ timeout: 15000 });
+    await page.getByText('간편식 · 타코야키').waitFor();
+    await btn('여행에 추가').click();
+    await btn('관심 장소').waitFor({ timeout: 15000 });
+    const shop = S.places.find(x => x.name === '도톤보리 쿠쿠루 타코야키');
+    if (!shop || shop.category !== 'food' || !shop.osm_ref) throw Error('shop not saved as food: ' + JSON.stringify(shop));
+    await btn('관심 장소').click();
+    await btn('관심 해제').waitFor({ timeout: 10000 });
+    if (!S.places.find(x => x.id === shop.id).favorite) throw Error('favorite not saved');
+  });
+  await shot('P1-shop-saved');
+  await step('P2 quest at the shop', async () => {
+    await btn('퀘스트 등록: 타코야키 먹고 별점 남기기').click();
+    await page.getByText('타코야키 먹고 별점 남기기').first().waitFor({ timeout: 15000 });
+    const q = S.quests.at(-1);
+    if (q?.name !== '타코야키 먹고 별점 남기기' || q.category !== 'food') throw Error('quick quest wrong: ' + JSON.stringify(q));
+    await btn('퀘스트 등록: 타코야키 먹고 별점 남기기').waitFor({ state: 'detached', timeout: 5000 });
+  });
+  await step('P3 long-press (right-click) creates a custom place', async () => {
+    await page.getByRole('tab', { name: '지도' }).click();
+    await page.waitForTimeout(800);
+    await page.mouse.click(width / 2, height * 0.3, { button: 'right' });
+    const name = page.getByLabel('장소 이름');
+    await name.waitFor({ timeout: 10000 });
+    await name.fill('숙소 앞 골목');
+    await btn('여행에 추가').click();
+    await btn('관심 장소').waitFor({ timeout: 15000 });
+    const own = S.places.find(x => x.name === '숙소 앞 골목');
+    if (!own || own.osm_ref) throw Error('custom place missing');
+  });
+  await shot('P3-custom-place');
+  await step('P4 real GPS: walk toward the shop and get the arrival prompt', async () => {
+    await page.getByRole('tab', { name: '지도' }).click();
+    await context.setGeolocation({ latitude: 34.6655, longitude: 135.4990, accuracy: 12 });
+    await btn('현재 위치 켜기 (실제 여행 모드)').click();
+    await btn('현재 위치 끄기').waitFor({ timeout: 10000 });
+    await page.waitForTimeout(1500);
+    const from = [34.6655, 135.4990], to = [34.66867, 135.50211];
+    for (let i = 1; i <= 8; i++) {
+      const t = i / 8;
+      await context.setGeolocation({ latitude: from[0] + (to[0] - from[0]) * t, longitude: from[1] + (to[1] - from[1]) * t, accuracy: 12 });
+      await page.waitForTimeout(700);
+      if (i === 5) await shot('P4-gps-walking');
+    }
+    await page.getByText('근처에 왔어요', { exact: false }).first().waitFor({ timeout: 10000 });
+    const n = await trail();
+    console.log('  trail points', n);
+    if (n < 3) throw Error('GPS trail not drawn: ' + n);
+    // The partner is not sharing a location, so she walks beside me instead of staying behind.
+    await page.waitForTimeout(3000);
+    const pair = await page.evaluate(() => {
+      const actors = globalThis.__tripquest.stage.frame().actors;
+      const me = actors.find(a => a.me), you = actors.find(a => !a.me);
+      const m = (p, q) => Math.hypot((p[0] - q[0]) * 111320 * Math.cos(p[1] * Math.PI / 180), (p[1] - q[1]) * 111320);
+      return { mode: you.mode, apart: Math.round(m(me.point, you.point)) };
+    });
+    console.log('  partner', JSON.stringify(pair));
+    if (pair.mode !== 'follow' || pair.apart > 15) throw Error('partner did not walk with me: ' + JSON.stringify(pair));
+  });
+  await shot('P4-near-arrival');
+  await step('P5 record arrival from the real GPS prompt', async () => {
+    const before = S.visits.length;
+    await btn('도착').first().click();
+    for (let i = 0; i < 20 && S.visits.length === before; i++) await page.waitForTimeout(250);
+    const v = S.visits.at(-1);
+    if (S.visits.length === before || v.simulated) throw Error('real visit not recorded');
+  });
+  await shot('P5-arrived');
+  await step('P6 GPS off stops tracking', async () => {
+    await btn('현재 위치 끄기').click();
+    await btn('현재 위치 켜기 (실제 여행 모드)').waitFor({ timeout: 5000 });
+  });
+  await step('P7 permission denied explains and keeps manual arrival', async () => {
+    await context.clearPermissions();
+    await page.reload({ waitUntil: 'load' });
+    await page.getByRole('tab', { name: '지도' }).waitFor({ timeout: 60000 });
+    await page.waitForTimeout(2000);
+    await btn('현재 위치 켜기 (실제 여행 모드)').click();
+    await page.getByText('위치 권한이 꺼져 있어요', { exact: false }).first().waitFor({ timeout: 15000 });
+  });
+  await shot('P7-denied');
+  console.log('xp', S.xp, 'operations', log.join(','));
+}
+
+if (flags.includes('--invite')) {
+  const dialogs = [];
+  page.on('dialog', d => { dialogs.push(d.message()); void d.accept(); });
+  await context.grantPermissions(['geolocation', 'clipboard-read', 'clipboard-write']);
+  let link = '';
+  await step('I1 I make an invite link', async () => {
+    await page.getByRole('tab', { name: '우리' }).click();
+    await btn('초대 링크 만들기').click();
+    const text = page.getByText('/join?code=', { exact: false }).first();
+    await text.waitFor({ timeout: 15000 });
+    link = (await text.textContent()).trim();
+    if (!invite || !link.endsWith(invite)) throw Error('link does not carry the code: ' + link);
+    console.log('  share fallback dialogs', JSON.stringify(dialogs));
+  });
+  await shot('I1-invite-link');
+  // Girlfriend: her own phone, logged out at first.
+  const her = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: width < 800, locale: 'ko-KR',
+    timezoneId: 'Asia/Tokyo' });
+  await her.addInitScript(s => {
+    const get = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      if (/^sb-.*-auth-token$/.test(key)) return get.call(this, 'e2e-mode') === 'in' ? s : null;
+      return get.call(this, key);
+    };
+  }, JSON.stringify(sessionFor(YOU)));
+  await her.route('**/*', handler);
+  const gf = await her.newPage();
+  const herDialogs = [];
+  gf.on('dialog', d => { herDialogs.push(d.message()); void d.accept(); });
+  await step('I2 she opens the link logged out and is told what to do', async () => {
+    await gf.goto(link.replace(/^https?:\/\/[^/]+/, base), { waitUntil: 'load', timeout: 120000 });
+    await gf.getByText('여행에 초대받았어요').first().waitFor({ timeout: 60000 });
+    await gf.getByLabel('이메일').waitFor({ timeout: 10000 });
+    if (!gf.url().replace(/\/$/, '').endsWith(new URL(base).host) && new URL(gf.url()).pathname !== '/') throw Error('not redirected: ' + gf.url());
+  });
+  await gf.waitForTimeout(800);
+  await gf.screenshot({ path: join(out, `${size}-I2-invited.png`) });
+  await step('I3 she logs in and lands in the shared trip', async () => {
+    await gf.evaluate(() => localStorage.setItem('e2e-mode', 'in'));
+    await gf.reload({ waitUntil: 'load' });
+    await gf.getByRole('button', { name: /여행 우리의 오사카/ }).waitFor({ timeout: 60000 });
+    for (let i = 0; i < 20 && !herDialogs.length; i++) await gf.waitForTimeout(250);
+    if (!joined) throw Error('join not called');
+    if (!herDialogs.some(m => m.includes('여행에 참여했어요'))) throw Error('no joined message: ' + JSON.stringify(herDialogs));
+  });
+  await gf.waitForTimeout(2500);
+  await gf.screenshot({ path: join(out, `${size}-I3-joined.png`) });
+  await step('I4 the same link cannot be used twice', async () => {
+    const again = await her.newPage();
+    const msgs = [];
+    again.on('dialog', d => { msgs.push(d.message()); void d.accept(); });
+    await again.goto(link.replace(/^https?:\/\/[^/]+/, base), { waitUntil: 'load' });
+    for (let i = 0; i < 40 && !msgs.length; i++) await again.waitForTimeout(250);
+    if (!msgs.some(m => m.includes('초대 링크를 쓸 수 없어요'))) throw Error('reuse not explained: ' + JSON.stringify(msgs));
+  });
+  await her.close();
+}
+console.log('blocked', [...blocked]);
+console.log('errors', errors.filter(e => !/WebSocket|realtime|Failed to load resource/.test(e)).slice(0, 8));
+await browser.close();

@@ -8,8 +8,13 @@ export type Actor = {
   point: LngLat; heading: number;
   /** What the sprite plays now (derived from movement unless an override is running). */
   action: Action;
-  /** 'staged' follows a simulated journey; 'gps' glides toward live fixes. */
-  mode: 'staged' | 'gps' | 'still';
+  /**
+   * 'staged' follows a simulated journey; 'gps' glides toward live fixes; 'follow' walks
+   * beside me while my GPS is on and this partner is not sharing their own location.
+   */
+  mode: 'staged' | 'gps' | 'still' | 'follow';
+  /** A partner whose shared location went quiet: drawn faded where they were last seen. */
+  stale?: boolean;
   target?: LngLat;
   override?: { action: Action; until: number };
   speech?: { text: string; until: number };
@@ -18,6 +23,11 @@ export type Actor = {
 export type Frame = {
   actors: Actor[]; route: LngLat[] | null; done: LngLat[] | null; leader: LngLat | null;
   destination: LngLat | null; speed: number; simulating: boolean;
+  /** Route to the chosen destination before anyone walks it (road route or straight plan line). */
+  guide: LngLat[] | null;
+  /** Where my real GPS fixes have been this session. Never mixed with planned or simulated lines. */
+  trail: LngLat[];
+  paused: boolean;
 };
 type Listener = (frame: Frame) => void;
 export type Camera = { center: LngLat; zoom?: number };
@@ -30,6 +40,8 @@ const raf: (cb: () => void) => unknown = typeof requestAnimationFrame === 'funct
 export const PARTNER_LAG = 180;
 /** ...but never more than a couple of steps behind. */
 export const PARTNER_GAP = 8;
+/** A follower keeps this far behind me; the map then draws the pair side by side. */
+export const FOLLOW_GAP = 2.5;
 const toAction: Record<Pose, Action> = { idle: 'idle', walk: 'walk', run: 'run', arrive: 'jump', joy: 'celebrate' };
 
 /**
@@ -43,11 +55,20 @@ export class Stage {
   private journey: Journey | null = null;
   private travellers: string[] = [];
   private arrived: (() => void) | null = null;
+  private cancelled: (() => void) | null = null;
   private running = false;
   private last = now();
   /** Simulation clock: runs faster than real time when the player speeds travel up. */
   private clock = 0;
+  private guidePath: LngLat[] | null = null;
+  private trailPoints: LngLat[] = [];
+  private pausedNow = false;
+  /** My last walking direction, so a follower does not swap sides when I stop. */
+  private leadHeading = 180;
   speed = 1;
+  /** System "reduce motion": journeys jump to the arrival instead of walking. */
+  reduced = false;
+  setReduced(on: boolean) { this.reduced = on; }
 
   frame(): Frame {
     const lead = this.journey ? sample(this.journey, this.clock) : null;
@@ -62,6 +83,9 @@ export class Stage {
       destination: path ? path[path.length - 1]! : null,
       speed: this.speed,
       simulating: !!this.journey,
+      guide: this.guidePath,
+      trail: this.trailPoints,
+      paused: this.pausedNow,
     };
   }
 
@@ -106,15 +130,32 @@ export class Stage {
   }
 
   /** Simulated trip along a path. Everyone listed walks together; partners trail slightly. */
-  travel(ids: string[], path: LngLat[], onArrive?: () => void) {
+  travel(ids: string[], path: LngLat[], onArrive?: () => void, onCancel?: () => void) {
     if (path.length < 2) return;
+    const prior = this.cancelled;
+    this.cancelled = null;
+    prior?.();
+    this.cancelled = onCancel ?? null;
     this.clock = 0;
     this.journey = plan(path, 0);
     this.travellers = ids.filter(id => this.actors.has(id));
     this.arrived = onArrive ?? null;
     for (const id of this.travellers) Object.assign(this.actors.get(id)!, { mode: 'staged', override: undefined });
+    this.pausedNow = false;
+    if (this.reduced) this.clock = this.journey.duration + (this.travellers.length - 1) * PARTNER_LAG;
     this.start();
   }
+
+  /** Show (or clear) the way to a destination without moving anyone. */
+  guide(path: LngLat[] | null) {
+    this.guidePath = path && path.length > 1 ? path : null;
+    this.emit();
+  }
+
+  pause() { if (this.journey && !this.pausedNow) { this.pausedNow = true; this.emit(); } }
+  resume() { if (this.pausedNow) { this.pausedNow = false; this.start(); } }
+
+  clearTrail() { this.trailPoints = []; this.emit(); }
 
   setSpeed(speed: number) {
     this.speed = Math.max(0.5, Math.min(8, speed));
@@ -131,6 +172,14 @@ export class Stage {
   /** Cancel a simulated trip where it ends, without the arrival callback. */
   stop() {
     if (!this.journey) return;
+    const cancel = this.cancelled;
+    this.cancelled = null;
+    this.finish();
+    cancel?.();
+  }
+
+  private finish() {
+    if (!this.journey) return;
     const end = this.journey.path[this.journey.path.length - 1]!;
     this.travellers.forEach((id, i) => {
       const a = this.actors.get(id);
@@ -139,6 +188,7 @@ export class Stage {
     this.journey = null;
     this.travellers = [];
     this.arrived = null;
+    this.pausedNow = false;
     this.emit();
   }
 
@@ -151,12 +201,48 @@ export class Stage {
     const a = this.actors.get(id);
     if (!a || this.travellers.includes(id)) return;
     if (accuracy != null && accuracy > 80 && a.mode === 'gps') return;
+    // My own reliable fixes leave a trail (about every 8 m, at most 2000 points).
+    if (a.me && (accuracy == null || accuracy <= 50)) {
+      const last = this.trailPoints[this.trailPoints.length - 1];
+      if (!last || metres(last, point) >= 8) {
+        this.trailPoints = [...this.trailPoints.slice(-1999), point];
+      }
+    }
+    if (a.stale) { a.stale = false; this.emit(); }
     const reference = a.target ?? a.point;
     const deadband = Math.max(4, (accuracy ?? 10) * 0.5);
     if (a.mode === 'gps' && metres(reference, point) < deadband) return;
     a.target = point;
     if (a.mode !== 'gps') a.mode = 'gps';
     this.start();
+  }
+
+  /**
+   * Partners who are not sharing their own location walk beside me. Anyone with live
+   * fixes, on a staged journey, or marked stale keeps their own position.
+   */
+  follow() {
+    let changed = false;
+    for (const a of this.actors.values()) {
+      if (a.me || a.stale || a.mode === 'gps' || a.mode === 'follow' || this.travellers.includes(a.id)) continue;
+      Object.assign(a, { mode: 'follow', target: undefined });
+      changed = true;
+    }
+    if (changed) this.start();
+  }
+
+  /** My GPS is off: followers stop where they are. */
+  unfollow() {
+    for (const a of this.actors.values()) if (a.mode === 'follow') Object.assign(a, { mode: 'still', action: 'idle', heading: 180 });
+    this.emit();
+  }
+
+  /** A partner's shared location went quiet: keep them where last seen, faded. */
+  lost(id: string) {
+    const a = this.actors.get(id);
+    if (!a || a.me) return;
+    Object.assign(a, { mode: 'still', target: undefined, action: 'idle', stale: true });
+    this.emit();
   }
 
   /** Stop following GPS for an actor; they stay where they are. */
@@ -209,8 +295,10 @@ export class Stage {
     const dt = t - this.last;
     this.last = t;
     let active = false;
-    if (this.journey) {
-      this.clock += dt * this.speed;
+    if (this.journey && this.pausedNow) {
+      // Paused replay: hold everyone where they are; resume() restarts the loop.
+    } else if (this.journey) {
+      this.clock += dt * (this.reduced ? 1000 : this.speed);
       let finished = true;
       const journey = this.journey;
       const lead = sample(journey, this.clock);
@@ -228,19 +316,29 @@ export class Stage {
       });
       if (finished) {
         const done = this.arrived;
-        this.stop();
+        this.cancelled = null;
+        this.finish();
         done?.();
       }
       active = true;
     }
+    const me = [...this.actors.values()].find(a => a.me);
     for (const a of this.actors.values()) {
-      if (a.mode === 'gps' && a.target) {
-        const next = glide(a.point, a.target, dt);
+      if (a.mode === 'follow' && me) {
+        // A couple of steps behind me along my walking direction; the map draws us side by side.
+        const back = (this.leadHeading + 180) * Math.PI / 180;
+        const lat = me.point[1] * Math.PI / 180;
+        a.target = [me.point[0] + Math.sin(back) * FOLLOW_GAP / (111320 * Math.cos(lat)),
+          me.point[1] + Math.cos(back) * FOLLOW_GAP / 111320];
+      }
+      if ((a.mode === 'gps' || a.mode === 'follow') && a.target) {
+        const next = glide(a.point, a.target, dt, a.mode === 'follow' ? 750 : 600);
         const step = metres(a.point, next);
         if (step > 0.05) {
           a.heading = bearing(a.point, a.target);
           a.point = next;
           a.action = metres(a.point, a.target) > 60 ? 'run' : 'walk';
+          if (a.me) this.leadHeading = a.heading;
           active = true;
         } else if (a.action === 'walk' || a.action === 'run') {
           a.action = 'idle';
