@@ -199,9 +199,9 @@ begin
      or (select array_agg(id order by id) from public.quests where trip_id=target)
      is distinct from array(select v::uuid from jsonb_array_elements_text(payload->'ids') v order by v::uuid)
      then raise sqlstate 'PT409'; end if;
-   update public.quests q set position=p.n,revision=q.revision+1,updated_at=now()
+   update public.quests qq set position=p.n,revision=qq.revision+1,updated_at=now()
      from jsonb_array_elements_text(payload->'ids') with ordinality p(v,n)
-     where q.trip_id=target and q.id=p.v::uuid and q.position is distinct from p.n;
+     where qq.trip_id=target and qq.id=p.v::uuid and qq.position is distinct from p.n;
  when 'schedule' then
    insert into public.itineraries(trip_id,day) values(target,planned) on conflict do nothing;
    select id into itinerary from public.itineraries where trip_id=target and day=planned;
