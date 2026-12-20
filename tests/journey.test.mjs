@@ -142,3 +142,24 @@ test('같이 걷기: 공유하지 않는 파트너는 내 GPS를 따라 옆에�
   stage.unfollow();
   assert.equal(you().mode, 'still');
 });
+
+test('장소 설명: 영업시간·음식 종류 한글화, 같은 이름 요소 고르기, 위키 링크, 추천 퀘스트', async () => {
+  const { hoursKo, cuisineKo, pickElement, wikiTarget, suggestions } = await import('../src/features/world/place-info.ts');
+  assert.equal(hoursKo('Mo-Fr 11:00-22:00; Sa,Su off'), '월-금 11:00-22:00 · 토,일 휴무');
+  assert.equal(hoursKo('24/7'), '24시간');
+  assert.equal(hoursKo(undefined), null);
+  assert.equal(cuisineKo('takoyaki;japanese'), '타코야키 · 일식');
+  assert.equal(cuisineKo('mystery_food'), 'mystery food');
+  const els = [
+    { type: 'node', id: 1, lat: 34.6688, lon: 135.5010, tags: { name: '別の店' } },
+    { type: 'node', id: 2, lat: 34.6690, lon: 135.5013, tags: { name: 'グリコサイン', 'name:ko': '글리코 사인' } },
+  ];
+  assert.equal(pickElement(els, '글리코 사인', 34.6688, 135.5010)?.id, 2, '가까워도 이름이 다르면 고르지 않는다');
+  assert.equal(pickElement(els, '없는 가게', 34.6688, 135.5010), null);
+  assert.deepEqual(wikiTarget({ wikipedia: 'ja:グリコサイン' }), { lang: 'ja', title: 'グリコサイン' });
+  assert.deepEqual(wikiTarget({ wikidata: 'Q5', wikipedia: 'en:X' }), { wikidata: 'Q5' });
+  assert.deepEqual(wikiTarget({ 'wikipedia:ko': '도톤보리', wikidata: 'Q5' }), { lang: 'ko', title: '도톤보리' });
+  assert.equal(wikiTarget({}), null);
+  assert.equal(suggestions('food', '간편식 · 타코야키')[0].name, '타코야키 먹고 별점 남기기');
+  assert.equal(suggestions('sight', null)[0].type, 'photo');
+});

@@ -136,6 +136,20 @@ await context.route('**/*', async route => {
   if (url.host.startsWith('localhost') || /openfreemap\.org$/.test(url.host)) return route.continue();
   if (url.host === 'photon.komoot.io') return json(route, url.pathname.includes('reverse') ? { features: [photon.features[0]] } : photon);
   if (url.host === 'routing.openstreetmap.de') return json(route, { code: 'NoRoute' }, 400);
+  if (url.host === 'nominatim.openstreetmap.org') {
+    const ids = url.searchParams.get('osm_ids') ?? '';
+    if (ids === 'N1001') return json(route, [{ osm_type: 'node', category: 'tourism', type: 'attraction', lat: '34.66876', lon: '135.50102',
+      extratags: { wikidata: 'Q90000001' }, namedetails: { name: 'グリコサイン', 'name:ko': '글리코 사인' } }]);
+    if (ids === 'N1003') return json(route, [{ osm_type: 'node', category: 'amenity', type: 'fast_food', lat: '34.66867', lon: '135.50211',
+      extratags: { cuisine: 'takoyaki', opening_hours: 'Mo-Su 11:00-22:00', website: 'https://example.test' },
+      namedetails: { name: '도톤보리 쿠쿠루 타코야키' } }]);
+    return json(route, []);
+  }
+  if (url.host === 'www.wikidata.org') return json(route, { entities: { Q90000001: {
+    sitelinks: { jawiki: { title: 'グリコサイン' } }, descriptions: { ko: { value: '오사카 도톤보리의 대형 광고판' } } } } });
+  if (url.host.endsWith('.wikipedia.org')) return json(route, { type: 'standard', title: 'グリコサイン',
+    extract: '도톤보리 강변에 있는 제과 회사의 대형 네온 광고판으로, 두 팔을 들고 달리는 선수 그림이 오사카의 상징처럼 알려져 있다.',
+    content_urls: { mobile: { page: 'https://ja.m.wikipedia.org/wiki/x' } } });
   const path = url.pathname;
   if (/\/auth\/v1\//.test(path)) return json(route, session.user);
   if (/\/storage\/v1\/object\/sign\//.test(path)) {
@@ -215,12 +229,13 @@ if (flow) {
   await step('3 select the Glico sign', async () => {
     await btn('글리코 사인').click();
     await page.getByText('관광', { exact: false }).first().waitFor();
-    await btn('퀘스트 만들기').waitFor();
+    await page.getByText('오사카 도톤보리의 대형 광고판').waitFor({ timeout: 15000 });
+    await btn('퀘스트 등록: 앞에서 커플 사진 찍기').waitFor();
   });
   await shot('03-place');
   await audit('place');
   await step('4 create the photo quest', async () => {
-    await btn('퀘스트 만들기').click();
+    await btn('직접 퀘스트 쓰기').click();
     await page.getByRole('radio', { name: '사진 찍기' }).click();
     await page.getByRole('textbox', { name: '퀘스트', exact: true }).fill('글리코상 앞에서 커플 사진 찍기');
     await shot('04-quest-editor');
@@ -314,6 +329,8 @@ if (flags.includes('--places-gps')) {
     const box = page.getByLabel('장소 검색');
     await box.click(); await box.fill('타코야키'); await box.press('Enter');
     await btn('도톤보리 쿠쿠루 타코야키').click();
+    await page.getByText('월-일 11:00-22:00').waitFor({ timeout: 15000 });
+    await page.getByText('간편식 · 타코야키').waitFor();
     await btn('여행에 추가').click();
     await btn('관심 장소').waitFor({ timeout: 15000 });
     const shop = S.places.find(x => x.name === '도톤보리 쿠쿠루 타코야키');
@@ -324,11 +341,11 @@ if (flags.includes('--places-gps')) {
   });
   await shot('P1-shop-saved');
   await step('P2 quest at the shop', async () => {
-    await btn('퀘스트 추가').click();
-    await page.getByRole('textbox', { name: '퀘스트', exact: true }).fill('타코야키 나눠 먹기');
-    await btn('퀘스트 만들기').click();
-    await page.getByText('타코야키 나눠 먹기').first().waitFor({ timeout: 15000 });
-    if (S.quests.at(-1)?.category !== 'food') throw Error('type not inferred as food');
+    await btn('퀘스트 등록: 타코야키 먹고 별점 남기기').click();
+    await page.getByText('타코야키 먹고 별점 남기기').first().waitFor({ timeout: 15000 });
+    const q = S.quests.at(-1);
+    if (q?.name !== '타코야키 먹고 별점 남기기' || q.category !== 'food') throw Error('quick quest wrong: ' + JSON.stringify(q));
+    await btn('퀘스트 등록: 타코야키 먹고 별점 남기기').waitFor({ state: 'detached', timeout: 5000 });
   });
   await step('P3 long-press (right-click) creates a custom place', async () => {
     await page.getByRole('tab', { name: '지도' }).click();
