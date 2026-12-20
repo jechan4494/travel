@@ -25,8 +25,13 @@ function problem(error: GeolocationPositionError): GeoProblem {
 export function watchLocation(onFix: (fix: Fix) => void, onProblem: (problem: GeoProblem) => void): Watcher {
   const early = blocked();
   if (early) { onProblem(early); return { stop: () => {} }; }
-  const id = navigator.geolocation.watchPosition(p => onFix(toFix(p)), e => onProblem(problem(e)),
-    { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
+  // Once a position has arrived, "position unavailable" is a passing gap (indoors, between
+  // buildings, iOS kCLErrorLocationUnknown), not a reason to stop: report it as a weak signal.
+  let located = false;
+  const id = navigator.geolocation.watchPosition(p => { located = true; onFix(toFix(p)); }, e => {
+    const kind = problem(e);
+    onProblem(located && kind === 'unavailable' ? 'weak' : kind);
+  }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
   return { stop: () => navigator.geolocation.clearWatch(id) };
 }
 

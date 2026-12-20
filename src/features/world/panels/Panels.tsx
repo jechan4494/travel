@@ -137,7 +137,8 @@ export function NextStep({ quest, phase, here }: { quest: Quest; phase: Phase; h
     lat: place.lat, lng: place.lng, saved: place.id });
   let label: string; let icon: string; let press: () => void;
   if (phase === 'arrived') { label = '완료'; icon = 'check'; press = () => void game.complete(quest); }
-  else if (phase === 'moving' && (here || game.live)) {
+  // Standing at the place (real GPS) always offers arrival, even if the quest was never started.
+  else if (here || (phase === 'moving' && game.live)) {
     label = '도착'; icon = 'pin'; press = () => void (place && game.arrive(place.id, false));
   } else if (phase === 'moving' && game.goal?.quest === quest.id) {
     label = '미리보기'; icon = 'play'; press = () => game.preview();

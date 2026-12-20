@@ -78,6 +78,11 @@ function act({ request_id, operation, payload: p }) {
         activity: p.activity ?? null, revisit: p.revisit ?? null });
       r = { id, delta: 20 }; S.xp += 20; break;
     }
+    case 'place': {
+      const pl = S.places.find(x => x.id === p.id);
+      if (pl) Object.assign(pl, { label: p.label || null, favorite: !!p.favorite, ...(p.category ? { category: p.category } : {}) });
+      break;
+    }
     case 'record_edit': Object.assign(S.experiences.find(e => e.id === p.id), p); break;
     case 'photo': S.photos.push({ id: randomUUID(), created_at: now(), user_id: ME, path: p.path, cover: !!p.cover,
       saved_id: p.saved_id ?? null, experience_id: p.experience_id ?? null }); break;
@@ -296,6 +301,88 @@ if (flow) {
   });
   await shot('16-us');
   await audit('us');
+  console.log('xp', S.xp, 'operations', log.join(','));
+}
+
+if (flags.includes('--places-gps')) {
+  const trail = () => page.evaluate(() => {
+    const src = globalThis.__tripquestMap?.getSource('trail');
+    const data = src?.serialize?.().data ?? src?._data;
+    return data?.geometry?.coordinates?.length ?? data?.features?.[0]?.geometry?.coordinates?.length ?? 0;
+  });
+  await step('P1 save a food shop from search', async () => {
+    const box = page.getByLabel('장소 검색');
+    await box.click(); await box.fill('타코야키'); await box.press('Enter');
+    await btn('도톤보리 쿠쿠루 타코야키').click();
+    await btn('여행에 추가').click();
+    await btn('관심 장소').waitFor({ timeout: 15000 });
+    const shop = S.places.find(x => x.name === '도톤보리 쿠쿠루 타코야키');
+    if (!shop || shop.category !== 'food' || !shop.osm_ref) throw Error('shop not saved as food: ' + JSON.stringify(shop));
+    await btn('관심 장소').click();
+    await btn('관심 해제').waitFor({ timeout: 10000 });
+    if (!S.places.find(x => x.id === shop.id).favorite) throw Error('favorite not saved');
+  });
+  await shot('P1-shop-saved');
+  await step('P2 quest at the shop', async () => {
+    await btn('퀘스트 추가').click();
+    await page.getByRole('textbox', { name: '퀘스트', exact: true }).fill('타코야키 나눠 먹기');
+    await btn('퀘스트 만들기').click();
+    await page.getByText('타코야키 나눠 먹기').first().waitFor({ timeout: 15000 });
+    if (S.quests.at(-1)?.category !== 'food') throw Error('type not inferred as food');
+  });
+  await step('P3 long-press (right-click) creates a custom place', async () => {
+    await page.getByRole('tab', { name: '지도' }).click();
+    await page.waitForTimeout(800);
+    await page.mouse.click(width / 2, height * 0.3, { button: 'right' });
+    const name = page.getByLabel('장소 이름');
+    await name.waitFor({ timeout: 10000 });
+    await name.fill('숙소 앞 골목');
+    await btn('여행에 추가').click();
+    await btn('관심 장소').waitFor({ timeout: 15000 });
+    const own = S.places.find(x => x.name === '숙소 앞 골목');
+    if (!own || own.osm_ref) throw Error('custom place missing');
+  });
+  await shot('P3-custom-place');
+  await step('P4 real GPS: walk toward the shop and get the arrival prompt', async () => {
+    await page.getByRole('tab', { name: '지도' }).click();
+    await context.setGeolocation({ latitude: 34.6655, longitude: 135.4990, accuracy: 12 });
+    await btn('현재 위치 켜기 (실제 여행 모드)').click();
+    await btn('현재 위치 끄기').waitFor({ timeout: 10000 });
+    await page.waitForTimeout(1500);
+    const from = [34.6655, 135.4990], to = [34.66867, 135.50211];
+    for (let i = 1; i <= 8; i++) {
+      const t = i / 8;
+      await context.setGeolocation({ latitude: from[0] + (to[0] - from[0]) * t, longitude: from[1] + (to[1] - from[1]) * t, accuracy: 12 });
+      await page.waitForTimeout(700);
+      if (i === 5) await shot('P4-gps-walking');
+    }
+    await page.getByText('근처에 왔어요', { exact: false }).first().waitFor({ timeout: 10000 });
+    const n = await trail();
+    console.log('  trail points', n);
+    if (n < 3) throw Error('GPS trail not drawn: ' + n);
+  });
+  await shot('P4-near-arrival');
+  await step('P5 record arrival from the real GPS prompt', async () => {
+    const before = S.visits.length;
+    await btn('도착').first().click();
+    for (let i = 0; i < 20 && S.visits.length === before; i++) await page.waitForTimeout(250);
+    const v = S.visits.at(-1);
+    if (S.visits.length === before || v.simulated) throw Error('real visit not recorded');
+  });
+  await shot('P5-arrived');
+  await step('P6 GPS off stops tracking', async () => {
+    await btn('현재 위치 끄기').click();
+    await btn('현재 위치 켜기 (실제 여행 모드)').waitFor({ timeout: 5000 });
+  });
+  await step('P7 permission denied explains and keeps manual arrival', async () => {
+    await context.clearPermissions();
+    await page.reload({ waitUntil: 'load' });
+    await page.getByRole('tab', { name: '지도' }).waitFor({ timeout: 60000 });
+    await page.waitForTimeout(2000);
+    await btn('현재 위치 켜기 (실제 여행 모드)').click();
+    await page.getByText('위치 권한이 꺼져 있어요', { exact: false }).first().waitFor({ timeout: 15000 });
+  });
+  await shot('P7-denied');
   console.log('xp', S.xp, 'operations', log.join(','));
 }
 console.log('blocked', [...blocked]);

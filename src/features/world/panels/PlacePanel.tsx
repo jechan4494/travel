@@ -146,7 +146,7 @@ function SavedPlace({ place, arrived, simulated }: { place: Saved; arrived?: boo
       <Btn grow tone="plain" label="퀘스트 추가" icon="plus" onPress={() => game.open({ type: 'quest-edit', saved: place.id }, 'full')} />
     </Row>
     <Row>
-      {located && <Btn grow small tone="plain" label="지도 앱 길찾기" icon="external" onPress={() => openDirections(place.lat!, place.lng!, title)} />}
+      {located && <Btn grow small tone="plain" label="길찾기" icon="external" onPress={() => openDirections(place.lat!, place.lng!, title)} />}
       {!mineVisited && !arrived && <Btn grow small tone="plain" label="도착 기록" icon="pin" disabled={busy}
         onPress={() => confirm('도착을 기록할까요?', '위치 확인 없이 방문 스탬프를 찍어요.', () => void game.arrive(place.id, false))} />}
       <Btn grow small tone="plain" label="기록 쓰기" icon="edit"
