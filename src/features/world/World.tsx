@@ -5,6 +5,7 @@ import { Platform, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { level } from '@/features/gamification/rules';
+import { pendingInvite } from '@/features/trips/invite';
 import { useAdventure, type Ready } from '@/features/trips/useAdventure';
 import { useUser } from '@/features/auth/user';
 import { read, remember } from '@/services/offline';
@@ -54,7 +55,8 @@ export default function World() {
 
   const [tab, setTabState] = useState<Tab>('map');
   const [panel, setPanel] = useState<Panel>({ type: 'home' });
-  const [snap, setSnap] = useState<Snap>('peek');
+  // Someone arriving from an invite link sees the sign-up / login form straight away.
+  const [snap, setSnap] = useState<Snap>(() => !me && pendingInvite() ? 'full' : 'peek');
   const [follow, setFollow] = useState(false);
   const [results, setResults] = useState<(Picked & { address?: string })[]>([]);
   const [center, setCenter] = useState<LngLat | null>(null);

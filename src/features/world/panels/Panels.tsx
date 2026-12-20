@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Icon } from '@/components/Icon';
+import { pendingInvite } from '@/features/trips/invite';
 import { tripToday } from '@/features/trips/model';
 import { color, radius, spacing, type } from '@/theme/tokens';
 import type { Quest } from '@/types/adventure';
@@ -62,13 +63,16 @@ export function SheetHeader({ panel, nearby }: { panel: Panel; nearby: string | 
 function Tracker({ nearby }: { nearby: string | null }) {
   const game = useGame();
   const ready = game.ready;
+  const invited = !game.me && !!pendingInvite();
   if (!ready) {
     return <Pressable accessibilityRole="button" onPress={() => game.me ? router.push('/trips') : game.open({ type: 'home' }, 'full')}
       style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 84 }}>
       <Badge icon="heart" tint={color.primary} />
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={{ color: color.text, ...type.heading }}>{game.me ? '함께 떠날 여행을 골라요' : '둘만의 여행을 시작해요'}</Text>
-        <Text style={{ color: color.muted, ...type.caption }}>{game.me ? '여행을 만들거나 초대 코드로 참여하세요' : '로그인하면 두 사람의 지도가 함께 움직여요'}</Text>
+        <Text style={{ color: color.text, ...type.heading }}>{game.me ? '함께 떠날 여행을 골라요'
+          : invited ? '여행에 초대받았어요' : '둘만의 여행을 시작해요'}</Text>
+        <Text style={{ color: color.muted, ...type.caption }}>{game.me ? '여행을 만들거나 받은 초대 링크를 열어 참여하세요'
+          : invited ? '가입하거나 로그인하면 바로 함께해요' : '로그인하면 두 사람의 지도가 함께 움직여요'}</Text>
       </View>
       <Icon name="chevron" color={color.muted} />
     </Pressable>;

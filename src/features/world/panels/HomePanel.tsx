@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 import { Icon } from '@/components/Icon';
 import { Account } from '@/features/auth/Account';
+import { pendingInvite } from '@/features/trips/invite';
 import { tripToday } from '@/features/trips/model';
 import { configured } from '@/services/api';
 import { cloud } from '@/lib/cloud';
@@ -25,17 +26,20 @@ export function HomePanel() {
     <P soft>.env의 Supabase 주소·공개 키와 FastAPI 주소(EXPO_PUBLIC_API_URL)를 확인하세요.</P>
   </Card>;
   if (!me) return <>
-    <Image source={scene} accessibilityLabel="벚꽃 아래의 두 사람" resizeMode="cover"
-      style={{ width: '100%', aspectRatio: 1.6, borderRadius: radius.lg }} />
-    <View style={{ gap: 4 }}>
+    {!pendingInvite() && <Image source={scene} accessibilityLabel="벚꽃 아래의 두 사람" resizeMode="cover"
+      style={{ width: '100%', aspectRatio: 1.6, borderRadius: radius.lg }} />}
+    {pendingInvite() ? <Card tone="pink">
+      <P bold>여행에 초대받았어요</P>
+      <P soft>{'처음이면 아래 ‘회원가입’으로 계정을 만들고, 계정이 있으면 로그인하세요. 로그인하는 순간 함께하는 여행으로 바로 들어가요.'}</P>
+    </Card> : <View style={{ gap: 4 }}>
       <Text style={{ color: color.text, ...type.display }}>둘이 함께 완성하는 여행 지도</Text>
       <P soft>지도에서 장소를 고르고, 하고 싶은 일을 퀘스트로 만들고, 다녀온 곳을 함께 기록해요.</P>
-    </View>
+    </View>}
     <Account />
   </>;
   if (!state.trip) return <Card tone="mint">
     <P bold>첫 여행을 시작해요</P>
-    <P soft>여행을 만들거나, 파트너에게 받은 초대 코드로 참여하세요.</P>
+    <P soft>여행을 만들거나, 파트너가 보낸 초대 링크를 열면 같은 여행으로 들어가요.</P>
     <Btn label="여행 만들기 · 참여하기" icon="plus" onPress={() => router.push('/trips')} />
   </Card>;
   if (!ready) return state.query.isError

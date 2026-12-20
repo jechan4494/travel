@@ -1,9 +1,22 @@
 import { useState } from 'react';
-import { Pressable, Text } from 'react-native';
+import { Pressable, Share, Text } from 'react-native';
+import { inviteLink } from '@/features/trips/invite';
 import type { Avatar } from '@/types/adventure';
 import { accents, avatarOf, models } from '../characters';
 import { useGame } from '../game';
 import { Btn, Card, Chip, Input, P, Row, g } from '../ui';
+
+/** Share sheet on phones; copy to the clipboard where the browser has no share sheet. */
+async function sendInvite(trip: string, link: string) {
+  const message = `「${trip}」 여행에 같이 가자! 링크를 열고 가입하거나 로그인하면 바로 들어와요.\n${link}`;
+  try {
+    await Share.share({ message, url: link });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') return; // closed the share sheet
+    try { await navigator.clipboard?.writeText(link); alert('초대 링크를 복사했어요. 카톡이나 문자에 붙여 넣어 보내 주세요.'); }
+    catch { /* The link stays on screen to copy by hand. */ }
+  }
+}
 
 function Swatches({ colors, value, onChange, label }: { colors: string[]; value: string; onChange: (c: string) => void; label: string }) {
   return <Row>
@@ -24,7 +37,6 @@ export function PartyPanel({ sharing, setSharing, gpsOn, setGpsOn, partners }: {
   const self = ready?.data.members.find(m => m.user_id === game.me);
   const [look, setLook] = useState<Avatar>(() => avatarOf(self, index));
   const [nickname, setNickname] = useState(self?.nickname ?? '');
-  const [code, setCode] = useState('');
   if (!ready) return <P soft>여행을 선택하면 파티를 꾸릴 수 있어요.</P>;
   const { trip, busy, act } = ready;
   const owner = trip.owner_id === game.me;
@@ -52,11 +64,30 @@ export function PartyPanel({ sharing, setSharing, gpsOn, setGpsOn, partners }: {
       {sharing && !gpsOn && <P soft>공유하려면 실시간 GPS도 켜 주세요.</P>}
     </Card>
 
-    {owner && <Card>
-      <P bold>파트너 초대</P>
-      <P soft>코드는 24시간 동안 한 번만 쓸 수 있어요. 새로 만들면 이전 코드는 사라져요.</P>
-      <Btn small tone="butter" label="초대 코드 만들기" disabled={busy} onPress={async () => setCode((await act('invite'))?.code ?? '')} />
-      {!!code && <Text selectable style={{ color: g.ink, fontSize: 20, fontWeight: '900', letterSpacing: 1 }}>{code}</Text>}
-    </Card>}
+    {owner && ready.data.members.length > 1 && <InviteCard />}
   </>;
+}
+
+/** Owner only: make a one-time link and send it through the phone's share sheet. */
+export function InviteCard({ lead }: { lead?: boolean }) {
+  const game = useGame();
+  const [code, setCode] = useState('');
+  const ready = game.ready;
+  if (!ready || ready.trip.owner_id !== game.me) return null;
+  const { trip, busy, act } = ready;
+  return <Card tone={lead ? 'pink' : undefined}>
+    <P bold>{lead ? '여자친구·남자친구를 초대해요' : '파트너 초대'}</P>
+    <P soft>링크를 보내면 상대가 열어서 가입하거나 로그인하는 순간 이 여행에 들어와요. 링크는 24시간 동안 한 번만 쓸 수 있고, 새로 만들면 이전 링크는 사라져요.</P>
+    <Btn tone={lead ? 'pink' : 'butter'} small={!lead} icon="share" label={code ? '새 초대 링크 만들기' : '초대 링크 만들기'} disabled={busy}
+      onPress={async () => {
+        const next = (await act('invite'))?.code ?? '';
+        setCode(next);
+        if (next) await sendInvite(trip.name, inviteLink(next));
+      }} />
+    {!!code && <>
+      <Text selectable style={{ color: g.ink, fontSize: 14, fontWeight: '700' }}>{inviteLink(code)}</Text>
+      <Btn small tone="plain" icon="share" label="링크 다시 보내기" onPress={() => void sendInvite(trip.name, inviteLink(code))} />
+      <P soft>앱에서 직접 넣을 코드: {code}</P>
+    </>}
+  </Card>;
 }

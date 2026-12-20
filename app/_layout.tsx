@@ -4,8 +4,13 @@ import { Stack } from 'expo-router';
 import { DataProvider } from '@/features/auth/DataProvider';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { LogBox } from 'react-native';
 import { useColors } from '@/stores/appearance';
 import { light } from '@/theme/tokens';
+
+// react-native-web's responder bookkeeping logs this in development when one finger of a
+// two-finger map pinch lifts first on iOS Safari. It is harmless and absent from production builds.
+LogBox.ignoreLogs(['Cannot find single active touch']);
 
 export default function Root() {
   const c = useColors();

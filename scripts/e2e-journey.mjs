@@ -35,6 +35,8 @@ const S = {
   photos: [], activity: [], radius: 150, budget: 0, schema: 3,
 };
 const seen = new Map();
+let invite = null;
+let joined = false;
 const log = [];
 function act({ request_id, operation, payload: p }) {
   if (seen.has(request_id)) return { ...seen.get(request_id), replayed: true };
@@ -83,6 +85,7 @@ function act({ request_id, operation, payload: p }) {
       if (pl) Object.assign(pl, { label: p.label || null, favorite: !!p.favorite, ...(p.category ? { category: p.category } : {}) });
       break;
     }
+    case 'invite': invite = randomUUID().replace(/-/g, '').slice(0, 20); r = { code: invite }; break;
     case 'record_edit': Object.assign(S.experiences.find(e => e.id === p.id), p); break;
     case 'photo': S.photos.push({ id: randomUUID(), created_at: now(), user_id: ME, path: p.path, cover: !!p.cover,
       saved_id: p.saved_id ?? null, experience_id: p.experience_id ?? null }); break;
@@ -107,12 +110,17 @@ const photon = { type: 'FeatureCollection', features: [
   feature('도톤보리', 135.50133, 34.66871, 'place', 'neighbourhood', 1002),
   feature('도톤보리 쿠쿠루 타코야키', 135.50211, 34.66867, 'amenity', 'fast_food', 1003)] };
 
-const jwt = (() => {
+const sessionFor = id => {
   const b = o => Buffer.from(JSON.stringify(o)).toString('base64url');
-  return b({ alg: 'HS256', typ: 'JWT' }) + '.' + b({ sub: ME, exp: 4102444800, role: 'authenticated', aud: 'authenticated' }) + '.e2e';
-})();
-const session = { access_token: jwt, token_type: 'bearer', expires_in: 3600 * 24 * 365, expires_at: 4102444800, refresh_token: 'e2e',
-  user: { id: ME, aud: 'authenticated', role: 'authenticated', email: 'dev@example.test', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' } };
+  const jwt = b({ alg: 'HS256', typ: 'JWT' }) + '.' + b({ sub: id, exp: 4102444800, role: 'authenticated', aud: 'authenticated' }) + '.e2e';
+  return { access_token: jwt, token_type: 'bearer', expires_in: 3600 * 24 * 365, expires_at: 4102444800, refresh_token: 'e2e',
+    user: { id, aud: 'authenticated', role: 'authenticated', email: id.slice(0, 4) + '@example.test', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' } };
+};
+const session = sessionFor(ME);
+const userOf = req => {
+  const token = (req.headers().authorization ?? '').split(' ')[1] ?? '';
+  try { return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).sub; } catch { return null; }
+};
 
 const browser = await chromium.launch({ channel: process.env.E2E_CHANNEL ?? 'msedge', headless: true });
 const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: width < 800,
@@ -129,7 +137,7 @@ await context.addInitScript(s => {
 const blocked = new Set();
 const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body),
   headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
-await context.route('**/*', async route => {
+const handler = async route => {
   const req = route.request();
   const url = new URL(req.url());
   if (req.method() === 'OPTIONS' && !/localhost/.test(url.host)) return json(route, {});
@@ -157,7 +165,13 @@ await context.route('**/*', async route => {
     return route.fulfill({ status: 200, contentType: 'image/png', body: png, headers: { 'access-control-allow-origin': '*' } });
   }
   if (/\/storage\/v1\/object\//.test(path)) return json(route, { Key: path, Id: randomUUID() });
-  if (/^(.*)\/v1\/trips$/.test(path) && !/\/rest\/v1/.test(path)) return json(route, [trip]);
+  if (/\/v1\/join$/.test(path) && !/\/rest\/v1/.test(path)) {
+    const { code } = req.postDataJSON();
+    if (!invite || code !== invite) return json(route, { message: 'invalid invite' }, 400);
+    invite = null; joined = true;
+    return json(route, TRIP);
+  }
+  if (/^(.*)\/v1\/trips$/.test(path) && !/\/rest\/v1/.test(path)) return json(route, userOf(req) === YOU && !joined ? [] : [trip]);
   if (/\/v1\/trips\/[^/]+\/snapshot$/.test(path)) return json(route, S);
   if (/\/v1\/trips\/[^/]+\/actions$/.test(path)) {
     const r = act(req.postDataJSON());
@@ -165,7 +179,8 @@ await context.route('**/*', async route => {
   }
   blocked.add(path.slice(0, 40));
   return route.abort();
-});
+};
+await context.route('**/*', handler);
 
 const page = await context.newPage();
 const errors = [];
@@ -411,6 +426,64 @@ if (flags.includes('--places-gps')) {
   });
   await shot('P7-denied');
   console.log('xp', S.xp, 'operations', log.join(','));
+}
+
+if (flags.includes('--invite')) {
+  const dialogs = [];
+  page.on('dialog', d => { dialogs.push(d.message()); void d.accept(); });
+  await context.grantPermissions(['geolocation', 'clipboard-read', 'clipboard-write']);
+  let link = '';
+  await step('I1 I make an invite link', async () => {
+    await page.getByRole('tab', { name: '우리' }).click();
+    await btn('초대 링크 만들기').click();
+    const text = page.getByText('/join?code=', { exact: false }).first();
+    await text.waitFor({ timeout: 15000 });
+    link = (await text.textContent()).trim();
+    if (!invite || !link.endsWith(invite)) throw Error('link does not carry the code: ' + link);
+    console.log('  share fallback dialogs', JSON.stringify(dialogs));
+  });
+  await shot('I1-invite-link');
+  // Girlfriend: her own phone, logged out at first.
+  const her = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: width < 800, locale: 'ko-KR',
+    timezoneId: 'Asia/Tokyo' });
+  await her.addInitScript(s => {
+    const get = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      if (/^sb-.*-auth-token$/.test(key)) return get.call(this, 'e2e-mode') === 'in' ? s : null;
+      return get.call(this, key);
+    };
+  }, JSON.stringify(sessionFor(YOU)));
+  await her.route('**/*', handler);
+  const gf = await her.newPage();
+  const herDialogs = [];
+  gf.on('dialog', d => { herDialogs.push(d.message()); void d.accept(); });
+  await step('I2 she opens the link logged out and is told what to do', async () => {
+    await gf.goto(link.replace(/^https?:\/\/[^/]+/, base), { waitUntil: 'load', timeout: 120000 });
+    await gf.getByText('여행에 초대받았어요').first().waitFor({ timeout: 60000 });
+    await gf.getByLabel('이메일').waitFor({ timeout: 10000 });
+    if (!gf.url().replace(/\/$/, '').endsWith(new URL(base).host) && new URL(gf.url()).pathname !== '/') throw Error('not redirected: ' + gf.url());
+  });
+  await gf.waitForTimeout(800);
+  await gf.screenshot({ path: join(out, `${size}-I2-invited.png`) });
+  await step('I3 she logs in and lands in the shared trip', async () => {
+    await gf.evaluate(() => localStorage.setItem('e2e-mode', 'in'));
+    await gf.reload({ waitUntil: 'load' });
+    await gf.getByRole('button', { name: /여행 우리의 오사카/ }).waitFor({ timeout: 60000 });
+    for (let i = 0; i < 20 && !herDialogs.length; i++) await gf.waitForTimeout(250);
+    if (!joined) throw Error('join not called');
+    if (!herDialogs.some(m => m.includes('여행에 참여했어요'))) throw Error('no joined message: ' + JSON.stringify(herDialogs));
+  });
+  await gf.waitForTimeout(2500);
+  await gf.screenshot({ path: join(out, `${size}-I3-joined.png`) });
+  await step('I4 the same link cannot be used twice', async () => {
+    const again = await her.newPage();
+    const msgs = [];
+    again.on('dialog', d => { msgs.push(d.message()); void d.accept(); });
+    await again.goto(link.replace(/^https?:\/\/[^/]+/, base), { waitUntil: 'load' });
+    for (let i = 0; i < 40 && !msgs.length; i++) await again.waitForTimeout(250);
+    if (!msgs.some(m => m.includes('초대 링크를 쓸 수 없어요'))) throw Error('reuse not explained: ' + JSON.stringify(msgs));
+  });
+  await her.close();
 }
 console.log('blocked', [...blocked]);
 console.log('errors', errors.filter(e => !/WebSocket|realtime|Failed to load resource/.test(e)).slice(0, 8));
