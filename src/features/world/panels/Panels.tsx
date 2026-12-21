@@ -20,6 +20,7 @@ import { RecordForm } from './RecordForm';
 import { SearchPanel } from './SearchPanel';
 import { QuestThumb } from './QuestThumb';
 import { UsPanel } from './UsPanel';
+import { WishPanel } from './WishPanel';
 
 function titleOf(panel: Panel) {
   switch (panel.type) {
@@ -31,6 +32,7 @@ function titleOf(panel: Panel) {
     case 'memories': return '추억';
     case 'us': return '우리';
     case 'dex': return '도감';
+    case 'wishes': return '가고 싶은 곳';
     default: return '';
   }
 }
@@ -177,7 +179,7 @@ export function Panels(props: Parameters<typeof PanelBody>[0]) {
 }
 
 function PanelBody({ panel, ...live }: { panel: Panel; sharing: boolean; setSharing: (on: boolean) => void;
-  gpsOn: boolean; setGpsOn: (on: boolean) => void; partners: string[]; together: boolean; setTogether: (on: boolean) => void }) {
+  gpsOn: boolean; setGpsOn: (on: boolean) => void; partners: string[] }) {
   switch (panel.type) {
     case 'home': return <HomePanel />;
     case 'search': return <SearchPanel />;
@@ -188,5 +190,6 @@ function PanelBody({ panel, ...live }: { panel: Panel; sharing: boolean; setShar
     case 'memories': return <MemoriesPanel />;
     case 'us': return <UsPanel {...live} />;
     case 'dex': return <DexPanel />;
+    case 'wishes': return <WishPanel />;
   }
 }

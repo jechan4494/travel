@@ -243,7 +243,7 @@ function SavedPlace({ place, arrived, simulated }: { place: Saved; arrived?: boo
     </Section>}
 
     <Row>
-      <Btn small tone="plain" label={place.favorite ? '관심 해제' : '관심 장소'} icon="heart" disabled={busy}
+      <Btn small tone="plain" label={place.favorite ? '가고 싶은 곳에서 빼기' : '가고 싶은 곳에 추가'} icon="heart" disabled={busy}
         onPress={() => act('place', { id: place.id, label: place.label ?? '', favorite: !place.favorite })} />
       <Btn small tone="plain" label="이름·분류" icon="edit" onPress={() => setEditing(!editing)} />
       {canDelete && <Btn small tone="plain" label="삭제" icon="trash" disabled={busy} onPress={() =>

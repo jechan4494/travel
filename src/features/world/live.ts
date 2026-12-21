@@ -70,7 +70,11 @@ const valid = (p: unknown): p is Payload => {
  * are never written to the database; each person sends only while they opt in,
  * and the topic is restricted to trip members by the realtime.messages policies.
  */
-export function useLiveShare(trip: string | undefined, me: string, sharing: boolean, stage: Stage) {
+export function useLiveShare(trip: string | undefined, me: string, sharing: boolean, stage: Stage,
+  /** The partner asked to see each other's location (they are apart). */
+  onAsk?: (user: string) => void) {
+  const askRef = useRef(onAsk);
+  useEffect(() => { askRef.current = onAsk; });
   const channelRef = useRef<ReturnType<NonNullable<typeof cloud>['channel']> | null>(null);
   const lastSent = useRef(0);
   const [partners, setPartners] = useState<string[]>([]);
@@ -87,6 +91,9 @@ export function useLiveShare(trip: string | undefined, me: string, sharing: bool
       seen.set(user, Date.now());
       setPartners([...seen.keys()]);
       stage.gps(user, [pos.lng, pos.lat]);
+    }).on('broadcast', { event: 'ask' }, ({ payload }) => {
+      const user = (payload as { user?: unknown }).user;
+      if (typeof user === 'string' && user !== me) askRef.current?.(user);
     }).on('broadcast', { event: 'stop' }, ({ payload }) => {
       const user = (payload as { user?: unknown }).user;
       if (typeof user !== 'string' || user === me) return;
@@ -120,5 +127,9 @@ export function useLiveShare(trip: string | undefined, me: string, sharing: bool
     void channel.send({ type: 'broadcast', event: 'pos',
       payload: { user: me, pos: { lng: point[0], lat: point[1], acc: accuracy, at: Date.now() } } });
   }
-  return { publish, partners };
+  /** Ask the partner to share their location too (sent whether or not I am sharing). */
+  function ask() {
+    void channelRef.current?.send({ type: 'broadcast', event: 'ask', payload: { user: me } });
+  }
+  return { publish, partners, ask };
 }

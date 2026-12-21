@@ -279,3 +279,10 @@ test('한국어 검색: Nominatim 한국어 이름, 여행 국가 언어, 결과
   const merged = mergeResults([[castle], [same, near, other]]);
   assert.deepEqual(merged.map(r => r.name), ['오사카성', '道頓堀'], '같은 장소는 한국어 이름 하나만');
 });
+
+test('이/가 조사', async () => {
+  const { iga } = await import('../src/lib/korean.ts');
+  assert.equal(iga('봄'), '봄이');
+  assert.equal(iga('하루'), '하루가');
+  assert.equal(iga('Mina'), 'Mina이(가)');
+});

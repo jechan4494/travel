@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { inviteLink } from '@/features/trips/invite';
 import { answerJoin, useJoinRequests } from '@/features/trips/joins';
 import { confirmAction, notify } from '@/lib/dialog';
+import { iga } from '@/lib/korean';
 import type { Avatar } from '@/types/adventure';
 import { accents, avatarOf, models } from '../characters';
 import { useGame } from '../game';
@@ -31,9 +32,8 @@ function Swatches({ colors, value, onChange, label }: { colors: string[]; value:
   </Row>;
 }
 
-export function PartyPanel({ sharing, setSharing, gpsOn, setGpsOn, partners, together, setTogether }: {
+export function PartyPanel({ sharing, setSharing, gpsOn, setGpsOn }: {
   sharing: boolean; setSharing: (on: boolean) => void; gpsOn: boolean; setGpsOn: (on: boolean) => void; partners: string[];
-  together: boolean; setTogether: (on: boolean) => void;
 }) {
   const game = useGame();
   const ready = game.ready;
@@ -65,13 +65,7 @@ export function PartyPanel({ sharing, setSharing, gpsOn, setGpsOn, partners, tog
       <Btn small tone={sharing ? 'pink' : 'plain'} label={sharing ? '위치 공유 중지' : '위치 공유 동의하고 켜기'}
         onPress={() => setSharing(!sharing)} />
       {sharing && !gpsOn && <P soft>공유하려면 실시간 GPS도 켜 주세요.</P>}
-      {ready.data.members.length > 1 && <>
-        <P soft>{partners.length ? '파트너의 실제 위치를 받고 있어요.'
-          : together ? '파트너 캐릭터가 내 옆에서 같이 걸어요. 따로 있다면 꺼 주세요.'
-          : '파트너가 위치를 공유하지 않으면 마지막으로 간 곳에 흐리게 보여요. 지금 함께 있다면 켜 주세요.'}</P>
-        <Btn small tone={together ? 'mint' : 'plain'} icon="heart"
-          label={together ? '지금 같이 있어요 · 끄기' : '지금 같이 있어요 (옆에서 같이 걷기)'} onPress={() => setTogether(!together)} />
-      </>}
+
     </Card>
 
     {owner && ready.data.members.length > 1 && <InviteCard />}
@@ -133,5 +127,30 @@ export function JoinRequests() {
             () => void answer(r.user_id, false), '거절')} />
       </Row>
     </Card>)}
+  </Card>;
+}
+
+/** "지금 같이 있어요 / 따로 있어요". Apart asks both of us to share our location. Only with a partner. */
+export function WhereCard() {
+  const game = useGame();
+  const ready = game.ready;
+  if (!ready || ready.data.members.length < 2) return null;
+  const others = ready.data.members.filter(m => m.user_id !== game.me);
+  const name = others.map(m => m.nickname || '파트너').join(', ');
+  const seeing = others.some(m => game.partners.includes(m.user_id));
+  const status = game.where === 'together' ? `${name}도 내 옆에서 같이 움직여요. 내 위치만 켜도 돼요.`
+    : game.where === 'apart' ? seeing ? `${name}의 실제 위치를 받고 있어요.`
+      : game.sharing ? `내 위치는 공유 중이에요. ${iga(name)} 동의하면 실제 위치가 보여요.` : '따로 있어요. 위치 공유를 켜면 서로 보여요.'
+    : `지금 둘이 같이 있나요? 고르면 지도에 ${iga(name)} 어디 보일지 정해져요.`;
+  return <Card tone={game.where ? undefined : 'pink'}>
+    <P bold>지금 우리는</P>
+    <Row>
+      <Btn grow small tone={game.where === 'together' ? 'mint' : 'plain'} icon="heart" label="같이 있어요"
+        onPress={() => game.chooseWhere('together')} />
+      <Btn grow small tone={game.where === 'apart' ? 'pink' : 'plain'} icon="pin" label="따로 있어요"
+        onPress={() => game.chooseWhere('apart')} />
+    </Row>
+    <P soft>{status}</P>
+    {game.where === 'apart' && !game.sharing && <Btn small tone="pink" label="위치 공유 동의하고 켜기" onPress={() => game.chooseWhere('apart')} />}
   </Card>;
 }
