@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { Icon } from '@/components/Icon';
 import { level } from '@/features/gamification/rules';
 import { color, radius, spacing, type } from '@/theme/tokens';
-import type { Category } from '@/types/adventure';
+import { member, type Category } from '@/types/adventure';
 import { CharacterSprite } from '../CharacterSprite';
 import { challenges } from '../challenges';
 import { avatarOf } from '../characters';
@@ -12,7 +12,7 @@ import { useGame } from '../game';
 import { categories } from '../places';
 import { progressOf } from '../quests';
 import { Btn, Card, Meter, P, Row, Section } from '../ui';
-import { InviteCard, JoinRequests, PartyPanel } from './PartyPanel';
+import { InviteCard, JoinRequests, PartyPanel, WhereCard } from './PartyPanel';
 
 /** 우리: the couple's shared level, this trip's progress, challenges, stamps and party settings. */
 export function UsPanel(props: Parameters<typeof PartyPanel>[0]) {
@@ -33,6 +33,7 @@ export function UsPanel(props: Parameters<typeof PartyPanel>[0]) {
 
   return <>
     <JoinRequests />
+    <WhereCard />
     {data.members.length < 2 && <InviteCard lead />}
     <View style={{ backgroundColor: color.primarySoft, borderRadius: radius.xl, padding: spacing.lg, gap: spacing.md }}>
       <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-end', gap: spacing.sm, height: 110 }}>
@@ -41,7 +42,7 @@ export function UsPanel(props: Parameters<typeof PartyPanel>[0]) {
           return <View key={m.user_id} style={{ alignItems: 'center' }}>
             <CharacterSprite who={look.model} action={props.partners.includes(m.user_id) ? 'walk' : 'idle'}
               facing={i ? 'left' : 'right'} scale={0.62} />
-            <Text style={{ color: color.text, ...type.label }}>{m.nickname || (m.user_id === game.me ? '나' : '파트너')}</Text>
+            <Text style={{ color: color.text, ...type.label }}>{member(data, m.user_id)}</Text>
           </View>;
         })}
         {data.members.length < 2 && <View style={{ alignItems: 'center', opacity: 0.5 }}>
@@ -110,6 +111,8 @@ export function UsPanel(props: Parameters<typeof PartyPanel>[0]) {
     </Section>
     <Row>
       <Btn small tone="plain" icon="map" label="여행 바꾸기" onPress={() => router.push('/trips')} />
+      {trip.owner_id === game.me && <Btn small tone="plain" icon="edit" label="여행 이름 바꾸기"
+        onPress={() => router.push({ pathname: '/trip/edit', params: { trip: trip.id } })} />}
       <Btn small tone="plain" icon="settings" label="설정 · 계정" onPress={() => router.push('/settings')} />
     </Row>
   </>;

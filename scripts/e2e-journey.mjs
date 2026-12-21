@@ -40,10 +40,20 @@ const seen = new Map();
 let invite = null;
 let joined = false;
 let requested = false;
+// Last shared locations (202612230001): 혜지 shared from Gumi three hours ago.
+const spots = new Map([[YOU, { user_id: YOU, lat: 36.1195, lng: 128.3446, accuracy: 20,
+  at: new Date(Date.now() - 3 * 3600_000).toISOString() }]]);
 // With --invite she is not a member until she redeems the link.
 const partner = flags.includes('--invite') ? S.members.pop() : null;
+// ...and I have been somewhere (Osaka Castle), so "beside me" and "where she starts" differ.
+if (partner) {
+  S.places.push({ id: '44444444-4444-4444-8444-444444444444', label: null, favorite: false, google_id: null, name: '오사카성',
+    category: 'sight', lat: 34.6873, lng: 135.5262, osm_ref: 'osm:W:2001', created_by: ME, created_at: new Date().toISOString() });
+  S.visits.push({ id: randomUUID(), created_at: new Date().toISOString(), user_id: ME, saved_id: '44444444-4444-4444-8444-444444444444',
+    memo: '', manual: false, simulated: false });
+}
 const log = [];
-function act({ request_id, operation, payload: p }) {
+function act({ request_id, operation, payload: p }, user = ME) {
   if (seen.has(request_id)) return { ...seen.get(request_id), replayed: true };
   log.push(operation);
   let r = {};
@@ -52,7 +62,7 @@ function act({ request_id, operation, payload: p }) {
     case 'spot': {
       const id = randomUUID();
       S.places.push({ id, label: null, favorite: false, google_id: null, name: p.name, category: p.category, lat: p.lat, lng: p.lng,
-        osm_ref: p.osm_ref ?? null, created_by: ME });
+        osm_ref: p.osm_ref ?? null, created_by: user });
       r = { id }; break;
     }
     case 'quest_create': {
@@ -221,9 +231,19 @@ const handler = async route => {
     return json(route, { accepted: !!req.postDataJSON().accept });
   }
   if (/^(.*)\/v1\/trips$/.test(path) && !/\/rest\/v1/.test(path)) return json(route, userOf(req) === YOU && !joined ? [] : [trip]);
+  if (path.endsWith('/v1/trips/' + TRIP) && req.method() === 'PUT') {
+    Object.assign(trip, req.postDataJSON(), { revision: trip.revision + 1 });
+    return json(route, trip);
+  }
+  if (/\/v1\/trips\/[^/]+\/locations$/.test(path)) return json(route, [...spots.values()].filter(s => s.user_id !== userOf(req)));
+  if (/\/v1\/trips\/[^/]+\/location$/.test(path)) {
+    if (req.method() === 'DELETE') spots.delete(userOf(req));
+    else spots.set(userOf(req), { user_id: userOf(req), ...req.postDataJSON(), at: new Date().toISOString() });
+    return json(route, { ok: true });
+  }
   if (/\/v1\/trips\/[^/]+\/snapshot$/.test(path)) return json(route, S);
   if (/\/v1\/trips\/[^/]+\/actions$/.test(path)) {
-    const r = act(req.postDataJSON());
+    const r = act(req.postDataJSON(), userOf(req));
     return r.error ? json(route, { message: 'conflict' }, r.error) : json(route, r);
   }
   blocked.add(path.slice(0, 40));
@@ -423,6 +443,18 @@ if (flow) {
   });
   await shot('17-trips');
   await page.getByRole('button', { name: /지도로 돌아가기/ }).click();
+  await step('14 rename the trip while it is under way', async () => {
+    await page.getByRole('tab', { name: '우리' }).click();
+    await btn('여행 이름 바꾸기').click();
+    const name = page.getByRole('textbox', { name: '여행 이름', exact: true });
+    await name.waitFor({ timeout: 15000 });
+    if (await name.inputValue() !== '우리의 오사카') throw Error('current name not filled in');
+    await btn('찬이♥혜지 오사카').click();
+    await btn('저장').click();
+    await page.getByRole('button', { name: /여행 찬이♥혜지 오사카/ }).waitFor({ timeout: 15000 });
+    if (trip.name !== '찬이♥혜지 오사카') throw Error('name not saved: ' + trip.name);
+  });
+  await shot('18-renamed');
   console.log('xp', S.xp, 'operations', log.join(','));
 }
 
@@ -445,11 +477,11 @@ if (flags.includes('--places-gps')) {
     await page.getByText('월-일 11:00-22:00').waitFor({ timeout: 15000 });
     await page.getByText('간편식 · 타코야키').waitFor();
     await btn('여행에 추가').click();
-    await btn('관심 장소').waitFor({ timeout: 15000 });
+    await btn('가고 싶은 곳에 추가').waitFor({ timeout: 15000 });
     const shop = S.places.find(x => x.name === '도톤보리 쿠쿠루 타코야키');
     if (!shop || shop.category !== 'food' || !shop.osm_ref) throw Error('shop not saved as food: ' + JSON.stringify(shop));
-    await btn('관심 장소').click();
-    await btn('관심 해제').waitFor({ timeout: 10000 });
+    await btn('가고 싶은 곳에 추가').click();
+    await btn('가고 싶은 곳에서 빼기').waitFor({ timeout: 10000 });
     if (!S.places.find(x => x.id === shop.id).favorite) throw Error('favorite not saved');
   });
   await shot('P1-shop-saved');
@@ -468,7 +500,7 @@ if (flags.includes('--places-gps')) {
     await name.waitFor({ timeout: 10000 });
     await name.fill('숙소 앞 골목');
     await btn('여행에 추가').click();
-    await btn('관심 장소').waitFor({ timeout: 15000 });
+    await btn('가고 싶은 곳에 추가').waitFor({ timeout: 15000 });
     const own = S.places.find(x => x.name === '숙소 앞 골목');
     if (!own || own.osm_ref) throw Error('custom place missing');
   });
@@ -506,17 +538,36 @@ if (flags.includes('--places-gps')) {
     if (S.visits.length === before || v.simulated) throw Error('real visit not recorded');
   });
   await shot('P5-arrived');
-  await step('P5b "we are together" makes her walk beside me; off puts her back', async () => {
+  await step('P5b "같이 있어요" makes her walk beside me; "따로 있어요" asks for location sharing', async () => {
+    const asked = [];
+    const onDialog = d => { asked.push(d.message()); void d.accept(); };
+    page.on('dialog', onDialog);
     await page.getByRole('tab', { name: '우리' }).click();
-    await btn('지금 같이 있어요 (옆에서 같이 걷기)').click();
+    await page.getByText('지금 우리는').first().waitFor({ timeout: 10000 });
+    await btn('같이 있어요').first().click();
     await context.setGeolocation({ latitude: 34.66868, longitude: 135.50215, accuracy: 12 });
     await page.waitForTimeout(3500);
     const near = await partnerPair();
     if (near.mode !== 'follow' || near.stale || near.apart > 15) throw Error('partner did not walk with me: ' + JSON.stringify(near));
-    await btn('지금 같이 있어요 · 끄기').click();
-    await page.waitForTimeout(800);
+    await btn('따로 있어요').first().click();
+    for (let i = 0; i < 20 && !asked.length; i++) await page.waitForTimeout(250);
+    page.off('dialog', onDialog);
+    if (!asked.some(m => m.includes('위치 공유에 동의할까요?'))) throw Error('no sharing consent: ' + JSON.stringify(asked));
+    await btn('위치 공유 중지').waitFor({ timeout: 5000 });
+    // She is drawn at her last shared location (Gumi, three hours old: faded), and the map goes there.
+    await page.getByText('위치(3시간 전)로 지도를 옮겼어요', { exact: false }).first().waitFor({ timeout: 15000 });
     const apart = await partnerPair();
-    if (apart.mode === 'follow' || !apart.stale || apart.apart < 30) throw Error('partner stayed beside me: ' + JSON.stringify(apart));
+    console.log('  partner apart', JSON.stringify(apart));
+    if (apart.mode === 'follow' || !apart.stale || apart.apart < 300000) throw Error('partner not at her location: ' + JSON.stringify(apart));
+    await page.waitForTimeout(1500);
+    await shot('P5b-apart');
+    // My own location was stored for her (sharing is on), and stopping sharing deletes it.
+    for (let i = 0; i < 20 && !spots.has(ME); i++) await page.waitForTimeout(250);
+    if (!spots.has(ME)) throw Error('my location not stored while sharing');
+    await page.getByRole('tab', { name: '우리' }).click();
+    await btn('위치 공유 중지').click();
+    for (let i = 0; i < 20 && spots.has(ME); i++) await page.waitForTimeout(250);
+    if (spots.has(ME)) throw Error('my location kept after stopping');
     await page.getByRole('tab', { name: '지도' }).click();
   });
   await step('P6 GPS off stops tracking', async () => {
@@ -609,10 +660,35 @@ if (flags.includes('--invite')) {
     for (let i = 0; i < 40 && await page.getByText('초대 대기', { exact: true }).count(); i++) await page.waitForTimeout(250);
     if (await page.getByText('초대 대기', { exact: true }).count()) throw Error('still waiting for the invite');
     if (await page.getByText('참여 요청 1건').count()) throw Error('request card stayed');
+    // She joined while my map was open: her character starts at her own place, not beside mine.
+    const pair = await partnerPair();
+    console.log('  partner after join', JSON.stringify(pair));
+    if (pair.apart < 500) throw Error('new partner drawn beside me: ' + JSON.stringify(pair));
   });
   await gf.waitForTimeout(1500);
   await gf.screenshot({ path: join(out, `${size}-I3-joined.png`) });
   await shot('I3b-partner-joined');
+  await step('I5 she adds a list of places she wants to go; I am told and can open them', async () => {
+    await gf.getByRole('tab', { name: '지도' }).click();
+    await gf.getByRole('button', { name: /가고 싶은 곳 \d/ }).first().click();
+    await gf.getByLabel('가고 싶은 곳 목록').fill('도톤보리 타코야키');
+    await gf.getByRole('button', { name: /곳 찾아보기/ }).click();
+    await gf.getByRole('button', { name: /1곳 추가하고 알리기/ }).waitFor({ timeout: 20000 });
+    await gf.screenshot({ path: join(out, `${size}-I5-her-wishlist.png`) });
+    await gf.getByRole('button', { name: /1곳 추가하고 알리기/ }).click();
+    for (let i = 0; i < 40 && !S.places.some(p => p.favorite && p.created_by === YOU); i++) await gf.waitForTimeout(250);
+    const wish = S.places.find(p => p.favorite && p.created_by === YOU);
+    if (!wish) throw Error('wish not saved as hers: ' + JSON.stringify(S.places));
+    // My open map: a toast, then the home banner opens the list with her place marked new.
+    await page.getByRole('tab', { name: '지도' }).click();
+    await page.getByText('봄이 가고 싶은 곳을 추가했어요', { exact: false }).first().waitFor({ timeout: 25000 });
+    await shot('I5-my-wish-news');
+    await btn('가고 싶은 곳 보러 가기').click();
+    await page.getByText('NEW', { exact: true }).first().waitFor({ timeout: 10000 });
+    await shot('I5-my-wishes');
+    await page.getByRole('button', { name: '가고 싶은 곳 ' + wish.name }).click();
+    await btn('가고 싶은 곳에서 빼기').waitFor({ timeout: 10000 });
+  });
   await step('I4 the same link cannot be used twice', async () => {
     const again = await her.newPage();
     const msgs = [];

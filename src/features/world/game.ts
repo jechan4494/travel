@@ -6,6 +6,7 @@ import type { LngLat } from './motion';
 import type { Picked } from './places';
 import type { Stage } from './stage';
 import type { Snap } from './ui';
+import type { Spot } from './locations';
 
 export type Tab = 'map' | 'quests' | 'memories' | 'us';
 export const tabs: { id: Tab; label: string; icon: 'map' | 'flag' | 'memory' | 'heart' }[] = [
@@ -26,7 +27,8 @@ export type Panel =
       proof?: boolean }
   | { type: 'memories' }
   | { type: 'us' }
-  | { type: 'dex' };
+  | { type: 'dex' }
+  | { type: 'wishes' };
 
 /** The tab a panel belongs to (detail panels keep the tab they were opened from). */
 export const rootOf: Record<Tab, Panel> = {
@@ -50,6 +52,15 @@ export type Game = {
   goal: Goal | null;
   /** Live GPS is on: the "실제 여행" mode. Otherwise the map is in planning mode. */
   live: boolean;
+  /** Where the couple is now: together (partner walks beside me), apart (each shares), or not said. */
+  where: Where | null;
+  chooseWhere: (where: Where) => void;
+  /** My location is shared with the partner. */
+  sharing: boolean;
+  /** Partners whose live location I am receiving. */
+  partners: string[];
+  /** Partners' last shared locations while we are apart. */
+  spots: Spot[];
   open: (panel: Panel, snap?: Snap) => void;
   setTab: (tab: Tab) => void;
   focus: (point: LngLat, zoom?: number) => void;
@@ -71,6 +82,8 @@ export type Game = {
   toast: (message: string) => void;
   savedPlace: (id: string | null | undefined) => Saved | undefined;
 };
+
+export type Where = 'together' | 'apart';
 
 export const GameContext = createContext<Game | null>(null);
 export function useGame() {

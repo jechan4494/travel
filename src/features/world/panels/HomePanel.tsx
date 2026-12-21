@@ -16,7 +16,8 @@ import { scene } from '../sprite-assets';
 import { QuestThumb } from './QuestThumb';
 import { Btn, Card, P, Pill, Row, Section } from '../ui';
 import { NextStep } from './Panels';
-import { JoinRequests } from './PartyPanel';
+import { JoinRequests, WhereCard } from './PartyPanel';
+import { WishNews, wishesOf } from './WishPanel';
 import { useMyRequests } from '@/features/trips/joins';
 
 /** Map tab, expanded: today's plan, where to go next and the current destination. */
@@ -71,6 +72,8 @@ export function HomePanel() {
 
   return <>
     <JoinRequests />
+    <WishNews />
+    <WhereCard />
     <Row style={{ flexWrap: 'nowrap' }}>
       <Pill label={game.live ? '실제 여행 모드' : '여행 계획 모드'} tone={game.live ? 'secondary' : 'accent'}
         icon={game.live ? 'locate' : 'route'} />
@@ -119,6 +122,8 @@ export function HomePanel() {
     </Card>}
 
     <Row>
+      <Btn small tone="lilac" icon="heart" label={`가고 싶은 곳 ${wishesOf(data.places).length}`}
+        onPress={() => game.open({ type: 'wishes' }, 'full')} />
       <Btn small tone="plain" icon="plus" label="퀘스트 만들기" onPress={() => game.open({ type: 'quest-edit' }, 'full')} />
       <Btn small tone="plain" icon="calendar" label="일정표" onPress={() => router.push('/itinerary')} />
       <Btn small tone="plain" icon="expenses" label="경비" onPress={() => router.push('/expenses')} />

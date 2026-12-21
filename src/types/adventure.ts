@@ -54,8 +54,14 @@ export type Command = { request_id: string; operation: Operation; payload: Recor
 export type Outcome = { code?: string; delta?: number; replayed?: boolean; queued?: boolean; id?: string;
   /** visit: whether the database accepted it as a GPS-verified arrival (202612210001). */
   verified?: boolean };
+/** A member's name: their trip nickname, else their character's name (찬이 or 혜지). */
 export function member(data: Snapshot, id: string) {
-  return data.members.find(m => m.user_id === id)?.nickname || id.slice(0, 8);
+  const index = data.members.findIndex(m => m.user_id === id);
+  const m = data.members[index];
+  if (m?.nickname) return m.nickname;
+  if (!m) return id.slice(0, 8);
+  const model = m.avatar?.model === 'boy' || m.avatar?.model === 'girl' ? m.avatar.model : index === 0 ? 'boy' : 'girl';
+  return model === 'boy' ? '찬이' : '혜지';
 }
 export function placeName(data: Snapshot, id: string) {
   const index = data.places.findIndex(p => p.id === id);

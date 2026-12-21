@@ -16,7 +16,10 @@ import { member, type Quest } from '@/types/adventure';
 import { avatarOf, type Model } from './characters';
 import { MapControls, SimControls, TabBar, TopBar, TAB_HEIGHT, type Hero } from './Chrome';
 import { doneQuests, lastSpot, located, openQuests, stamps } from './dex';
-import { GameContext, rootOf, tabSnap as snapFor, useReward, useToast, type Game, type Goal, type Panel, type Tab } from './game';
+import { GameContext, rootOf, tabSnap as snapFor, useReward, useToast, type Game, type Goal, type Panel, type Tab, type Where } from './game';
+import { confirmAction } from '@/lib/dialog';
+import { ago, clearLocation, isFresh, storeLocation, useMemberLocations, type Spot } from './locations';
+import { iga } from '@/lib/korean';
 import { gpsMessage, useGps, useLiveShare } from './live';
 import type { MapPlace } from './map-types';
 import { measure, metres, type LngLat } from './motion';
@@ -78,7 +81,12 @@ export default function World() {
   const setSharing = useCallback((on: boolean) => {
     remember(sharingKey, on);
     setSharingChoice(prev => ({ ...prev, [sharingKey]: on }));
-  }, [sharingKey]);
+    // Stopping sharing removes my last location from the server at once.
+    if (!on && trip) void clearLocation(trip.id).catch(() => {});
+  }, [sharingKey, trip]);
+  const lastStored = useRef(0);
+  const sharingRef = useRef(sharing);
+  useEffect(() => { sharingRef.current = sharing; if (!sharing) lastStored.current = 0; }, [sharing]);
 
   // Where the world opens: my last stamp, any saved place, the trip city, then Seoul.
   const [cities, setCities] = useState<Record<string, LngLat>>({});
@@ -113,42 +121,52 @@ export default function World() {
   }, [homeStage]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Members become the couple's characters; each starts where they last visited.
-  const placed = useRef('');
+  // Members already given a starting place on this trip. A partner who joins later gets theirs when they
+  // appear (stage.cast alone would put a new character right beside me).
+  const placed = useRef<{ trip: string; ids: Set<string> }>({ trip: '', ids: new Set() });
   useEffect(() => {
     const cast = data && me ? data.members.map((m, i) => {
       const look = avatarOf(m, i);
       return { id: m.user_id, avatar: look, who: look.model, me: m.user_id === me,
-        name: m.nickname || (m.user_id === me ? '나' : '파트너') };
-    }) : [{ id: me || 'guest', name: '나', avatar: avatarOf(undefined, 0), who: 'boy' as const, me: true },
-      { id: 'guest-partner', name: '여자친구', avatar: avatarOf(undefined, 1), who: 'girl' as const, me: false }];
+        name: member(data, m.user_id) };
+    }) : [{ id: me || 'guest', name: '찬이', avatar: avatarOf(undefined, 0), who: 'boy' as const, me: true },
+      { id: 'guest-partner', name: '혜지', avatar: avatarOf(undefined, 1), who: 'girl' as const, me: false }];
     stage.cast(cast, home);
-    if (data && trip && placed.current !== trip.id) {
-      placed.current = trip.id;
+    if (data && trip) {
+      if (placed.current.trip !== trip.id) placed.current = { trip: trip.id, ids: new Set() };
       for (const m of data.members) {
+        if (placed.current.ids.has(m.user_id)) continue;
+        placed.current.ids.add(m.user_id);
         const spot = lastSpot(data, m.user_id);
         stage.place([m.user_id], spot ? [spot.lng, spot.lat] : m.user_id === me ? home : away);
       }
     } else if (!data) stage.place(cast.map(c => c.id), home);
   }, [data?.members, me, trip?.id, stage, homeKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // "We are together right now": a partner who is not sharing walks beside me. Off by default, so a
-  // partner who is somewhere else is never drawn next to me.
-  const togetherKey = 'together-' + me + '-' + trip?.id;
-  const [togetherChoice, setTogetherChoice] = useState<Record<string, boolean>>({});
-  const together = togetherChoice[togetherKey] ?? read<boolean>(togetherKey) === true;
+  // Where the couple is right now, chosen on this device: together (a partner who is not sharing walks
+  // beside me), apart (each shares their own location), or not said yet (never drawn beside me).
+  const whereKey = 'where-' + me + '-' + trip?.id;
+  const [whereChoice, setWhereChoice] = useState<Record<string, Where | null>>({});
+  const stored = read<Where>(whereKey);
+  const where: Where | null = whereKey in whereChoice ? whereChoice[whereKey]! : stored === 'together' || stored === 'apart' ? stored : null;
+  const together = where === 'together';
   const togetherRef = useRef(together);
   useEffect(() => { togetherRef.current = together; }, [together]);
 
-  const live = useLiveShare(trip?.id, me, sharing, stage);
+  // The partner asked to see each other's location (they chose "따로 있어요").
+  const askRef = useRef<(user: string) => void>(() => {});
+  const live = useLiveShare(trip?.id, me, sharing, stage, user => askRef.current(user));
   const partnersRef = useRef(live.partners);
   useEffect(() => { partnersRef.current = live.partners; }, [live.partners]);
   /** Partners who are not sharing: beside me if we are together, else faded at their last known place. */
+  const spotsRef = useRef<Spot[]>([]);
   const placePartners = useCallback((gpsOn: boolean) => {
     if (!data) return;
     for (const m of data.members) {
       if (m.user_id === me || partnersRef.current.includes(m.user_id)) continue;
       const actor = stage.get(m.user_id);
       if (!actor) continue;
+      if (!togetherRef.current && spotsRef.current.some(s => s.user_id === m.user_id)) continue;
       if (!gpsOn) { stage.revive(m.user_id); continue; }
       if (togetherRef.current) { stage.revive(m.user_id); continue; }
       if (actor.stale) continue;
@@ -161,11 +179,11 @@ export default function World() {
     if (gpsOn && togetherRef.current) stage.follow();
     else stage.unfollow();
   }, [data, me, stage]);
-  const setTogether = useCallback((on: boolean) => {
-    remember(togetherKey, on);
-    togetherRef.current = on;
-    setTogetherChoice(prev => ({ ...prev, [togetherKey]: on }));
-  }, [togetherKey]);
+  const setWhere = useCallback((next: Where | null) => {
+    remember(whereKey, next ?? undefined);
+    togetherRef.current = next === 'together';
+    setWhereChoice(prev => ({ ...prev, [whereKey]: next }));
+  }, [whereKey]);
   const myId = me || 'guest';
   const goalRef = useRef(goal);
   useEffect(() => { goalRef.current = goal; }, [goal]);
@@ -174,6 +192,10 @@ export default function World() {
     stage.gps(myId, point, fix.accuracy);
     placePartners(true);
     live.publish(point, fix.accuracy);
+    if (sharingRef.current && trip && Date.now() - lastStored.current > 60_000) {
+      lastStored.current = Date.now();
+      void storeLocation(trip.id, fix.latitude, fix.longitude, fix.accuracy ?? null).catch(() => { lastStored.current = 0; });
+    }
     // Real travel: entering the check-in radius of the destination (or any open quest place) offers arrival.
     if (data && (fix.accuracy ?? 0) <= Math.max(60, data.radius)) {
       const open = openQuests(data);
@@ -194,10 +216,14 @@ export default function World() {
     const hidden = data?.members.filter(m => m.user_id !== myId && !partnersRef.current.includes(m.user_id)) ?? [];
     const names = hidden.map(m => member(data!, m.user_id)).join(', ');
     if (trip && metres(point, home) > 30000) toast(`지금은 ${trip.city}에서 멀리 있어요. 캐릭터를 현재 위치로 옮겼어요.`);
-    else if (hidden.length && togetherRef.current) toast(`${names}도 옆에서 같이 걸어요. 따로 있으면 우리 탭에서 ‘지금 같이 있어요’를 꺼 주세요`);
+    else if (hidden.length && togetherRef.current) toast(`${names}도 옆에서 같이 걸어요. 따로 있으면 ‘따로 있어요’를 눌러 주세요`);
     else if (hidden.length) toast(`${names}의 실제 위치는 몰라요. ${names}도 위치 공유를 켜면 지도에서 움직여요`);
   });
   const gpsOn = gps.on;
+  // A partner who joins while my location is on is not here unless we said so: fade them where they start.
+  useEffect(() => {
+    if (gpsOn) placePartners(true);
+  }, [data?.members.length, gpsOn]); // eslint-disable-line react-hooks/exhaustive-deps
   const switchGps = (on: boolean) => {
     if (on) { gps.start(); return; }
     gps.stop();
@@ -205,6 +231,73 @@ export default function World() {
     placePartners(false);
     setNearby(null);
   };
+  // Turning sharing on stores where I am right away, not only at the next fix.
+  const fixNow = gps.fix;
+  useEffect(() => {
+    if (!sharing || !trip || !fixNow || Date.now() - lastStored.current < 60_000) return;
+    lastStored.current = Date.now();
+    void storeLocation(trip.id, fixNow.latitude, fixNow.longitude, fixNow.accuracy ?? null).catch(() => { lastStored.current = 0; });
+  }, [sharing, trip, fixNow]);
+
+  // Apart: each partner stands at their last shared location (live broadcasts, when they arrive, win).
+  const apart = where === 'apart' && (data?.members.length ?? 0) > 1;
+  const spots = useMemberLocations(trip?.id, apart);
+  useEffect(() => {
+    spotsRef.current = apart ? spots.data ?? [] : [];
+    if (!apart || !data) return;
+    for (const spot of spots.data ?? []) {
+      if (live.partners.includes(spot.user_id) || !stage.get(spot.user_id)) continue;
+      const point: LngLat = [spot.lng, spot.lat];
+      if (isFresh(spot)) { stage.gps(spot.user_id, point); continue; }
+      stage.place([spot.user_id], point);
+      stage.lost(spot.user_id);
+    }
+  }, [apart, spots.data, live.partners, data, stage]);
+
+  const partnerName = data ? data.members.filter(m => m.user_id !== me).map(m => member(data, m.user_id)).join(', ') || '파트너' : '파트너';
+  /** Turn on my side of location sharing (and GPS, which it needs). */
+  const shareMine = () => {
+    setSharing(true);
+    if (!gpsOn) gps.start();
+  };
+  /** "같이 있어요" / "따로 있어요". Apart goes straight to the location-sharing consent and asks the partner too. */
+  const chooseWhere = (next: Where) => {
+    setWhere(next);
+    placePartners(gpsOn);
+    if (next === 'together') {
+      toast(gpsOn ? `${partnerName}도 내 옆에서 같이 걸어요` : `같이 다니는 중이에요. 내 위치를 켜면 둘이 함께 움직여요`);
+      return;
+    }
+    const ask = () => {
+      live.ask();
+      void spots.refetch().then(({ data: found }) => {
+        const spot = found?.[0];
+        if (!spot) { toast(`${partnerName}에게 위치 공유를 요청했어요. ${partnerName}이 동의하면 지도에 실제 위치가 보여요`); return; }
+        spotsRef.current = found!;
+        stage.place([spot.user_id], [spot.lng, spot.lat]);
+        if (!isFresh(spot)) stage.lost(spot.user_id);
+        focusOn([spot.lng, spot.lat], 13);
+        toast(`${member(data!, spot.user_id)} 위치(${ago(spot.at)})로 지도를 옮겼어요`);
+      });
+    };
+    if (sharing && gpsOn) { ask(); return; }
+    confirmAction('위치 공유에 동의할까요?',
+      `따로 있을 때는 둘 다 위치를 공유해야 서로 어디 있는지 보여요. 내 위치는 ${partnerName}에게만 보이고, 앱을 닫아도 보이도록 마지막 위치 1곳만 저장돼요. 공유를 끄면 바로 지워져요.`,
+      () => { shareMine(); ask(); }, '동의하고 켜기');
+  };
+  useEffect(() => {
+    askRef.current = user => {
+      if (!data) return;
+      const who = member(data, user);
+      setWhere('apart');
+      placePartners(gpsOn);
+      if (sharing && gpsOn) { toast(`${iga(who)} 따로 있어요. 서로의 위치를 공유하는 중이에요`); return; }
+      confirmAction(`${iga(who)} 서로 위치를 보자고 해요`,
+        `지금 따로 있대요. 동의하면 내 위치가 ${who}에게만 보이고, 앱을 닫아도 보이도록 마지막 위치 1곳만 저장돼요. 공유를 끄면 바로 지워져요.`,
+        () => { setSharing(true); if (!gpsOn) gps.start(); }, '동의하고 켜기');
+    };
+  });
+
   const precise = gps.state === 'on' && (gps.fix?.accuracy ?? 0) <= 100;
   const gpsNotice = precise ? '' : gpsMessage(gps.state, gps.fix);
 
@@ -224,6 +317,22 @@ export default function World() {
       quest_create: ['새 퀘스트를 만들었어요', 'love'], join: ['여행에 참여했어요! 이제 같이 다녀요', 'love'] }[latest.action] as [string, 'celebrate'] | undefined;
     if (what) { toast(`${who}: ${what[0]}`); stage.perform([latest.user_id], what[1]); }
   }, [data, me, stage, toast]);
+
+  // The partner added places they want to go: say so at once (the home banner and 가고 싶은 곳 keep it).
+  const wishSeen = useRef<{ trip?: string; ids?: Set<string> }>({});
+  useEffect(() => {
+    if (!data || !trip) return;
+    const ids = new Set(data.places.filter(p => p.favorite).map(p => p.id));
+    const prior = wishSeen.current;
+    wishSeen.current = { trip: trip.id, ids };
+    if (prior.trip !== trip.id || !prior.ids) return;
+    const added = data.places.filter(p => ids.has(p.id) && !prior.ids!.has(p.id) && p.created_by && p.created_by !== me);
+    if (!added.length) return;
+    const first = added[0]!;
+    toast(`💗 ${iga(member(data, first.created_by!))} 가고 싶은 곳을 추가했어요: ${first.label || first.name}${added.length > 1 ? ` 외 ${added.length - 1}곳` : ''}`);
+    stage.perform([first.created_by!], 'love');
+    buzz();
+  }, [data, trip, me, stage, toast]);
 
   // Level up and achievement unlocks, compared with what this screen saw last.
   const seen = useRef<{ trip?: string; level?: number; badges?: string[] }>({});
@@ -322,6 +431,7 @@ export default function World() {
 
   const game: Game = {
     state, ready, me, stage, center, tab, goal, live: gpsOn,
+    where, chooseWhere, sharing, partners: live.partners, spots: apart ? spots.data ?? [] : [],
     open, setTab, focus: focusOn, toast, results,
     showResults: setResults,
     savedPlace: id => id ? data?.places.find(p => p.id === id) : undefined,
@@ -462,11 +572,11 @@ export default function World() {
   // Me first, then my partner.
   const heroes: Hero[] = data && me ? data.members.map((m, i) => {
     const look = avatarOf(m, i);
-    return { id: m.user_id, name: m.nickname || (m.user_id === me ? '나' : '파트너'), model: look.model, accent: look.accent,
+    return { id: m.user_id, name: member(data, m.user_id), model: look.model, accent: look.accent,
       me: m.user_id === me, live: live.partners.includes(m.user_id) };
   }).sort((a, b) => Number(b.me) - Number(a.me))
-    : [{ id: 'guest', name: '나', model: 'boy', accent: '#7FB3D5', me: true, live: false },
-      { id: 'guest-partner', name: '여자친구', model: 'girl', accent: '#FF8FAB', me: false, live: false }];
+    : [{ id: 'guest', name: '찬이', model: 'boy', accent: '#7FB3D5', me: true, live: false },
+      { id: 'guest-partner', name: '혜지', model: 'girl', accent: '#FF8FAB', me: false, live: false }];
   const tabBar = TAB_HEIGHT + insets.bottom;
   const topBar = insets.top + 108;
 
@@ -505,7 +615,7 @@ export default function World() {
         <Sheet snap={shownSnap} onSnap={resize} bottom={tabBar} top={insets.top + 8} page={shownPanel}
           header={<SheetHeader panel={shownPanel} nearby={nearby} />}>
           <Panels panel={shownPanel} sharing={sharing} setSharing={setSharing} gpsOn={gpsOn} setGpsOn={switchGps}
-            together={together} setTogether={on => { setTogether(on); placePartners(gpsOn); }}
+
             partners={live.partners} />
         </Sheet>
         <TabBar tab={tab} onTab={setTab} bottom={insets.bottom}

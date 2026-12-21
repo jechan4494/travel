@@ -4,7 +4,7 @@
 import type { Avatar, Member } from '../../types/adventure';
 
 export type Model = 'boy' | 'girl';
-export const models: { id: Model; label: string }[] = [{ id: 'boy', label: '정찬' }, { id: 'girl', label: '여자친구' }];
+export const models: { id: Model; label: string }[] = [{ id: 'boy', label: '찬이' }, { id: 'girl', label: '혜지' }];
 export const accents = ['#7FB3D5', '#FF8FAB', '#F4A261', '#6CC4A1', '#9D8DF1', '#E76F51'];
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;

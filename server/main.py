@@ -227,6 +227,31 @@ def answer(trip: UUID, user: UUID, body: Answer, db: DB):
     return db.call("POST", "rpc/answer_join", body={"target": str(trip), "requester": str(user), "accept": body.accept})
 
 
+class Location(Input):
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+    accuracy: float | None = Field(default=None, ge=0, le=100000)
+
+
+@app.get("/v1/trips/{trip}/locations")
+def locations(trip: UUID, db: DB):
+    """The other members' last shared locations (kept only while each one shares)."""
+    return db.call("POST", "rpc/member_locations", body={"target": str(trip)})
+
+
+@app.put("/v1/trips/{trip}/location")
+def share_location(trip: UUID, body: Location, db: DB):
+    db.call("POST", "rpc/share_location", body={"target": str(trip), "lat": body.lat, "lng": body.lng,
+                                                 "accuracy": body.accuracy})
+    return {"ok": True}
+
+
+@app.delete("/v1/trips/{trip}/location")
+def clear_location(trip: UUID, db: DB):
+    db.call("POST", "rpc/clear_location", body={"target": str(trip)})
+    return {"ok": True}
+
+
 @app.get("/v1/trips/{trip}/snapshot")
 def snapshot(trip: UUID, db: DB):
     return db.call("POST", "rpc/trip_snapshot", body={"target": str(trip)})

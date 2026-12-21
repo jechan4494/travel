@@ -75,3 +75,20 @@ class Routes(TestCase):
             self.assertEqual(self.client.post(f"/v1/trips/{trip}/requests/{user}", json=body).status_code, 422)
         self.assertEqual(self.client.post(f"/v1/trips/{trip}/requests/not-a-uuid", json={"accept": True}).status_code, 422)
         db.call.assert_not_called()
+
+    def test_locations(self):
+        db = Mock()
+        app.dependency_overrides[authenticated] = lambda: db
+        trip = "7f6a3016-ccfa-4cd2-8989-1fa057bcd441"
+        db.call.return_value = []
+        self.assertEqual(self.client.put(f"/v1/trips/{trip}/location", json={"lat": 36.1, "lng": 128.3, "accuracy": 12}).status_code, 200)
+        db.call.assert_called_with("POST", "rpc/share_location", body={"target": trip, "lat": 36.1, "lng": 128.3, "accuracy": 12})
+        self.client.delete(f"/v1/trips/{trip}/location")
+        db.call.assert_called_with("POST", "rpc/clear_location", body={"target": trip})
+        self.client.get(f"/v1/trips/{trip}/locations")
+        db.call.assert_called_with("POST", "rpc/member_locations", body={"target": trip})
+        db.call.reset_mock()
+        for body in [{}, {"lat": 91, "lng": 0}, {"lat": 0, "lng": 181}, {"lat": 0, "lng": 0, "user_id": "x"}, {"lat": "nan", "lng": 0}]:
+            self.assertEqual(self.client.put(f"/v1/trips/{trip}/location", json=body).status_code, 422)
+        db.call.assert_not_called()
+
