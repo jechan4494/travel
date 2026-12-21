@@ -240,8 +240,16 @@ export class Stage {
   /** A partner's shared location went quiet: keep them where last seen, faded. */
   lost(id: string) {
     const a = this.actors.get(id);
-    if (!a || a.me) return;
+    if (!a || a.me || (a.stale && a.mode === 'still')) return;
     Object.assign(a, { mode: 'still', target: undefined, action: 'idle', stale: true });
+    this.emit();
+  }
+
+  /** Where they are is known again (or no longer matters, as in planning): show them normally. */
+  revive(id: string) {
+    const a = this.actors.get(id);
+    if (!a || !a.stale) return;
+    a.stale = false;
     this.emit();
   }
 

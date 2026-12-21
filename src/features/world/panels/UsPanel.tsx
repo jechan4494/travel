@@ -12,7 +12,7 @@ import { useGame } from '../game';
 import { categories } from '../places';
 import { progressOf } from '../quests';
 import { Btn, Card, Meter, P, Row, Section } from '../ui';
-import { InviteCard, PartyPanel } from './PartyPanel';
+import { InviteCard, JoinRequests, PartyPanel } from './PartyPanel';
 
 /** 우리: the couple's shared level, this trip's progress, challenges, stamps and party settings. */
 export function UsPanel(props: Parameters<typeof PartyPanel>[0]) {
@@ -32,6 +32,7 @@ export function UsPanel(props: Parameters<typeof PartyPanel>[0]) {
     .filter(x => x.saved > 0);
 
   return <>
+    <JoinRequests />
     {data.members.length < 2 && <InviteCard lead />}
     <View style={{ backgroundColor: color.primarySoft, borderRadius: radius.xl, padding: spacing.lg, gap: spacing.md }}>
       <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-end', gap: spacing.sm, height: 110 }}>

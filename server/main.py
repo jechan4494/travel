@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from . import places
 from .commands import validate_action
@@ -204,7 +204,27 @@ class Command(Input):
 
 @app.post("/v1/join")
 def join(body: Invitation, db: DB):
+    """Files a join request; the trip's owner approves it."""
     return db.call("POST", "rpc/redeem_invite", body={"code": body.code})
+
+
+@app.get("/v1/join")
+def my_requests(db: DB):
+    return db.call("POST", "rpc/my_join_requests", body={})
+
+
+@app.get("/v1/trips/{trip}/requests")
+def requests(trip: UUID, db: DB):
+    return db.call("POST", "rpc/join_requests", body={"target": str(trip)})
+
+
+class Answer(Input):
+    accept: StrictBool
+
+
+@app.post("/v1/trips/{trip}/requests/{user}")
+def answer(trip: UUID, user: UUID, body: Answer, db: DB):
+    return db.call("POST", "rpc/answer_join", body={"target": str(trip), "requester": str(user), "accept": body.accept})
 
 
 @app.get("/v1/trips/{trip}/snapshot")

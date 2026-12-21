@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams } from 'expo-router';
+import { useJoinRequests } from '@/features/trips/joins';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -48,7 +49,7 @@ export default function World() {
   const { trip, data } = state;
   const insets = useSafeAreaInsets();
   const stage = useMemo(() => new Stage(), []);
-  const params = useLocalSearchParams<{ place?: string }>();
+  const params = useLocalSearchParams<{ place?: string; tab?: string; at?: string }>();
   const reduced = useReducedMotion();
   useEffect(() => stage.setReduced(reduced), [stage, reduced]);
   // Development-only handle for driving the stage from browser devtools (and exporting the style).
@@ -96,6 +97,10 @@ export default function World() {
   const anyPlace = data?.places.find(located);
   const home: LngLat = mine ? [mine.lng!, mine.lat!] : anyPlace ? [anyPlace.lng!, anyPlace.lat!] : city ?? SEOUL;
 
+  // Where a partner with no visits of their own starts: the trip city, never my own last place.
+  const away: LngLat = city ?? (anyPlace ? [anyPlace.lng!, anyPlace.lat!] : SEOUL);
+  const awayRef = useRef(away);
+  useEffect(() => { awayRef.current = away; });
   const focusOn = useCallback((point: LngLat, zoom?: number) => stage.look(point, zoom), [stage]);
   // Re-centre once per trip as better information arrives (snapshot, then geocoded city).
   const homeShown = useRef('');
@@ -121,20 +126,53 @@ export default function World() {
       placed.current = trip.id;
       for (const m of data.members) {
         const spot = lastSpot(data, m.user_id);
-        stage.place([m.user_id], spot ? [spot.lng, spot.lat] : home);
+        stage.place([m.user_id], spot ? [spot.lng, spot.lat] : m.user_id === me ? home : away);
       }
     } else if (!data) stage.place(cast.map(c => c.id), home);
   }, [data?.members, me, trip?.id, stage, homeKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // "We are together right now": a partner who is not sharing walks beside me. Off by default, so a
+  // partner who is somewhere else is never drawn next to me.
+  const togetherKey = 'together-' + me + '-' + trip?.id;
+  const [togetherChoice, setTogetherChoice] = useState<Record<string, boolean>>({});
+  const together = togetherChoice[togetherKey] ?? read<boolean>(togetherKey) === true;
+  const togetherRef = useRef(together);
+  useEffect(() => { togetherRef.current = together; }, [together]);
+
   const live = useLiveShare(trip?.id, me, sharing, stage);
+  const partnersRef = useRef(live.partners);
+  useEffect(() => { partnersRef.current = live.partners; }, [live.partners]);
+  /** Partners who are not sharing: beside me if we are together, else faded at their last known place. */
+  const placePartners = useCallback((gpsOn: boolean) => {
+    if (!data) return;
+    for (const m of data.members) {
+      if (m.user_id === me || partnersRef.current.includes(m.user_id)) continue;
+      const actor = stage.get(m.user_id);
+      if (!actor) continue;
+      if (!gpsOn) { stage.revive(m.user_id); continue; }
+      if (togetherRef.current) { stage.revive(m.user_id); continue; }
+      if (actor.stale) continue;
+      if (actor.mode === 'follow') {
+        const spot = lastSpot(data, m.user_id);
+        stage.place([m.user_id], spot ? [spot.lng, spot.lat] : awayRef.current);
+      }
+      stage.lost(m.user_id);
+    }
+    if (gpsOn && togetherRef.current) stage.follow();
+    else stage.unfollow();
+  }, [data, me, stage]);
+  const setTogether = useCallback((on: boolean) => {
+    remember(togetherKey, on);
+    togetherRef.current = on;
+    setTogetherChoice(prev => ({ ...prev, [togetherKey]: on }));
+  }, [togetherKey]);
   const myId = me || 'guest';
   const goalRef = useRef(goal);
   useEffect(() => { goalRef.current = goal; }, [goal]);
   const gps = useGps((fix, first) => {
     const point: LngLat = [fix.longitude, fix.latitude];
     stage.gps(myId, point, fix.accuracy);
-    // Partners who are not sharing their own location walk with me (we travel together).
-    stage.follow();
+    placePartners(true);
     live.publish(point, fix.accuracy);
     // Real travel: entering the check-in radius of the destination (or any open quest place) offers arrival.
     if (data && (fix.accuracy ?? 0) <= Math.max(60, data.radius)) {
@@ -153,16 +191,18 @@ export default function World() {
     // First fix: bring the camera to where I really am, even if that is far from the trip city.
     setFollow(true);
     focusOn(point, 17);
-    const walking = data?.members.filter(m => m.user_id !== myId && stage.get(m.user_id)?.mode === 'follow') ?? [];
+    const hidden = data?.members.filter(m => m.user_id !== myId && !partnersRef.current.includes(m.user_id)) ?? [];
+    const names = hidden.map(m => member(data!, m.user_id)).join(', ');
     if (trip && metres(point, home) > 30000) toast(`지금은 ${trip.city}에서 멀리 있어요. 캐릭터를 현재 위치로 옮겼어요.`);
-    else if (walking.length) toast(`${walking.map(m => member(data!, m.user_id)).join(', ')}도 옆에서 같이 걸어요. 각자 위치는 둘 다 위치 공유를 켜면 보여요`);
+    else if (hidden.length && togetherRef.current) toast(`${names}도 옆에서 같이 걸어요. 따로 있으면 우리 탭에서 ‘지금 같이 있어요’를 꺼 주세요`);
+    else if (hidden.length) toast(`${names}의 실제 위치는 몰라요. ${names}도 위치 공유를 켜면 지도에서 움직여요`);
   });
   const gpsOn = gps.on;
   const switchGps = (on: boolean) => {
     if (on) { gps.start(); return; }
     gps.stop();
     stage.release(myId);
-    stage.unfollow();
+    placePartners(false);
     setNearby(null);
   };
   const precise = gps.state === 'on' && (gps.fix?.accuracy ?? 0) <= 100;
@@ -171,16 +211,17 @@ export default function World() {
   // When the partner completes or records something, their character reacts on my map too.
   const lastSeen = useRef<string | null>(null);
   useEffect(() => {
-    const latest = data?.activity[0];
-    if (!latest || !data) return;
-    if (lastSeen.current === null) { lastSeen.current = latest.id; return; }
-    if (latest.id === lastSeen.current) return;
+    if (!data) return;
+    const latest = data.activity[0];
+    // The first snapshot only marks where we are; an empty history must not swallow the next event.
+    if (lastSeen.current === null) { lastSeen.current = latest?.id ?? ''; return; }
+    if (!latest || latest.id === lastSeen.current) return;
     lastSeen.current = latest.id;
     if (latest.user_id === me) return;
     const who = member(data, latest.user_id);
     const what = { quest_status: ['퀘스트를 진행했어요', 'celebrate'], record: ['새 추억을 기록했어요', 'photo'],
       visit: ['장소에 도착했어요', 'jump'], spot: ['새 장소를 지도에 추가했어요', 'love'],
-      quest_create: ['새 퀘스트를 만들었어요', 'love'] }[latest.action] as [string, 'celebrate'] | undefined;
+      quest_create: ['새 퀘스트를 만들었어요', 'love'], join: ['여행에 참여했어요! 이제 같이 다녀요', 'love'] }[latest.action] as [string, 'celebrate'] | undefined;
     if (what) { toast(`${who}: ${what[0]}`); stage.perform([latest.user_id], what[1]); }
   }, [data, me, stage, toast]);
 
@@ -248,6 +289,27 @@ export default function World() {
     setPanel(rootOf[next]);
     setSnap(snapFor[next]);
   }, [params.place]);
+  // Other screens can open a tab (the trip list opens 우리 to invite and approve the partner).
+  useEffect(() => {
+    // A navigation request, not derived state: it runs once per request (params.at).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (params.tab === 'us' || params.tab === 'quests' || params.tab === 'memories' || params.tab === 'map') setTab(params.tab);
+  }, [params.at]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Owner: someone asked to join. Checked often while I have no partner yet.
+  const owner = !!trip && trip.owner_id === me;
+  const requests = useJoinRequests(trip?.id, owner, (data?.members.length ?? 0) < 2);
+  const asked = useRef<string[] | null>(null);
+  useEffect(() => {
+    const now = requests.data?.map(r => r.user_id);
+    if (!now) return;
+    const fresh = asked.current ? requests.data!.filter(r => !asked.current!.includes(r.user_id)) : [];
+    asked.current = now;
+    if (!fresh.length) return;
+    toast(`${fresh[0]!.name || fresh[0]!.email || '누군가'}님이 여행 참여를 요청했어요. 우리 탭에서 승인해 주세요`);
+    buzz();
+  }, [requests.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const ready: Ready | null = trip && data ? { ...state, trip, data } : null;
   const myPoint = (): LngLat => gps.fix && gps.state === 'on' ? [gps.fix.longitude, gps.fix.latitude]
     : stage.get(myId)?.point ?? home;
@@ -443,6 +505,7 @@ export default function World() {
         <Sheet snap={shownSnap} onSnap={resize} bottom={tabBar} top={insets.top + 8} page={shownPanel}
           header={<SheetHeader panel={shownPanel} nearby={nearby} />}>
           <Panels panel={shownPanel} sharing={sharing} setSharing={setSharing} gpsOn={gpsOn} setGpsOn={switchGps}
+            together={together} setTogether={on => { setTogether(on); placePartners(gpsOn); }}
             partners={live.partners} />
         </Sheet>
         <TabBar tab={tab} onTab={setTab} bottom={insets.bottom}

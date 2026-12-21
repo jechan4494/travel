@@ -10,7 +10,7 @@ import { Account } from '@/features/auth/Account';
 import { configured } from '@/services/api';
 import { useSelection } from '@/stores/selection';
 import { useAdventure } from './useAdventure';
-import { Party } from './Party';
+import { JoinBox, Party } from './Party';
 import { PhotoView } from '@/features/collection/Photos';
 import { Summary } from '@/features/gamification/Summary';
 import { useNetworkState } from 'expo-network';
@@ -43,6 +43,7 @@ export default function TripList() {
         <Text style={{ color: c.muted }}>아직 등록한 여행이 없어요. 여행지와 날짜부터 정해 볼까요?</Text>
       </>}
       <Action title="새 여행 만들기" onPress={() => router.push('/trip/edit')} />
+      <JoinBox user={id} />
       <Party state={state} />
       {/* The trip on the map comes first and is unmistakable; the others are one tap from switching. */}
       {[...(query.data ?? [])].sort((a, b) => Number(b.id === state.trip?.id) - Number(a.id === state.trip?.id)).map(t => {
@@ -70,6 +71,10 @@ export default function TripList() {
               select(id, t.id);
               router.dismissTo('/');
             }} />
+            {id === t.owner_id && <Action secondary title="💌 파트너 초대 · 참여 요청 보기" onPress={() => {
+              select(id, t.id);
+              router.dismissTo({ pathname: '/', params: { tab: 'us', at: String(Date.now()) } });
+            }} />}
             {id === t.owner_id && <Action secondary title="여행 편집"
               onPress={() => router.push({ pathname: '/trip/edit', params: { trip: t.id } })} />}
           </View>

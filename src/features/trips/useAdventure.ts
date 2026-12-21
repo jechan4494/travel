@@ -31,6 +31,10 @@ export function useAdventure(explicit?: string) {
       const data = await api<Snapshot>('/trips/' + trip?.id + '/snapshot', { signal });
       return remember(key, data);
     },
+    // Realtime pushes changes when it can; polling is the fallback so a partner joining, arriving or
+    // recording shows up without a reload. Faster while the invite is still waiting. Visible tab only.
+    refetchInterval: q => !q.state.data ? false : q.state.data.members.length < 2 ? 4000 : 15000,
+    refetchOnWindowFocus: 'always',
   });
   const queue = useQuery({ queryKey: ['queue', key], queryFn: () => pending(key),
     initialData: () => pending(key), enabled: !!trip });

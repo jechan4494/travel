@@ -39,6 +39,9 @@ const S = {
 const seen = new Map();
 let invite = null;
 let joined = false;
+let requested = false;
+// With --invite she is not a member until she redeems the link.
+const partner = flags.includes('--invite') ? S.members.pop() : null;
 const log = [];
 function act({ request_id, operation, payload: p }) {
   if (seen.has(request_id)) return { ...seen.get(request_id), replayed: true };
@@ -187,13 +190,29 @@ const handler = async route => {
     return route.fulfill({ status: 200, contentType: 'image/png', body: png, headers: { 'access-control-allow-origin': '*' } });
   }
   if (/\/storage\/v1\/object\//.test(path)) return json(route, { Key: path, Id: randomUUID() });
+  // Joining is a request the owner approves (202612220001_join_requests.sql).
   if (/\/v1\/join$/.test(path) && !/\/rest\/v1/.test(path)) {
+    if (req.method() === 'GET') return json(route, userOf(req) === YOU && requested ? [{ trip_id: TRIP, name: trip.name, created_at: now() }] : []);
     const { code } = req.postDataJSON();
-    if (!invite || code !== invite) return json(route, { message: 'invalid invite' }, 400);
-    // Already a member (the inviter opening their own link): the join is rolled back and the code survives.
-    if (userOf(req) === ME) return json(route, { message: 'already a member' }, 409);
-    invite = null; joined = true;
-    return json(route, TRIP);
+    if (!invite || code !== invite) return json(route, { message: 'invalid invite' }, 403);
+    // Already a member (the inviter opening their own link): nothing changes and the code survives.
+    if (userOf(req) === ME || joined) return json(route, { message: 'already a member' }, 409);
+    requested = true;
+    return json(route, { trip_id: TRIP, name: trip.name, pending: true });
+  }
+  if (/\/v1\/trips\/[^/]+\/requests$/.test(path)) {
+    if (userOf(req) !== ME) return json(route, { message: 'owner only' }, 403);
+    return json(route, requested ? [{ user_id: YOU, email: 'bom@example.test', name: null, created_at: now() }] : []);
+  }
+  if (/\/v1\/trips\/[^/]+\/requests\/[^/]+$/.test(path)) {
+    if (userOf(req) !== ME || !requested) return json(route, { message: 'no such request' }, 409);
+    requested = false;
+    if (req.postDataJSON().accept) {
+      invite = null; joined = true;
+      if (partner) S.members.push(partner);
+      S.activity.unshift({ id: randomUUID(), user_id: YOU, action: 'join', created_at: now() });
+    }
+    return json(route, { accepted: !!req.postDataJSON().accept });
   }
   if (/^(.*)\/v1\/trips$/.test(path) && !/\/rest\/v1/.test(path)) return json(route, userOf(req) === YOU && !joined ? [] : [trip]);
   if (/\/v1\/trips\/[^/]+\/snapshot$/.test(path)) return json(route, S);
@@ -393,6 +412,12 @@ if (flow) {
   console.log('xp', S.xp, 'operations', log.join(','));
 }
 
+const partnerPair = () => page.evaluate(() => {
+  const actors = globalThis.__tripquest.stage.frame().actors;
+  const me = actors.find(a => a.me), you = actors.find(a => !a.me);
+  const m = (p, q) => Math.hypot((p[0] - q[0]) * 111320 * Math.cos(p[1] * Math.PI / 180), (p[1] - q[1]) * 111320);
+  return { mode: you.mode, stale: !!you.stale, apart: Math.round(m(me.point, you.point)) };
+});
 if (flags.includes('--places-gps')) {
   const trail = () => page.evaluate(() => {
     const src = globalThis.__tripquestMap?.getSource('trail');
@@ -451,16 +476,12 @@ if (flags.includes('--places-gps')) {
     const n = await trail();
     console.log('  trail points', n);
     if (n < 3) throw Error('GPS trail not drawn: ' + n);
-    // The partner is not sharing a location, so she walks beside me instead of staying behind.
+    // The partner shares no location and we did not say we are together: she is not drawn beside me,
+    // she stays faded where she last was.
     await page.waitForTimeout(3000);
-    const pair = await page.evaluate(() => {
-      const actors = globalThis.__tripquest.stage.frame().actors;
-      const me = actors.find(a => a.me), you = actors.find(a => !a.me);
-      const m = (p, q) => Math.hypot((p[0] - q[0]) * 111320 * Math.cos(p[1] * Math.PI / 180), (p[1] - q[1]) * 111320);
-      return { mode: you.mode, apart: Math.round(m(me.point, you.point)) };
-    });
+    const pair = await partnerPair();
     console.log('  partner', JSON.stringify(pair));
-    if (pair.mode !== 'follow' || pair.apart > 15) throw Error('partner did not walk with me: ' + JSON.stringify(pair));
+    if (pair.mode === 'follow' || !pair.stale || pair.apart < 30) throw Error('partner drawn beside me: ' + JSON.stringify(pair));
   });
   await shot('P4-near-arrival');
   await step('P5 record arrival from the real GPS prompt', async () => {
@@ -471,6 +492,19 @@ if (flags.includes('--places-gps')) {
     if (S.visits.length === before || v.simulated) throw Error('real visit not recorded');
   });
   await shot('P5-arrived');
+  await step('P5b "we are together" makes her walk beside me; off puts her back', async () => {
+    await page.getByRole('tab', { name: '우리' }).click();
+    await btn('지금 같이 있어요 (옆에서 같이 걷기)').click();
+    await context.setGeolocation({ latitude: 34.66868, longitude: 135.50215, accuracy: 12 });
+    await page.waitForTimeout(3500);
+    const near = await partnerPair();
+    if (near.mode !== 'follow' || near.stale || near.apart > 15) throw Error('partner did not walk with me: ' + JSON.stringify(near));
+    await btn('지금 같이 있어요 · 끄기').click();
+    await page.waitForTimeout(800);
+    const apart = await partnerPair();
+    if (apart.mode === 'follow' || !apart.stale || apart.apart < 30) throw Error('partner stayed beside me: ' + JSON.stringify(apart));
+    await page.getByRole('tab', { name: '지도' }).click();
+  });
   await step('P6 GPS off stops tracking', async () => {
     await btn('현재 위치 끄기').click();
     await btn('현재 위치 켜기 (실제 여행 모드)').waitFor({ timeout: 5000 });
@@ -530,18 +564,38 @@ if (flags.includes('--invite')) {
   });
   await gf.waitForTimeout(800);
   await gf.screenshot({ path: join(out, `${size}-I2-invited.png`) });
-  await step('I3 she logs in and lands in the shared trip', async () => {
+  await step('I3 she logs in: a join request goes out, the trip stays closed', async () => {
     await gf.evaluate(() => localStorage.setItem('e2e-mode', 'in'));
     await gf.reload({ waitUntil: 'load' });
-    // On failure, keep her screen: the step's own failure shot shows mine.
-    await gf.getByRole('button', { name: /여행 우리의 오사카/ }).waitFor({ timeout: 60000 })
+    for (let i = 0; i < 80 && !herDialogs.some(m => m.includes('참여 요청을 보냈어요')); i++) await gf.waitForTimeout(250);
+    if (!herDialogs.some(m => m.includes('참여 요청을 보냈어요'))) throw Error('no request message: ' + JSON.stringify(herDialogs));
+    if (!requested || joined) throw Error('should be a pending request');
+    await gf.getByText('참여 승인을 기다리는 중이에요').first().waitFor({ timeout: 20000 })
       .catch(async e => { await gf.screenshot({ path: join(out, `${size}-I3-her-failed.png`) }); throw e; });
-    for (let i = 0; i < 20 && !herDialogs.length; i++) await gf.waitForTimeout(250);
-    if (!joined) throw Error('join not called');
-    if (!herDialogs.some(m => m.includes('여행에 참여했어요'))) throw Error('no joined message: ' + JSON.stringify(herDialogs));
   });
-  await gf.waitForTimeout(2500);
+  await gf.screenshot({ path: join(out, `${size}-I3-waiting.png`) });
+  await step('I3a I see who is asking and approve', async () => {
+    await page.getByText('bom@example.test님이 여행 참여를 요청했어요', { exact: false }).first().waitFor({ timeout: 20000 });
+    await page.getByRole('tab', { name: '우리' }).click();
+    await page.getByText('참여 요청 1건').first().waitFor({ timeout: 10000 });
+    await page.getByText('bom@example.test', { exact: true }).first().waitFor({ timeout: 5000 });
+    await shot('I3a-request');
+    await btn('승인').click();
+    for (let i = 0; i < 20 && !joined; i++) await page.waitForTimeout(250);
+    if (!joined) throw Error('approve not sent');
+  });
+  await step('I3b she is let in at once, and my screen shows her without a reload', async () => {
+    for (let i = 0; i < 80 && !herDialogs.some(m => m.includes('참여가 승인됐어요')); i++) await gf.waitForTimeout(250);
+    if (!herDialogs.some(m => m.includes('참여가 승인됐어요'))) throw Error('no approved message: ' + JSON.stringify(herDialogs));
+    await gf.getByRole('button', { name: /여행 우리의 오사카/ }).waitFor({ timeout: 30000 });
+    await page.getByText('봄: 여행에 참여했어요', { exact: false }).first().waitFor({ timeout: 20000 });
+    await page.getByText('봄', { exact: true }).first().waitFor({ timeout: 5000 });
+    if (await page.getByText('초대 대기', { exact: true }).count()) throw Error('still waiting for the invite');
+    if (await page.getByText('참여 요청 1건').count()) throw Error('request card stayed');
+  });
+  await gf.waitForTimeout(1500);
   await gf.screenshot({ path: join(out, `${size}-I3-joined.png`) });
+  await shot('I3b-partner-joined');
   await step('I4 the same link cannot be used twice', async () => {
     const again = await her.newPage();
     const msgs = [];
