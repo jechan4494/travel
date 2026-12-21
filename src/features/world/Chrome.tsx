@@ -16,6 +16,7 @@ import { MapButton } from './ui';
 
 export type Hero = { id: string; name: string; model: Model; accent: string; me: boolean; live: boolean };
 export const TAB_HEIGHT = 58;
+const shortDate = (iso: string) => `${+iso.slice(5, 7)}.${+iso.slice(8, 10)}`;
 
 export function TopBar({ top, trip, heroes, level }: { top: number; trip: Trip | undefined; heroes: Hero[];
   level: { rank: number; fraction: number } | null }) {
@@ -33,8 +34,12 @@ export function TopBar({ top, trip, heroes, level }: { top: number; trip: Trip |
             alignItems: 'center' }}>
             <Text style={{ color: color.text, fontSize: 12, fontWeight: '900' }}>{trip ? tripDay(trip).replace(/\/\d+$/, '') : '여행'}</Text>
           </View>
-          <Text numberOfLines={1} style={{ color: color.text, ...type.heading, flexShrink: 1 }}>
-            {trip ? trip.name : game.me ? '여행을 골라 주세요' : 'TripQuest'}</Text>
+          <View style={{ flexShrink: 1, paddingVertical: 4 }}>
+            <Text numberOfLines={1} style={{ color: color.text, ...type.heading, lineHeight: 20 }}>
+              {trip ? trip.name : game.me ? '여행을 골라 주세요' : 'TripQuest'}</Text>
+            {trip && <Text numberOfLines={1} style={{ color: color.muted, fontSize: 12, fontWeight: '700', lineHeight: 16 }}>
+              {trip.city} · {shortDate(trip.start_date)}–{shortDate(trip.end_date)}</Text>}
+          </View>
           <Icon name="down" size={16} color={color.muted} />
         </Pressable>
         <View style={{ flex: 1 }} />

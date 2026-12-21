@@ -54,7 +54,12 @@ export function InviteJoiner() {
         // Offline or the server asleep: keep the invite and try again next launch.
         if (error instanceof ApiError && (error.status === 0 || error.status >= 500)) return;
         dropInvite();
-        notify('초대 링크를 쓸 수 없어요', '링크가 만료됐거나(24시간) 이미 사용됐을 수 있어요. 새 초대 링크를 받아 주세요.');
+        // 409: this account is already in the trip (often the inviter testing their own link). The join is
+        // rolled back, so the link itself stays valid for the partner.
+        if (error instanceof ApiError && error.status === 409) notify('이미 이 여행에 참여 중이에요',
+          '이 계정은 이미 이 여행의 멤버예요. 초대한 본인이 열어 본 거라면 괜찮아요. 링크는 그대로 살아 있으니 파트너에게 보내 주세요.');
+        else notify('초대 링크를 쓸 수 없어요',
+          '링크가 만료됐거나(24시간), 이미 사용됐거나, 초대한 사람이 새 링크를 만들어 이전 링크가 사라졌을 수 있어요. 새 초대 링크를 받아 주세요.');
       } finally {
         running.current = false;
       }
