@@ -113,7 +113,9 @@ export default function World() {
   }, [homeStage]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Members become the couple's characters; each starts where they last visited.
-  const placed = useRef('');
+  // Members already given a starting place on this trip. A partner who joins later gets theirs when they
+  // appear (stage.cast alone would put a new character right beside me).
+  const placed = useRef<{ trip: string; ids: Set<string> }>({ trip: '', ids: new Set() });
   useEffect(() => {
     const cast = data && me ? data.members.map((m, i) => {
       const look = avatarOf(m, i);
@@ -122,9 +124,11 @@ export default function World() {
     }) : [{ id: me || 'guest', name: '나', avatar: avatarOf(undefined, 0), who: 'boy' as const, me: true },
       { id: 'guest-partner', name: '여자친구', avatar: avatarOf(undefined, 1), who: 'girl' as const, me: false }];
     stage.cast(cast, home);
-    if (data && trip && placed.current !== trip.id) {
-      placed.current = trip.id;
+    if (data && trip) {
+      if (placed.current.trip !== trip.id) placed.current = { trip: trip.id, ids: new Set() };
       for (const m of data.members) {
+        if (placed.current.ids.has(m.user_id)) continue;
+        placed.current.ids.add(m.user_id);
         const spot = lastSpot(data, m.user_id);
         stage.place([m.user_id], spot ? [spot.lng, spot.lat] : m.user_id === me ? home : away);
       }
@@ -198,6 +202,10 @@ export default function World() {
     else if (hidden.length) toast(`${names}의 실제 위치는 몰라요. ${names}도 위치 공유를 켜면 지도에서 움직여요`);
   });
   const gpsOn = gps.on;
+  // A partner who joins while my location is on is not here unless we said so: fade them where they start.
+  useEffect(() => {
+    if (gpsOn) placePartners(true);
+  }, [data?.members.length, gpsOn]); // eslint-disable-line react-hooks/exhaustive-deps
   const switchGps = (on: boolean) => {
     if (on) { gps.start(); return; }
     gps.stop();

@@ -42,6 +42,13 @@ let joined = false;
 let requested = false;
 // With --invite she is not a member until she redeems the link.
 const partner = flags.includes('--invite') ? S.members.pop() : null;
+// ...and I have been somewhere (Osaka Castle), so "beside me" and "where she starts" differ.
+if (partner) {
+  S.places.push({ id: '44444444-4444-4444-8444-444444444444', label: null, favorite: false, google_id: null, name: '오사카성',
+    category: 'sight', lat: 34.6873, lng: 135.5262, osm_ref: 'osm:W:2001', created_by: ME, created_at: new Date().toISOString() });
+  S.visits.push({ id: randomUUID(), created_at: new Date().toISOString(), user_id: ME, saved_id: '44444444-4444-4444-8444-444444444444',
+    memo: '', manual: false, simulated: false });
+}
 const log = [];
 function act({ request_id, operation, payload: p }) {
   if (seen.has(request_id)) return { ...seen.get(request_id), replayed: true };
@@ -609,6 +616,10 @@ if (flags.includes('--invite')) {
     for (let i = 0; i < 40 && await page.getByText('초대 대기', { exact: true }).count(); i++) await page.waitForTimeout(250);
     if (await page.getByText('초대 대기', { exact: true }).count()) throw Error('still waiting for the invite');
     if (await page.getByText('참여 요청 1건').count()) throw Error('request card stayed');
+    // She joined while my map was open: her character starts at her own place, not beside mine.
+    const pair = await partnerPair();
+    console.log('  partner after join', JSON.stringify(pair));
+    if (pair.apart < 500) throw Error('new partner drawn beside me: ' + JSON.stringify(pair));
   });
   await gf.waitForTimeout(1500);
   await gf.screenshot({ path: join(out, `${size}-I3-joined.png`) });
