@@ -18,6 +18,7 @@ import { MapControls, SimControls, TabBar, TopBar, TAB_HEIGHT, type Hero } from 
 import { doneQuests, lastSpot, located, openQuests, stamps } from './dex';
 import { GameContext, rootOf, tabSnap as snapFor, useReward, useToast, type Game, type Goal, type Panel, type Tab, type Where } from './game';
 import { confirmAction } from '@/lib/dialog';
+import { ago, clearLocation, isFresh, storeLocation, useMemberLocations, type Spot } from './locations';
 import { iga } from '@/lib/korean';
 import { gpsMessage, useGps, useLiveShare } from './live';
 import type { MapPlace } from './map-types';
@@ -80,7 +81,12 @@ export default function World() {
   const setSharing = useCallback((on: boolean) => {
     remember(sharingKey, on);
     setSharingChoice(prev => ({ ...prev, [sharingKey]: on }));
-  }, [sharingKey]);
+    // Stopping sharing removes my last location from the server at once.
+    if (!on && trip) void clearLocation(trip.id).catch(() => {});
+  }, [sharingKey, trip]);
+  const lastStored = useRef(0);
+  const sharingRef = useRef(sharing);
+  useEffect(() => { sharingRef.current = sharing; if (!sharing) lastStored.current = 0; }, [sharing]);
 
   // Where the world opens: my last stamp, any saved place, the trip city, then Seoul.
   const [cities, setCities] = useState<Record<string, LngLat>>({});
@@ -153,12 +159,14 @@ export default function World() {
   const partnersRef = useRef(live.partners);
   useEffect(() => { partnersRef.current = live.partners; }, [live.partners]);
   /** Partners who are not sharing: beside me if we are together, else faded at their last known place. */
+  const spotsRef = useRef<Spot[]>([]);
   const placePartners = useCallback((gpsOn: boolean) => {
     if (!data) return;
     for (const m of data.members) {
       if (m.user_id === me || partnersRef.current.includes(m.user_id)) continue;
       const actor = stage.get(m.user_id);
       if (!actor) continue;
+      if (!togetherRef.current && spotsRef.current.some(s => s.user_id === m.user_id)) continue;
       if (!gpsOn) { stage.revive(m.user_id); continue; }
       if (togetherRef.current) { stage.revive(m.user_id); continue; }
       if (actor.stale) continue;
@@ -184,6 +192,10 @@ export default function World() {
     stage.gps(myId, point, fix.accuracy);
     placePartners(true);
     live.publish(point, fix.accuracy);
+    if (sharingRef.current && trip && Date.now() - lastStored.current > 60_000) {
+      lastStored.current = Date.now();
+      void storeLocation(trip.id, fix.latitude, fix.longitude, fix.accuracy ?? null).catch(() => { lastStored.current = 0; });
+    }
     // Real travel: entering the check-in radius of the destination (or any open quest place) offers arrival.
     if (data && (fix.accuracy ?? 0) <= Math.max(60, data.radius)) {
       const open = openQuests(data);
@@ -219,6 +231,29 @@ export default function World() {
     placePartners(false);
     setNearby(null);
   };
+  // Turning sharing on stores where I am right away, not only at the next fix.
+  const fixNow = gps.fix;
+  useEffect(() => {
+    if (!sharing || !trip || !fixNow || Date.now() - lastStored.current < 60_000) return;
+    lastStored.current = Date.now();
+    void storeLocation(trip.id, fixNow.latitude, fixNow.longitude, fixNow.accuracy ?? null).catch(() => { lastStored.current = 0; });
+  }, [sharing, trip, fixNow]);
+
+  // Apart: each partner stands at their last shared location (live broadcasts, when they arrive, win).
+  const apart = where === 'apart' && (data?.members.length ?? 0) > 1;
+  const spots = useMemberLocations(trip?.id, apart);
+  useEffect(() => {
+    spotsRef.current = apart ? spots.data ?? [] : [];
+    if (!apart || !data) return;
+    for (const spot of spots.data ?? []) {
+      if (live.partners.includes(spot.user_id) || !stage.get(spot.user_id)) continue;
+      const point: LngLat = [spot.lng, spot.lat];
+      if (isFresh(spot)) { stage.gps(spot.user_id, point); continue; }
+      stage.place([spot.user_id], point);
+      stage.lost(spot.user_id);
+    }
+  }, [apart, spots.data, live.partners, data, stage]);
+
   const partnerName = data ? data.members.filter(m => m.user_id !== me).map(m => member(data, m.user_id)).join(', ') || '파트너' : '파트너';
   /** Turn on my side of location sharing (and GPS, which it needs). */
   const shareMine = () => {
@@ -233,10 +268,21 @@ export default function World() {
       toast(gpsOn ? `${partnerName}도 내 옆에서 같이 걸어요` : `같이 다니는 중이에요. 내 위치를 켜면 둘이 함께 움직여요`);
       return;
     }
-    const ask = () => { live.ask(); toast(`${partnerName}에게도 위치 공유를 요청했어요. 상대가 동의하면 지도에 실제 위치가 보여요`); };
+    const ask = () => {
+      live.ask();
+      void spots.refetch().then(({ data: found }) => {
+        const spot = found?.[0];
+        if (!spot) { toast(`${partnerName}에게 위치 공유를 요청했어요. ${partnerName}이 동의하면 지도에 실제 위치가 보여요`); return; }
+        spotsRef.current = found!;
+        stage.place([spot.user_id], [spot.lng, spot.lat]);
+        if (!isFresh(spot)) stage.lost(spot.user_id);
+        focusOn([spot.lng, spot.lat], 13);
+        toast(`${member(data!, spot.user_id)} 위치(${ago(spot.at)})로 지도를 옮겼어요`);
+      });
+    };
     if (sharing && gpsOn) { ask(); return; }
     confirmAction('위치 공유에 동의할까요?',
-      `따로 있을 때는 둘 다 위치를 공유해야 서로 어디 있는지 보여요. 내 실제 위치가 ${partnerName}의 지도에만 실시간으로 보이고, 서버에는 저장되지 않아요. 우리 탭에서 언제든 끌 수 있어요.`,
+      `따로 있을 때는 둘 다 위치를 공유해야 서로 어디 있는지 보여요. 내 위치는 ${partnerName}에게만 보이고, 앱을 닫아도 보이도록 마지막 위치 1곳만 저장돼요. 공유를 끄면 바로 지워져요.`,
       () => { shareMine(); ask(); }, '동의하고 켜기');
   };
   useEffect(() => {
@@ -247,7 +293,7 @@ export default function World() {
       placePartners(gpsOn);
       if (sharing && gpsOn) { toast(`${iga(who)} 따로 있어요. 서로의 위치를 공유하는 중이에요`); return; }
       confirmAction(`${iga(who)} 서로 위치를 보자고 해요`,
-        `지금 따로 있대요. 동의하면 내 실제 위치가 ${who}의 지도에만 실시간으로 보이고, 서버에는 저장되지 않아요. 우리 탭에서 언제든 끌 수 있어요.`,
+        `지금 따로 있대요. 동의하면 내 위치가 ${who}에게만 보이고, 앱을 닫아도 보이도록 마지막 위치 1곳만 저장돼요. 공유를 끄면 바로 지워져요.`,
         () => { setSharing(true); if (!gpsOn) gps.start(); }, '동의하고 켜기');
     };
   });
@@ -385,7 +431,7 @@ export default function World() {
 
   const game: Game = {
     state, ready, me, stage, center, tab, goal, live: gpsOn,
-    where, chooseWhere, sharing, partners: live.partners,
+    where, chooseWhere, sharing, partners: live.partners, spots: apart ? spots.data ?? [] : [],
     open, setTab, focus: focusOn, toast, results,
     showResults: setResults,
     savedPlace: id => id ? data?.places.find(p => p.id === id) : undefined,

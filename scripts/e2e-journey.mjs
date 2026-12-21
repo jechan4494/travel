@@ -40,6 +40,9 @@ const seen = new Map();
 let invite = null;
 let joined = false;
 let requested = false;
+// Last shared locations (202612230001): 혜지 shared from Gumi three hours ago.
+const spots = new Map([[YOU, { user_id: YOU, lat: 36.1195, lng: 128.3446, accuracy: 20,
+  at: new Date(Date.now() - 3 * 3600_000).toISOString() }]]);
 // With --invite she is not a member until she redeems the link.
 const partner = flags.includes('--invite') ? S.members.pop() : null;
 // ...and I have been somewhere (Osaka Castle), so "beside me" and "where she starts" differ.
@@ -228,6 +231,12 @@ const handler = async route => {
     return json(route, { accepted: !!req.postDataJSON().accept });
   }
   if (/^(.*)\/v1\/trips$/.test(path) && !/\/rest\/v1/.test(path)) return json(route, userOf(req) === YOU && !joined ? [] : [trip]);
+  if (/\/v1\/trips\/[^/]+\/locations$/.test(path)) return json(route, [...spots.values()].filter(s => s.user_id !== userOf(req)));
+  if (/\/v1\/trips\/[^/]+\/location$/.test(path)) {
+    if (req.method() === 'DELETE') spots.delete(userOf(req));
+    else spots.set(userOf(req), { user_id: userOf(req), ...req.postDataJSON(), at: new Date().toISOString() });
+    return json(route, { ok: true });
+  }
   if (/\/v1\/trips\/[^/]+\/snapshot$/.test(path)) return json(route, S);
   if (/\/v1\/trips\/[^/]+\/actions$/.test(path)) {
     const r = act(req.postDataJSON(), userOf(req));
@@ -529,11 +538,20 @@ if (flags.includes('--places-gps')) {
     page.off('dialog', onDialog);
     if (!asked.some(m => m.includes('위치 공유에 동의할까요?'))) throw Error('no sharing consent: ' + JSON.stringify(asked));
     await btn('위치 공유 중지').waitFor({ timeout: 5000 });
-    await page.waitForTimeout(800);
+    // She is drawn at her last shared location (Gumi, three hours old: faded), and the map goes there.
+    await page.getByText('위치(3시간 전)로 지도를 옮겼어요', { exact: false }).first().waitFor({ timeout: 15000 });
     const apart = await partnerPair();
-    if (apart.mode === 'follow' || !apart.stale || apart.apart < 30) throw Error('partner stayed beside me: ' + JSON.stringify(apart));
+    console.log('  partner apart', JSON.stringify(apart));
+    if (apart.mode === 'follow' || !apart.stale || apart.apart < 300000) throw Error('partner not at her location: ' + JSON.stringify(apart));
+    await page.waitForTimeout(1500);
     await shot('P5b-apart');
+    // My own location was stored for her (sharing is on), and stopping sharing deletes it.
+    for (let i = 0; i < 20 && !spots.has(ME); i++) await page.waitForTimeout(250);
+    if (!spots.has(ME)) throw Error('my location not stored while sharing');
+    await page.getByRole('tab', { name: '우리' }).click();
     await btn('위치 공유 중지').click();
+    for (let i = 0; i < 20 && spots.has(ME); i++) await page.waitForTimeout(250);
+    if (spots.has(ME)) throw Error('my location kept after stopping');
     await page.getByRole('tab', { name: '지도' }).click();
   });
   await step('P6 GPS off stops tracking', async () => {

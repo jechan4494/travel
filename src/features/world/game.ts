@@ -6,6 +6,7 @@ import type { LngLat } from './motion';
 import type { Picked } from './places';
 import type { Stage } from './stage';
 import type { Snap } from './ui';
+import type { Spot } from './locations';
 
 export type Tab = 'map' | 'quests' | 'memories' | 'us';
 export const tabs: { id: Tab; label: string; icon: 'map' | 'flag' | 'memory' | 'heart' }[] = [
@@ -58,6 +59,8 @@ export type Game = {
   sharing: boolean;
   /** Partners whose live location I am receiving. */
   partners: string[];
+  /** Partners' last shared locations while we are apart. */
+  spots: Spot[];
   open: (panel: Panel, snap?: Snap) => void;
   setTab: (tab: Tab) => void;
   focus: (point: LngLat, zoom?: number) => void;

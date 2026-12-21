@@ -6,6 +6,7 @@ import { answerJoin, useJoinRequests } from '@/features/trips/joins';
 import { confirmAction, notify } from '@/lib/dialog';
 import { iga } from '@/lib/korean';
 import { member, type Avatar } from '@/types/adventure';
+import { ago } from '../locations';
 import { accents, avatarOf, models } from '../characters';
 import { useGame } from '../game';
 import { Btn, Card, Chip, Input, P, Row, g } from '../ui';
@@ -61,7 +62,7 @@ export function PartyPanel({ sharing, setSharing, gpsOn, setGpsOn }: {
       <P bold>위치</P>
       <P soft>실시간 GPS를 켜면 내 캐릭터가 실제 위치를 따라 움직여요. 목적지 이동 연출과는 따로 동작해요.</P>
       <Btn small tone={gpsOn ? 'mint' : 'plain'} label={gpsOn ? '실시간 GPS 끄기' : '실시간 GPS 켜기'} onPress={() => setGpsOn(!gpsOn)} />
-      <P soft>둘 다 위치 공유를 켜면 서로의 실제 위치가 지도에서 실시간으로 움직여요. 위치는 서버에 저장되지 않고, 끄면 바로 멈춰요. 공유가 2분 넘게 끊기면 마지막 위치에 흐리게 남아요.</P>
+      <P soft>둘 다 위치 공유를 켜면 서로의 실제 위치가 지도에서 움직여요. 앱을 닫아도 보이도록 마지막 위치 1곳만 저장되고(기록은 남지 않아요), 공유를 끄면 바로 지워져요. 오래된 위치는 흐리게 보여요.</P>
       <Btn small tone={sharing ? 'pink' : 'plain'} label={sharing ? '위치 공유 중지' : '위치 공유 동의하고 켜기'}
         onPress={() => setSharing(!sharing)} />
       {sharing && !gpsOn && <P soft>공유하려면 실시간 GPS도 켜 주세요.</P>}
@@ -151,6 +152,10 @@ export function WhereCard() {
         onPress={() => game.chooseWhere('apart')} />
     </Row>
     <P soft>{status}</P>
+    {game.where === 'apart' && game.spots.map(spot => <Row key={spot.user_id}>
+      <P soft>📍 {member(ready.data, spot.user_id)}의 마지막 위치 · {ago(spot.at)}</P>
+      <Btn small tone="plain" icon="locate" label="위치 보기" onPress={() => game.focus([spot.lng, spot.lat], 13)} />
+    </Row>)}
     {game.where === 'apart' && !game.sharing && <Btn small tone="pink" label="위치 공유 동의하고 켜기" onPress={() => game.chooseWhere('apart')} />}
   </Card>;
 }
