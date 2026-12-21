@@ -10,6 +10,6 @@ const faces: Record<Model, Record<Mood, Extra>> = {
 
 /** Pixel-art face from the couple's expression sheet, used for profiles and speech. */
 export function Portrait({ model, mood = 'basic', size = 40 }: { model: Model; mood?: Mood; size?: number }) {
-  return <Image accessibilityLabel={model === 'boy' ? '정찬 얼굴' : '여자친구 얼굴'} source={extras[faces[model][mood]]}
+  return <Image accessibilityLabel={model === 'boy' ? '찬이 얼굴' : '혜지 얼굴'} source={extras[faces[model][mood]]}
     style={{ width: size, height: size }} />;
 }

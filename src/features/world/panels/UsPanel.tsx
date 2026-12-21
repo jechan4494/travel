@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { Icon } from '@/components/Icon';
 import { level } from '@/features/gamification/rules';
 import { color, radius, spacing, type } from '@/theme/tokens';
-import type { Category } from '@/types/adventure';
+import { member, type Category } from '@/types/adventure';
 import { CharacterSprite } from '../CharacterSprite';
 import { challenges } from '../challenges';
 import { avatarOf } from '../characters';
@@ -42,7 +42,7 @@ export function UsPanel(props: Parameters<typeof PartyPanel>[0]) {
           return <View key={m.user_id} style={{ alignItems: 'center' }}>
             <CharacterSprite who={look.model} action={props.partners.includes(m.user_id) ? 'walk' : 'idle'}
               facing={i ? 'left' : 'right'} scale={0.62} />
-            <Text style={{ color: color.text, ...type.label }}>{m.nickname || (m.user_id === game.me ? '나' : '파트너')}</Text>
+            <Text style={{ color: color.text, ...type.label }}>{member(data, m.user_id)}</Text>
           </View>;
         })}
         {data.members.length < 2 && <View style={{ alignItems: 'center', opacity: 0.5 }}>

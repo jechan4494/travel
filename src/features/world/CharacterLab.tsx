@@ -28,7 +28,7 @@ export default function CharacterLab() {
           paddingVertical: 18, borderWidth: 2, borderColor: g.line }}>
           {(['boy', 'girl'] as const).map(who => <View key={who} style={{ alignItems: 'center', gap: 6 }}>
             <CharacterSprite who={who} action={action} facing={facing} scale={scale} />
-            <P bold>{who === 'boy' ? '정찬' : '여자친구'}</P>
+            <P bold>{who === 'boy' ? '찬이' : '혜지'}</P>
             <P soft>{sourceLabel[clip(who, action, facing).source]}</P>
           </View>)}
         </View>
@@ -57,7 +57,7 @@ export default function CharacterLab() {
 
         <Text style={{ fontFamily: font, fontSize: 18, color: g.ink }}>추가로 그리면 좋은 이미지</Text>
         {missingArt.map(m => <View key={m.what + m.who} style={{ backgroundColor: g.butterSoft, borderRadius: 12, padding: 10 }}>
-          <P bold>{m.who === 'both' ? '두 캐릭터' : m.who === 'boy' ? '정찬' : '여자친구'} · {m.what}</P>
+          <P bold>{m.who === 'both' ? '두 캐릭터' : m.who === 'boy' ? '찬이' : '혜지'} · {m.what}</P>
           <P soft>지금은: {m.now}</P>
         </View>)}
       </ScrollView>

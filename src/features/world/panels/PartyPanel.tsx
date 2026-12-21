@@ -5,7 +5,7 @@ import { inviteLink } from '@/features/trips/invite';
 import { answerJoin, useJoinRequests } from '@/features/trips/joins';
 import { confirmAction, notify } from '@/lib/dialog';
 import { iga } from '@/lib/korean';
-import type { Avatar } from '@/types/adventure';
+import { member, type Avatar } from '@/types/adventure';
 import { accents, avatarOf, models } from '../characters';
 import { useGame } from '../game';
 import { Btn, Card, Chip, Input, P, Row, g } from '../ui';
@@ -136,7 +136,7 @@ export function WhereCard() {
   const ready = game.ready;
   if (!ready || ready.data.members.length < 2) return null;
   const others = ready.data.members.filter(m => m.user_id !== game.me);
-  const name = others.map(m => m.nickname || '파트너').join(', ');
+  const name = others.map(m => member(ready.data, m.user_id)).join(', ');
   const seeing = others.some(m => game.partners.includes(m.user_id));
   const status = game.where === 'together' ? `${name}도 내 옆에서 같이 움직여요. 내 위치만 켜도 돼요.`
     : game.where === 'apart' ? seeing ? `${name}의 실제 위치를 받고 있어요.`

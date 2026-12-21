@@ -122,9 +122,9 @@ export default function World() {
     const cast = data && me ? data.members.map((m, i) => {
       const look = avatarOf(m, i);
       return { id: m.user_id, avatar: look, who: look.model, me: m.user_id === me,
-        name: m.nickname || (m.user_id === me ? '나' : '파트너') };
-    }) : [{ id: me || 'guest', name: '나', avatar: avatarOf(undefined, 0), who: 'boy' as const, me: true },
-      { id: 'guest-partner', name: '여자친구', avatar: avatarOf(undefined, 1), who: 'girl' as const, me: false }];
+        name: member(data, m.user_id) };
+    }) : [{ id: me || 'guest', name: '찬이', avatar: avatarOf(undefined, 0), who: 'boy' as const, me: true },
+      { id: 'guest-partner', name: '혜지', avatar: avatarOf(undefined, 1), who: 'girl' as const, me: false }];
     stage.cast(cast, home);
     if (data && trip) {
       if (placed.current.trip !== trip.id) placed.current = { trip: trip.id, ids: new Set() };
@@ -526,11 +526,11 @@ export default function World() {
   // Me first, then my partner.
   const heroes: Hero[] = data && me ? data.members.map((m, i) => {
     const look = avatarOf(m, i);
-    return { id: m.user_id, name: m.nickname || (m.user_id === me ? '나' : '파트너'), model: look.model, accent: look.accent,
+    return { id: m.user_id, name: member(data, m.user_id), model: look.model, accent: look.accent,
       me: m.user_id === me, live: live.partners.includes(m.user_id) };
   }).sort((a, b) => Number(b.me) - Number(a.me))
-    : [{ id: 'guest', name: '나', model: 'boy', accent: '#7FB3D5', me: true, live: false },
-      { id: 'guest-partner', name: '여자친구', model: 'girl', accent: '#FF8FAB', me: false, live: false }];
+    : [{ id: 'guest', name: '찬이', model: 'boy', accent: '#7FB3D5', me: true, live: false },
+      { id: 'guest-partner', name: '혜지', model: 'girl', accent: '#FF8FAB', me: false, live: false }];
   const tabBar = TAB_HEIGHT + insets.bottom;
   const topBar = insets.top + 108;
 
