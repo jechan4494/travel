@@ -4,35 +4,47 @@ import { confirmAction, notify } from '@/lib/dialog';
 import { useQueryClient } from '@tanstack/react-query';
 import { Card, Copy, Row } from '@/components/Adventure';
 import { Action, Field } from '@/components/Controls';
-import { api } from '@/services/api';
+import { codeFrom, inviteProblem, requestJoin, useMyRequests } from './joins';
 import { useSelection } from '@/stores/selection';
 import { useColors } from '@/stores/appearance';
 import { member } from '@/types/adventure';
 import type { Adventure } from './useAdventure';
 
-export function Party({ state }: { state: Adventure }) {
-  const [open, setOpen] = useState(false);
-  const [code, setCode] = useState('');
+/** Join someone's trip from a pasted link or code; shows requests still waiting for the owner. */
+export function JoinBox({ user }: { user: string }) {
+  const c = useColors();
+  const [text, setText] = useState('');
   const [joining, setJoining] = useState(false);
   const client = useQueryClient();
   const select = useSelection(s => s.select);
+  const waiting = useMyRequests().data ?? [];
+  const code = codeFrom(text);
   async function join() {
+    if (!code) return;
     setJoining(true);
     try {
-      const trip = await api<string>('/join', { method: 'POST', body: { code: code.trim() } });
-      select(state.id, trip);
-      await client.invalidateQueries({ queryKey: ['trips', state.id] });
-      setCode('');
-    } catch { notify('참여 실패', '연결과 코드 유효기간, 기존 참여 여부를 확인하세요.'); }
-    finally { setJoining(false); }
+      await requestJoin(code, user, client, select);
+      setText('');
+    } catch (error) {
+      const [title, body] = inviteProblem(error);
+      notify(title!, body);
+    } finally { setJoining(false); }
   }
+  return <Card>
+    {waiting.map(r => <Text key={r.trip_id} style={{ color: c.accent, fontWeight: '800' }}>
+      ⏳ 「{r.name}」 참여 승인을 기다리는 중이에요. 승인되면 바로 열려요.</Text>)}
+    <Copy title>초대받았나요?</Copy>
+    <Copy>파트너가 보낸 초대 링크나 코드를 붙여 넣으면 참여 요청이 가요. 상대가 승인하면 같은 여행에 들어가요. 요청하면 상대에게 내 이메일이 보여요.</Copy>
+    <Field label="초대 링크 또는 코드" value={text} onChangeText={setText} />
+    <Action title="참여 요청 보내기" disabled={joining || !code} onPress={join} />
+  </Card>;
+}
+
+export function Party({ state }: { state: Adventure }) {
+  const [open, setOpen] = useState(false);
   return <>
-    <Action secondary title={open ? '공동 여행 닫기' : '초대 코드로 참여 · 멤버 관리'} onPress={() => setOpen(!open)} />
-    {open && <Card>
-      <Field label="초대 코드" value={code} onChangeText={s => setCode(s.trim())} maxLength={20} />
-      <Action title="참여" disabled={joining || !/^[a-f0-9]{20}$/i.test(code)} onPress={join} />
-      <Members key={state.trip?.id} state={state} />
-    </Card>}
+    <Action secondary title={open ? '멤버 관리 닫기' : '멤버 관리 · 초대 코드'} onPress={() => setOpen(!open)} />
+    {open && <Card><Members key={state.trip?.id} state={state} /></Card>}
   </>;
 }
 
@@ -57,7 +69,7 @@ function Members({ state: { id, trip, data, busy, act } }: { state: Adventure })
       <Field label={'체크인 거리 · 현재 ' + data.radius + 'm (20~500)'} keyboardType="number-pad" value={radius} onChangeText={setRadius} />
       <Action title="거리 설정" disabled={busy || !Number.isInteger(+radius) || +radius < 20 || +radius > 500}
         onPress={() => act('options', { radius: +radius })} />
-      <Copy>새 코드를 발급하면 이전 코드는 만료됩니다. 24시간 동안 한 번만 사용할 수 있어요.</Copy>
+      <Copy>새 코드를 발급하면 이전 코드는 만료됩니다. 24시간 동안 쓸 수 있고, 상대가 참여 요청을 보내면 내가 승인해야 들어와요.</Copy>
       <Action title="초대 코드 발급" disabled={busy} onPress={async () => setCode((await act('invite'))?.code ?? '')} />
       {!!code && <Text selectable style={{ color: c.ink, fontSize: 18 }}>{code}</Text>}
     </>}

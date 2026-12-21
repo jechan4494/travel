@@ -177,7 +177,7 @@ export function Panels(props: Parameters<typeof PanelBody>[0]) {
 }
 
 function PanelBody({ panel, ...live }: { panel: Panel; sharing: boolean; setSharing: (on: boolean) => void;
-  gpsOn: boolean; setGpsOn: (on: boolean) => void; partners: string[] }) {
+  gpsOn: boolean; setGpsOn: (on: boolean) => void; partners: string[]; together: boolean; setTogether: (on: boolean) => void }) {
   switch (panel.type) {
     case 'home': return <HomePanel />;
     case 'search': return <SearchPanel />;

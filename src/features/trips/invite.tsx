@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { useUser } from '@/features/auth/user';
 import { notify } from '@/lib/dialog';
-import { ApiError, api } from '@/services/api';
+import { ApiError } from '@/services/api';
+import { inviteProblem, requestJoin } from './joins';
 import { read, remember } from '@/services/offline';
 import { useSelection } from '@/stores/selection';
 
@@ -26,7 +27,7 @@ export function holdInvite(code: string) {
 export function pendingInvite() { const code = read<string>(KEY); return validCode(code) ? code : null; }
 export function dropInvite() { remember(KEY, undefined); }
 
-/** Once someone is logged in with a held invite, join that trip and open it. Mounted for signed-in users only. */
+/** Once someone is logged in with a held invite, ask to join that trip (the owner approves). Signed-in users only. */
 export function InviteJoiner() {
   const user = useUser();
   const client = useQueryClient();
@@ -45,21 +46,14 @@ export function InviteJoiner() {
     running.current = true;
     void (async () => {
       try {
-        const trip = await api<string>('/join', { method: 'POST', body: { code } });
+        await requestJoin(code, user, client, select);
         dropInvite();
-        select(user, trip);
-        await client.invalidateQueries({ queryKey: ['trips', user] });
-        notify('여행에 참여했어요', '이제 둘이 같은 지도와 퀘스트를 함께 써요.');
       } catch (error) {
         // Offline or the server asleep: keep the invite and try again next launch.
         if (error instanceof ApiError && (error.status === 0 || error.status >= 500)) return;
         dropInvite();
-        // 409: this account is already in the trip (often the inviter testing their own link). The join is
-        // rolled back, so the link itself stays valid for the partner.
-        if (error instanceof ApiError && error.status === 409) notify('이미 이 여행에 참여 중이에요',
-          '이 계정은 이미 이 여행의 멤버예요. 초대한 본인이 열어 본 거라면 괜찮아요. 링크는 그대로 살아 있으니 파트너에게 보내 주세요.');
-        else notify('초대 링크를 쓸 수 없어요',
-          '링크가 만료됐거나(24시간), 이미 사용됐거나, 초대한 사람이 새 링크를 만들어 이전 링크가 사라졌을 수 있어요. 새 초대 링크를 받아 주세요.');
+        const [title, body] = inviteProblem(error);
+        notify(title!, body);
       } finally {
         running.current = false;
       }

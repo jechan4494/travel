@@ -65,7 +65,11 @@ begin
    raise exception 'outsider wrote a record';
  exception when insufficient_privilege then null;
  end;
+ -- Joining is a request the owner approves (202612220001).
  perform public.redeem_invite(code);
+ perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000021',true);
+ perform public.answer_join(t,'00000000-0000-4000-8000-000000000022',true);
+ perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000022',true);
  s:=public.trip_snapshot(t);
  if not (s->'badges' ? '함께라서') then raise exception 'shared achievement not given to partner: %', s->'badges'; end if;
  if s ? 'badges' and s->'badges' ? '첫 기록' then raise exception 'personal badge leaked to partner'; end if;

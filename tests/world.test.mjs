@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ARRIVE_MS, JOY_MS, bearing, facing, glide, measure, metres, plan, sample, sideBySide, straight, walked }
   from '../src/features/world/motion.ts';
-import { fromOsm, fromPhoton, fromTile, tileRef } from '../src/features/world/places.ts';
+import { fromNominatim, fromOsm, fromPhoton, fromTile, hasHangul, languageOf, mergeResults, tileRef } from '../src/features/world/places.ts';
 import { byDay, currentQuest, dex, doneQuests, lastSpot, openQuests, stamps, teamGoals, timeline } from '../src/features/world/dex.ts';
 import { avatarOf } from '../src/features/world/characters.ts';
 import { actions, clip, facingFor, facings, missingArt, rowOf } from '../src/features/world/character-anim.ts';
@@ -258,4 +258,24 @@ test('추억은 날짜별로 최신순 묶음이 된다', () => {
   assert.ok(days[0].day > days[1].day);
   assert.equal(days.flatMap(d => d.records).length, data.experiences.length);
   assert.ok(days[1].records[0].visited_at >= days[1].records.at(-1).visited_at);
+});
+
+test('한국어 검색: Nominatim 한국어 이름, 여행 국가 언어, 결과 합치기', () => {
+  const castle = fromNominatim({ lat: '34.6873', lon: '135.5262', name: '오사카성;오사카 성', osm_type: 'way', osm_id: 1,
+    category: 'historic', type: 'castle', namedetails: { name: '大阪城', 'name:ko': '오사카성;오사카 성' },
+    address: { suburb: '中央区', city: '大阪市', country: '일본' } });
+  assert.equal(castle.name, '오사카성');
+  assert.equal(castle.osm_ref, 'osm:W:1');
+  assert.equal(castle.category, 'sight');
+  assert.match(castle.address, /大阪城/);
+  assert.equal(fromNominatim({ lat: 'x', lon: '1', name: 'a' }), null);
+  assert.equal(languageOf('일본'), 'ja');
+  assert.equal(languageOf('대만'), 'zh-TW');
+  assert.equal(languageOf('미국'), 'en');
+  assert.ok(hasHangul('도톤보리') && !hasHangul('道頓堀'));
+  const same = { name: '大阪城', category: 'sight', lat: 34.6873, lng: 135.5262, osm_ref: 'osm:W:1', address: '' };
+  const near = { name: '大阪城', category: 'sight', lat: 34.6875, lng: 135.5264, osm_ref: null, address: '' };
+  const other = { name: '道頓堀', category: 'sight', lat: 34.6687, lng: 135.5013, osm_ref: 'osm:N:2', address: '' };
+  const merged = mergeResults([[castle], [same, near, other]]);
+  assert.deepEqual(merged.map(r => r.name), ['오사카성', '道頓堀'], '같은 장소는 한국어 이름 하나만');
 });

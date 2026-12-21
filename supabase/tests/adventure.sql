@@ -57,7 +57,11 @@ begin
    perform public.trip_snapshot(t); raise exception 'snapshot leaked';
  exception when insufficient_privilege then null;
  end;
+ -- Redeeming files a join request; the owner approves it (202612220001, join_requests.sql).
  perform public.redeem_invite(code);
+ perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000011',true);
+ perform public.answer_join(t,'00000000-0000-4000-8000-000000000012',true);
+ perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000012',true);
  begin
    perform public.redeem_invite(code); raise exception 'code reused';
  exception when insufficient_privilege then null;

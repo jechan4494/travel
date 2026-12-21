@@ -56,3 +56,22 @@ class Routes(TestCase):
         self.assertEqual(self.client.get("/v1/trips").json(), [data])
         for patch in [{"owner_id": "x"}, {"end_date": "2027-01-01"}, {"timezone": "invalid/zone"}]:
             self.assertEqual(self.client.post("/v1/trips", json=data | patch).status_code, 422)
+
+    def test_join_requests(self):
+        db = Mock()
+        app.dependency_overrides[authenticated] = lambda: db
+        trip, user = "7f6a3016-ccfa-4cd2-8989-1fa057bcd441", "00000000-0000-4000-8000-000000000052"
+        db.call.return_value = {"pending": True}
+        self.assertEqual(self.client.post("/v1/join", json={"code": "0123456789abcdefabcd"}).json(), {"pending": True})
+        db.call.assert_called_with("POST", "rpc/redeem_invite", body={"code": "0123456789abcdefabcd"})
+        self.client.get("/v1/join")
+        db.call.assert_called_with("POST", "rpc/my_join_requests", body={})
+        self.client.get(f"/v1/trips/{trip}/requests")
+        db.call.assert_called_with("POST", "rpc/join_requests", body={"target": trip})
+        self.client.post(f"/v1/trips/{trip}/requests/{user}", json={"accept": True})
+        db.call.assert_called_with("POST", "rpc/answer_join", body={"target": trip, "requester": user, "accept": True})
+        db.call.reset_mock()
+        for body in [{}, {"accept": "yes"}, {"accept": True, "extra": 1}]:
+            self.assertEqual(self.client.post(f"/v1/trips/{trip}/requests/{user}", json=body).status_code, 422)
+        self.assertEqual(self.client.post(f"/v1/trips/{trip}/requests/not-a-uuid", json={"accept": True}).status_code, 422)
+        db.call.assert_not_called()

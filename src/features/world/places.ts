@@ -65,6 +65,59 @@ export function fromPhoton(feature: PhotonFeature): (Picked & { address: string 
   };
 }
 
+type NominatimRow = { lat?: unknown; lon?: unknown; name?: unknown; display_name?: unknown; osm_type?: unknown;
+  osm_id?: unknown; category?: unknown; type?: unknown; namedetails?: Record<string, unknown> | null;
+  address?: Record<string, unknown> | null };
+
+/** A Nominatim search hit (asked with accept-language=ko, so the name is Korean where OSM has one). */
+export function fromNominatim(row: NominatimRow): (Picked & { address: string }) | null {
+  const lat = Number(row.lat), lng = Number(row.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const names = row.namedetails ?? {};
+  const name = [names['name:ko'], row.name, names.name, typeof row.display_name === 'string' ? row.display_name.split(',')[0] : null]
+    .find((v): v is string => typeof v === 'string' && !!v.trim());
+  if (!name) return null;
+  // OSM keeps alternatives as "오사카성;오사카 성": show the first.
+  const shown = name.split(';')[0]!.trim() || name.trim();
+  const type = ({ node: 'N', way: 'W', relation: 'R' } as Record<string, string>)[String(row.osm_type)];
+  const id = typeof row.osm_id === 'number' && Number.isSafeInteger(row.osm_id) ? row.osm_id : null;
+  const a = row.address ?? {};
+  const local = typeof names.name === 'string' && names.name.trim() !== shown ? names.name.trim() : '';
+  return {
+    name: shown.slice(0, 80),
+    category: fromOsm(String(row.category ?? ''), String(row.type ?? '')),
+    lat, lng,
+    osm_ref: type && id ? `osm:${type}:${id}` : null,
+    address: [local, a.road, a.suburb ?? a.city_district, a.city ?? a.town ?? a.village, a.country]
+      .filter(v => typeof v === 'string' && v.trim()).join(' · '),
+  };
+}
+
+/** Language of the trip's country, for translating a Korean search (Photon finds local and English names). */
+const countryLanguage: [RegExp, string][] = [
+  [/일본|japan/i, 'ja'], [/대만|타이완|taiwan|홍콩|hong ?kong|마카오|macau/i, 'zh-TW'], [/중국|china/i, 'zh-CN'],
+  [/태국|thai/i, 'th'], [/베트남|viet/i, 'vi'], [/프랑스|france/i, 'fr'], [/스페인|spain/i, 'es'], [/독일|german/i, 'de'],
+  [/이탈리아|ital/i, 'it'], [/인도네시아|발리|indonesia/i, 'id'],
+];
+export function languageOf(country: string | undefined) {
+  return countryLanguage.find(([re]) => re.test(country ?? ''))?.[1] ?? 'en';
+}
+export const hasHangul = (text: string) => /[\u3131-\u318E\uAC00-\uD7A3]/.test(text);
+
+/**
+ * Merge results from several searches: first source wins on the same OSM object, and a result
+ * within 60 m of one already kept with no OSM id of its own is the same place.
+ */
+export function mergeResults<T extends Picked>(lists: T[][], limit = 15): T[] {
+  const kept: T[] = [];
+  const close = (a: Picked, b: Picked) => Math.abs(a.lat - b.lat) < 0.00055 && Math.abs(a.lng - b.lng) < 0.00065;
+  for (const list of lists) for (const row of list) {
+    if (row.osm_ref ? kept.some(k => k.osm_ref === row.osm_ref) : kept.some(k => close(k, row))) continue;
+    kept.push(row);
+  }
+  return kept.slice(0, limit);
+}
+
 /** Stable reference for a tile POI. Tiles do not always carry OSM ids, so fall back to the spot itself. */
 export function tileRef(id: unknown, name: string, lat: number, lng: number) {
   if (typeof id === 'number' && Number.isSafeInteger(id) && id > 0) return 'tile:' + id;

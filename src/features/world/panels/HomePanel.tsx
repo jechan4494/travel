@@ -16,11 +16,14 @@ import { scene } from '../sprite-assets';
 import { QuestThumb } from './QuestThumb';
 import { Btn, Card, P, Pill, Row, Section } from '../ui';
 import { NextStep } from './Panels';
+import { JoinRequests } from './PartyPanel';
+import { useMyRequests } from '@/features/trips/joins';
 
 /** Map tab, expanded: today's plan, where to go next and the current destination. */
 export function HomePanel() {
   const game = useGame();
   const { me, ready, state } = game;
+  const waiting = useMyRequests().data ?? [];
   if (!cloud || !configured) return <Card tone="butter">
     <P bold>서버 연결 설정이 필요해요</P>
     <P soft>.env의 Supabase 주소·공개 키와 FastAPI 주소(EXPO_PUBLIC_API_URL)를 확인하세요.</P>
@@ -37,7 +40,10 @@ export function HomePanel() {
     </View>}
     <Account />
   </>;
-  if (!state.trip) return <Card tone="mint">
+  if (!state.trip) return waiting.length ? <Card tone="butter">
+    <P bold>참여 승인을 기다리는 중이에요</P>
+    <P soft>{waiting.map(r => `「${r.name}」`).join(', ')} 여행을 만든 사람이 승인하면 바로 열려요. 이 화면을 열어 두면 자동으로 들어가요.</P>
+  </Card> : <Card tone="mint">
     <P bold>첫 여행을 시작해요</P>
     <P soft>여행을 만들거나, 파트너가 보낸 초대 링크를 열면 같은 여행으로 들어가요.</P>
     <Btn label="여행 만들기 · 참여하기" icon="plus" onPress={() => router.push('/trips')} />
@@ -64,6 +70,7 @@ export function HomePanel() {
   }
 
   return <>
+    <JoinRequests />
     <Row style={{ flexWrap: 'nowrap' }}>
       <Pill label={game.live ? '실제 여행 모드' : '여행 계획 모드'} tone={game.live ? 'secondary' : 'accent'}
         icon={game.live ? 'locate' : 'route'} />

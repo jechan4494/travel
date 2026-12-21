@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Pressable, Share, Text } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import { inviteLink } from '@/features/trips/invite';
+import { answerJoin, useJoinRequests } from '@/features/trips/joins';
+import { confirmAction, notify } from '@/lib/dialog';
 import type { Avatar } from '@/types/adventure';
 import { accents, avatarOf, models } from '../characters';
 import { useGame } from '../game';
@@ -28,8 +31,9 @@ function Swatches({ colors, value, onChange, label }: { colors: string[]; value:
   </Row>;
 }
 
-export function PartyPanel({ sharing, setSharing, gpsOn, setGpsOn, partners }: {
+export function PartyPanel({ sharing, setSharing, gpsOn, setGpsOn, partners, together, setTogether }: {
   sharing: boolean; setSharing: (on: boolean) => void; gpsOn: boolean; setGpsOn: (on: boolean) => void; partners: string[];
+  together: boolean; setTogether: (on: boolean) => void;
 }) {
   const game = useGame();
   const ready = game.ready;
@@ -57,11 +61,17 @@ export function PartyPanel({ sharing, setSharing, gpsOn, setGpsOn, partners }: {
       <P bold>위치</P>
       <P soft>실시간 GPS를 켜면 내 캐릭터가 실제 위치를 따라 움직여요. 목적지 이동 연출과는 따로 동작해요.</P>
       <Btn small tone={gpsOn ? 'mint' : 'plain'} label={gpsOn ? '실시간 GPS 끄기' : '실시간 GPS 켜기'} onPress={() => setGpsOn(!gpsOn)} />
-      <P soft>평소엔 한 사람만 위치를 켜도 돼요. 공유하지 않는 사람의 캐릭터는 위치를 켠 사람 옆에서 같이 걸어요.</P>
-      <P soft>따로 다닐 때는 둘 다 위치 공유를 켜면 각자 실제 위치가 보여요. 위치는 서버에 저장되지 않고, 끄면 바로 멈춰요. 공유가 2분 넘게 끊기면 마지막 위치에 흐리게 남아요.</P>
+      <P soft>둘 다 위치 공유를 켜면 서로의 실제 위치가 지도에서 실시간으로 움직여요. 위치는 서버에 저장되지 않고, 끄면 바로 멈춰요. 공유가 2분 넘게 끊기면 마지막 위치에 흐리게 남아요.</P>
       <Btn small tone={sharing ? 'pink' : 'plain'} label={sharing ? '위치 공유 중지' : '위치 공유 동의하고 켜기'}
         onPress={() => setSharing(!sharing)} />
       {sharing && !gpsOn && <P soft>공유하려면 실시간 GPS도 켜 주세요.</P>}
+      {ready.data.members.length > 1 && <>
+        <P soft>{partners.length ? '파트너의 실제 위치를 받고 있어요.'
+          : together ? '파트너 캐릭터가 내 옆에서 같이 걸어요. 따로 있다면 꺼 주세요.'
+          : '파트너가 위치를 공유하지 않으면 마지막으로 간 곳에 흐리게 보여요. 지금 함께 있다면 켜 주세요.'}</P>
+        <Btn small tone={together ? 'mint' : 'plain'} icon="heart"
+          label={together ? '지금 같이 있어요 · 끄기' : '지금 같이 있어요 (옆에서 같이 걷기)'} onPress={() => setTogether(!together)} />
+      </>}
     </Card>
 
     {owner && ready.data.members.length > 1 && <InviteCard />}
@@ -77,7 +87,7 @@ export function InviteCard({ lead }: { lead?: boolean }) {
   const { trip, busy, act } = ready;
   return <Card tone={lead ? 'pink' : undefined}>
     <P bold>{lead ? '여자친구·남자친구를 초대해요' : '파트너 초대'}</P>
-    <P soft>링크를 보내면 상대가 열어서 가입하거나 로그인하는 순간 이 여행에 들어와요. 링크는 24시간 동안 한 번만 쓸 수 있고, 새로 만들면 이전 링크는 사라져요.</P>
+    <P soft>링크를 보내면 상대가 열어서 가입하거나 로그인한 뒤 참여 요청을 보내요. 여기서 상대 이메일을 확인하고 승인하면 이 여행에 들어와요. 링크는 24시간 동안 쓸 수 있고, 새로 만들면 이전 링크는 사라져요.</P>
     <Btn tone={lead ? 'pink' : 'butter'} small={!lead} icon="share" label={code ? '새 초대 링크 만들기' : '초대 링크 만들기'} disabled={busy}
       onPress={async () => {
         const next = (await act('invite'))?.code ?? '';
@@ -89,5 +99,39 @@ export function InviteCard({ lead }: { lead?: boolean }) {
       <Btn small tone="plain" icon="share" label="링크 다시 보내기" onPress={() => void sendInvite(trip.name, inviteLink(code))} />
       <P soft>앱에서 직접 넣을 코드: {code}</P>
     </>}
+  </Card>;
+}
+
+/** Owner only: people asking to join, each with approve and decline. Nothing when there are none. */
+export function JoinRequests() {
+  const game = useGame();
+  const client = useQueryClient();
+  const ready = game.ready;
+  const owner = !!ready && ready.trip.owner_id === game.me;
+  const requests = useJoinRequests(ready?.trip.id, owner, (ready?.data.members.length ?? 0) < 2);
+  const [busy, setBusy] = useState(false);
+  if (!ready || !owner || !requests.data?.length) return null;
+  const trip = ready.trip;
+  async function answer(user: string, accept: boolean) {
+    setBusy(true);
+    try {
+      await answerJoin(client, game.me, trip.id, user, accept);
+      game.toast(accept ? '승인했어요. 이제 같은 여행이에요!' : '요청을 거절했어요');
+    } catch { notify('처리하지 못했어요', '이미 처리된 요청이거나 연결이 끊겼어요. 잠시 후 다시 확인해 주세요.'); }
+    finally { setBusy(false); }
+  }
+  return <Card tone="butter">
+    <P bold>참여 요청 {requests.data.length}건</P>
+    <P soft>아는 사람인지 이메일을 확인하고 승인해요. 승인하면 이 여행의 지도, 퀘스트, 기록을 함께 써요.</P>
+    {requests.data.map(r => <Card key={r.user_id}>
+      {!!r.name && <P bold>{r.name}</P>}
+      <Text selectable style={{ color: g.ink, fontSize: 16, fontWeight: '800' }}>{r.email ?? '이메일 없음'}</Text>
+      <Row>
+        <Btn grow small tone="pink" icon="check" label="승인" disabled={busy} onPress={() => void answer(r.user_id, true)} />
+        <Btn grow small tone="plain" label="거절" disabled={busy}
+          onPress={() => confirmAction('요청을 거절할까요?', `${r.email ?? '이 사람'}은 이 여행에 들어오지 못해요.`,
+            () => void answer(r.user_id, false), '거절')} />
+      </Row>
+    </Card>)}
   </Card>;
 }

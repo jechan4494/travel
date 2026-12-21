@@ -24,6 +24,14 @@ begin
  if found then raise exception 'cross-user delete leak'; end if;
 end $$;
 select public.redeem_invite('0123456789abcdefabcd');
+-- A request alone grants nothing; the owner approves it (202612220001).
+do $$
+begin
+ if exists(select 1 from public.trips where id=current_setting('test.trip')::uuid) then raise exception 'pending request can read'; end if;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+select public.answer_join(current_setting('test.trip')::uuid,'00000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
 do $$
 begin
  if not exists(select 1 from public.trips where id=current_setting('test.trip')::uuid) then raise exception 'shared member cannot read'; end if;
