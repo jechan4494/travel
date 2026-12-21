@@ -30,7 +30,7 @@ export function useTrips() {
   });
   const save = useMutation({
     mutationFn: async ({ draft, current }: { draft: Draft | null; current?: Trip }) => {
-      if (draft && validate(draft)) throw Error('invalid');
+      if (draft && validate(draft, undefined, current?.start_date)) throw Error('invalid');
       if (!id) throw Error('authentication required');
       if (current) {
         await api(`/trips/${current.id}?revision=${current.revision}`, {

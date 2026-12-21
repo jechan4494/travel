@@ -231,6 +231,10 @@ const handler = async route => {
     return json(route, { accepted: !!req.postDataJSON().accept });
   }
   if (/^(.*)\/v1\/trips$/.test(path) && !/\/rest\/v1/.test(path)) return json(route, userOf(req) === YOU && !joined ? [] : [trip]);
+  if (path.endsWith('/v1/trips/' + TRIP) && req.method() === 'PUT') {
+    Object.assign(trip, req.postDataJSON(), { revision: trip.revision + 1 });
+    return json(route, trip);
+  }
   if (/\/v1\/trips\/[^/]+\/locations$/.test(path)) return json(route, [...spots.values()].filter(s => s.user_id !== userOf(req)));
   if (/\/v1\/trips\/[^/]+\/location$/.test(path)) {
     if (req.method() === 'DELETE') spots.delete(userOf(req));
@@ -439,6 +443,18 @@ if (flow) {
   });
   await shot('17-trips');
   await page.getByRole('button', { name: /지도로 돌아가기/ }).click();
+  await step('14 rename the trip while it is under way', async () => {
+    await page.getByRole('tab', { name: '우리' }).click();
+    await btn('여행 이름 바꾸기').click();
+    const name = page.getByRole('textbox', { name: '여행 이름', exact: true });
+    await name.waitFor({ timeout: 15000 });
+    if (await name.inputValue() !== '우리의 오사카') throw Error('current name not filled in');
+    await btn('찬이♥혜지 오사카').click();
+    await btn('저장').click();
+    await page.getByRole('button', { name: /여행 찬이♥혜지 오사카/ }).waitFor({ timeout: 15000 });
+    if (trip.name !== '찬이♥혜지 오사카') throw Error('name not saved: ' + trip.name);
+  });
+  await shot('18-renamed');
   console.log('xp', S.xp, 'operations', log.join(','));
 }
 

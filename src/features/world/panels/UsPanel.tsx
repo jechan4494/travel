@@ -111,6 +111,8 @@ export function UsPanel(props: Parameters<typeof PartyPanel>[0]) {
     </Section>
     <Row>
       <Btn small tone="plain" icon="map" label="여행 바꾸기" onPress={() => router.push('/trips')} />
+      {trip.owner_id === game.me && <Btn small tone="plain" icon="edit" label="여행 이름 바꾸기"
+        onPress={() => router.push({ pathname: '/trip/edit', params: { trip: trip.id } })} />}
       <Btn small tone="plain" icon="settings" label="설정 · 계정" onPress={() => router.push('/settings')} />
     </Row>
   </>;

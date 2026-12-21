@@ -25,6 +25,11 @@ test('여행 시작일은 오늘 또는 이후만 허용', () => {
   assert.match(validate(draft, '2028-03-01'), /오늘 또는 이후/);
 });
 
+test('이미 시작한 여행은 시작일을 그대로 두면 이름을 바꿀 수 있다', () => {
+  assert.equal(validate({ ...draft, name: '우리의 첫 여행' }, '2028-03-01', draft.start_date), null);
+  assert.match(validate({ ...draft, start_date: '2028-02-28' }, '2028-03-01', draft.start_date), /오늘 또는 이후/);
+});
+
 test('기기가 인식하지 못하는 시간대여도 목록에서 상태를 표시한다', () => {
   assert.equal(status({ ...draft, timezone: 'invalid/zone' }), '시간대 확인 필요');
 });

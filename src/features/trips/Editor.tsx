@@ -9,7 +9,10 @@ import { useColors } from '@/stores/appearance';
 import { useTrips } from './useTrips';
 import { localDate, validate, type Draft, type Trip } from './model';
 
-const tripNames = ['자유 여행', '가족 여행', '친구 여행', '혼자 여행', '신혼 여행', '출장'];
+/** Name ideas for a couple's trip to `city`. */
+const nameIdeas = (city: string) => city
+  ? [`우리의 ${city}`, `${city} 데이트`, `찬이♥혜지 ${city}`, `${city} 기념일 여행`]
+  : ['우리의 첫 여행', '기념일 여행', '신혼 여행', '주말 데이트'];
 const destinations = [
   { country: '일본', cities: [
     { name: '도쿄', timezone: 'Asia/Tokyo' }, { name: '오사카', timezone: 'Asia/Tokyo' },
@@ -86,7 +89,6 @@ function Form({ current }: { current?: Trip }) {
     start_date: current?.start_date ?? '', end_date: current?.end_date ?? '',
     timezone: current?.timezone ?? deviceTimezone(),
   });
-  const [customName, setCustomName] = useState(Boolean(current?.name && !tripNames.includes(current.name)));
   const [customCountry, setCustomCountry] = useState(Boolean(current?.country && !knownCountry));
   const [customCity, setCustomCity] = useState(Boolean(current?.city &&
     !knownCountry?.cities.some(item => item.name === current.city)));
@@ -121,8 +123,9 @@ function Form({ current }: { current?: Trip }) {
   }
 
   function write(remove: boolean) {
-    const clean = { ...draft, name: draft.name.trim(), country: draft.country.trim(), city: draft.city.trim() };
-    const problem = !remove && validate(clean);
+    const city = draft.city.trim();
+    const clean = { ...draft, name: draft.name.trim() || (city ? `우리의 ${city}` : ''), country: draft.country.trim(), city };
+    const problem = !remove && validate(clean, today, current?.start_date);
     if (problem) return setError(problem);
     setError('');
     void save.mutateAsync({ draft: remove ? null : clean, current })
@@ -135,16 +138,12 @@ function Form({ current }: { current?: Trip }) {
   }
 
   return <>
-    <Text style={{ color: c.muted }}>인기 여행 이름을 고르고, 국가와 도시를 선택하세요.</Text>
-    <Text style={{ color: c.ink, fontWeight: '700' }}>여행 이름</Text>
-    <ChoiceChips options={[...tripNames, '직접 입력']} selected={customName ? '직접 입력' : draft.name}
-      onSelect={value => {
-        const custom = value === '직접 입력';
-        setCustomName(custom);
-        setDraft(old => ({ ...old, name: custom ? '' : value }));
-      }} />
-    {customName && <Field label="여행 이름 직접 입력" maxLength={80} value={draft.name}
-      onChangeText={value => setDraft(old => ({ ...old, name: value }))} />}
+    <Text style={{ color: c.muted }}>여행 이름을 정하고, 국가와 도시를 선택하세요.</Text>
+    <Field label="여행 이름" maxLength={80} value={draft.name}
+      placeholder={draft.city ? `비워 두면 '우리의 ${draft.city}'` : '예: 우리의 첫 오사카'}
+      onChangeText={value => setDraft(old => ({ ...old, name: value }))} />
+    <ChoiceChips options={nameIdeas(draft.city)} selected={draft.name}
+      onSelect={value => setDraft(old => ({ ...old, name: value }))} />
 
     <Text style={{ color: c.ink, fontWeight: '700' }}>국가</Text>
     <ChoiceChips options={[...countryOptions, '직접 입력']}
