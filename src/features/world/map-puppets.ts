@@ -20,12 +20,12 @@ const CSS = `
 .tqc-aux,.tqc-flip{position:absolute;left:0;top:0;width:${CELL}px;height:${CELL}px;transform-origin:${CELL / 2}px ${BASELINE}px}
 .tqc-flip.flip{transform:scaleX(-1)}
 .tqc-sprite{position:absolute;left:0;top:0;width:${CELL}px;height:${CELL}px;background-repeat:no-repeat;
- image-rendering:pixelated;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
+ pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .aux-bob{animation:tqc-bob .6s ease-in-out infinite}.aux-bob-fast{animation:tqc-bob .38s ease-in-out infinite}
 .aux-float{animation:tqc-bob 2s ease-in-out infinite}
 @keyframes tqc-bob{50%{transform:translateY(-4px)}}
 .aux-breathe{animation:tqc-breathe 2.2s ease-in-out infinite}@keyframes tqc-breathe{50%{transform:scaleY(.975)}}
-.tqc-fx{position:absolute;width:26px;height:26px;opacity:0;image-rendering:pixelated;animation:tqc-rise 1.4s ease-out infinite}
+.tqc-fx{position:absolute;width:26px;height:26px;opacity:0;animation:tqc-rise 1.4s ease-out infinite}
 .tqc-fx.b{animation-delay:.7s}
 @keyframes tqc-rise{0%{opacity:0;transform:translateY(8px) scale(.6)}25%{opacity:1}100%{opacity:0;transform:translateY(-30px) scale(1.1)}}
 .tqc-name{position:absolute;left:50%;top:${BASELINE + 2}px;transform:translateX(-50%);white-space:nowrap;
