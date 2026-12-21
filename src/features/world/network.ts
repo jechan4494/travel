@@ -1,5 +1,5 @@
 import { metres, straight, type LngLat } from './motion';
-import { fromPhoton, type Picked } from './places';
+import { fromNominatim, fromPhoton, hasHangul, languageOf, mergeResults } from './places';
 
 async function getJson(url: string, ms: number, signal?: AbortSignal) {
   const controller = new AbortController();
@@ -37,22 +37,52 @@ export async function walkingRoute(from: LngLat, to: LngLat): Promise<{ path: Ln
   return { path: straight(from, to, 40), routed: false };
 }
 
-/** Place search on OpenStreetMap data via Photon, biased toward the current map centre. */
-export async function searchPlaces(query: string, near: LngLat | null, signal?: AbortSignal) {
+async function photon(query: string, near: LngLat | null, signal?: AbortSignal) {
   const params = new URLSearchParams({ q: query.trim().slice(0, 100), limit: '12' });
   if (near) { params.set('lon', near[0].toFixed(5)); params.set('lat', near[1].toFixed(5)); }
   const data = await getJson('https://photon.komoot.io/api/?' + params, 8000, signal) as { features?: unknown[] };
-  const seen = new Set<string>();
-  const results: (Picked & { address: string })[] = [];
-  for (const feature of data.features ?? []) {
-    const row = fromPhoton(feature as Parameters<typeof fromPhoton>[0]);
-    if (!row) continue;
-    const key = row.osm_ref ?? row.name + row.lat;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    results.push(row);
-  }
-  return results;
+  return (data.features ?? []).map(f => fromPhoton(f as Parameters<typeof fromPhoton>[0])).filter(r => !!r);
+}
+
+/** Nominatim matches every name:* tag, so a Korean query finds places tagged name:ko anywhere. */
+async function nominatim(query: string, near: LngLat | null, signal?: AbortSignal) {
+  const params = new URLSearchParams({ q: query.trim().slice(0, 100), format: 'jsonv2', limit: '8',
+    'accept-language': 'ko', namedetails: '1', addressdetails: '1' });
+  // Prefer the area on screen without excluding the rest of the world.
+  if (near) params.set('viewbox', [near[0] - 0.4, near[1] + 0.3, near[0] + 0.4, near[1] - 0.3].map(v => v.toFixed(4)).join(','));
+  const rows = await getJson('https://nominatim.openstreetmap.org/search?' + params, 8000, signal);
+  return Array.isArray(rows) ? rows.map(r => fromNominatim(r as Parameters<typeof fromNominatim>[0])).filter(r => !!r) : [];
+}
+
+/** Korean → the trip country's language (MyMemory, free and keyless). Null when it cannot. */
+async function translate(text: string, to: string, signal?: AbortSignal) {
+  const params = new URLSearchParams({ q: text.trim().slice(0, 100), langpair: 'ko|' + to });
+  const data = await getJson('https://api.mymemory.translated.net/get?' + params, 5000, signal) as
+    { responseData?: { translatedText?: unknown } };
+  const out = data.responseData?.translatedText;
+  return typeof out === 'string' && out.trim() && !hasHangul(out) && out.trim().toLowerCase() !== text.trim().toLowerCase()
+    && !/MYMEMORY WARNING|QUERY LENGTH/i.test(out) ? out.trim().slice(0, 100) : null;
+}
+
+/**
+ * Place search on OpenStreetMap data, biased toward the current map centre. A Korean query also searches
+ * Korean place names (Nominatim) and its translation into the trip country's language and English (Photon),
+ * so "도톤보리" or "오사카성" finds the place in Japan. Each source is optional: whatever answers is merged.
+ */
+export async function searchPlaces(query: string, near: LngLat | null, country?: string, signal?: AbortSignal) {
+  const korean = hasHangul(query);
+  const lang = languageOf(country);
+  const local = korean ? translate(query, lang, signal).catch(() => null) : Promise.resolve(null);
+  const english = korean && lang !== 'en' ? translate(query, 'en', signal).catch(() => null) : Promise.resolve(null);
+  const settle = <T,>(p: Promise<T[]>) => p.catch(() => [] as T[]);
+  const [ko, raw, inLocal, inEnglish] = await Promise.all([
+    korean ? settle(nominatim(query, near, signal)) : Promise.resolve([]),
+    settle(photon(query, near, signal)),
+    local.then(q => q ? settle(photon(q, near, signal)) : []),
+    english.then(q => q ? settle(photon(q, near, signal)) : []),
+  ]);
+  // Korean names first, then what the translations found, then the raw query.
+  return mergeResults([ko, inLocal, inEnglish, raw]);
 }
 
 /** Centre of the trip city, used before any place has been saved. */

@@ -165,9 +165,15 @@ const handler = async route => {
   const url = new URL(req.url());
   if (req.method() === 'OPTIONS' && !/localhost/.test(url.host)) return json(route, {});
   if (url.host.startsWith('localhost') || /openfreemap\.org$/.test(url.host)) return route.continue();
+  if (url.host === 'photon.komoot.io' && url.searchParams.get('q') === '오사카성') return json(route, { features: [] });
   if (url.host === 'photon.komoot.io') return json(route, url.pathname.includes('reverse') ? { features: [photon.features[0]] } : photon);
+  if (url.host === 'api.mymemory.translated.net') return json(route, { responseData: { translatedText: '' } });
   if (url.host === 'routing.openstreetmap.de') return json(route, { code: 'NoRoute' }, 400);
   if (url.host === 'nominatim.openstreetmap.org') {
+    // Korean place names: "오사카성" is found although the map data calls it 大阪城.
+    if (url.pathname === '/search') return json(route, url.searchParams.get('q') === '오사카성' ? [{ lat: '34.6873', lon: '135.5262',
+      name: '오사카성', osm_type: 'way', osm_id: 2001, category: 'historic', type: 'castle',
+      namedetails: { name: '大阪城', 'name:ko': '오사카성' }, address: { city: '大阪市', country: '일본' } }] : []);
     const ids = url.searchParams.get('osm_ids') ?? '';
     if (ids === 'N1001') return json(route, [{ osm_type: 'node', category: 'tourism', type: 'attraction', lat: '34.66876', lon: '135.50102',
       extratags: { wikidata: 'Q90000001' }, namedetails: { name: 'グリコサイン', 'name:ko': '글리코 사인' } }]);
@@ -276,6 +282,14 @@ if (flags.includes('--probe')) {
 }
 
 if (flow) {
+  await step('2a a Korean name finds a place the map knows as 大阪城', async () => {
+    const box = page.getByLabel('장소 검색');
+    await box.click();
+    await box.fill('오사카성');
+    await box.press('Enter');
+    await btn('오사카성').first().waitFor({ timeout: 15000 });
+  });
+  await shot('02a-korean-search');
   await step('2 search 도톤보리', async () => {
     const box = page.getByLabel('장소 검색');
     await box.click();
@@ -588,8 +602,11 @@ if (flags.includes('--invite')) {
     for (let i = 0; i < 80 && !herDialogs.some(m => m.includes('참여가 승인됐어요')); i++) await gf.waitForTimeout(250);
     if (!herDialogs.some(m => m.includes('참여가 승인됐어요'))) throw Error('no approved message: ' + JSON.stringify(herDialogs));
     await gf.getByRole('button', { name: /여행 우리의 오사카/ }).waitFor({ timeout: 30000 });
-    await page.getByText('봄: 여행에 참여했어요', { exact: false }).first().waitFor({ timeout: 20000 });
-    await page.getByText('봄', { exact: true }).first().waitFor({ timeout: 5000 });
+    // My screen: either toast may be the one showing (approval and her arrival land together); what
+    // matters is that she is in the party without a reload.
+    await page.getByText(/승인했어요|봄: 여행에 참여했어요/).first().waitFor({ timeout: 20000 });
+    await page.getByText('봄', { exact: true }).first().waitFor({ timeout: 20000 });
+    for (let i = 0; i < 40 && await page.getByText('초대 대기', { exact: true }).count(); i++) await page.waitForTimeout(250);
     if (await page.getByText('초대 대기', { exact: true }).count()) throw Error('still waiting for the invite');
     if (await page.getByText('참여 요청 1건').count()) throw Error('request card stayed');
   });

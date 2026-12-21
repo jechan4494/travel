@@ -327,7 +327,7 @@ export default function World() {
     savedPlace: id => id ? data?.places.find(p => p.id === id) : undefined,
     celebrate: r => { showReward(r); buzz(); },
     async search(text) {
-      const rows = await searchPlaces(text, center ?? home);
+      const rows = await searchPlaces(text, center ?? home, trip?.country);
       setResults(rows);
       setTabState('map');
       open({ type: 'search' }, 'half');

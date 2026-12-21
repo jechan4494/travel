@@ -38,6 +38,6 @@ export function SearchPanel() {
       );
     })}
     <Btn small tone="plain" label="검색 결과 지우기" icon="close" onPress={() => { game.showResults([]); game.setTab('map'); }} />
-    <P soft>장소 정보: © OpenStreetMap 기여자 (Photon)</P>
+    <P soft>장소 정보: © OpenStreetMap 기여자 (Photon · Nominatim). 한글 검색어는 MyMemory로 현지어·영어로도 번역해 함께 찾아요.</P>
   </>;
 }
