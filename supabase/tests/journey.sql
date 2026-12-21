@@ -35,15 +35,16 @@ begin
  exception when sqlstate 'PT409' then null;
  end;
 
- -- Completing twice with the same request id (a retry) grants XP once.
+ -- Completing twice with the same request id (a retry) grants XP once. The place-free quest is used
+ -- because place, photo and food quests need an arrival or a photo first (202612210001, verified_arrival.sql).
  -- Read through the snapshot: authenticated users have no direct table access.
- select (x->>'revision')::int into rev from jsonb_array_elements(public.trip_snapshot(t)->'quests') x where x->>'id'=q1::text;
- r:=public.trip_action(t,req,'quest_status',jsonb_build_object('id',q1,'revision',rev,'status','COMPLETED'));
- if (r->>'delta')::int<>100 then raise exception 'completion xp: %', r; end if;
- r:=public.trip_action(t,req,'quest_status',jsonb_build_object('id',q1,'revision',rev,'status','COMPLETED'));
+ select (x->>'revision')::int into rev from jsonb_array_elements(public.trip_snapshot(t)->'quests') x where x->>'id'=q3::text;
+ r:=public.trip_action(t,req,'quest_status',jsonb_build_object('id',q3,'revision',rev,'status','COMPLETED'));
+ if (r->>'delta')::int<>50 then raise exception 'completion xp: %', r; end if;
+ r:=public.trip_action(t,req,'quest_status',jsonb_build_object('id',q3,'revision',rev,'status','COMPLETED'));
  if r->>'replayed'<>'true' then raise exception 'retry not replayed: %', r; end if;
  xp:=(public.trip_snapshot(t)->>'xp')::int;
- if xp<>100 then raise exception 'xp after retry: %', xp; end if;
+ if xp<>50 then raise exception 'xp after retry: %', xp; end if;
 
  -- Record extras round-trip, and an offline record replayed with its request id is not duplicated.
  req:=gen_random_uuid();

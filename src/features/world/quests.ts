@@ -105,3 +105,53 @@ export function swapped(ids: string[], a: string, b: string | undefined): string
 export function distanceLabel(m: number) {
   return m < 1000 ? Math.max(1, Math.round(m / 10) * 10) + 'm' : (m / 1000).toFixed(m < 10000 ? 1 : 0) + 'km';
 }
+
+/** Spacing, punctuation and case do not make a different quest: "커플 사진 찍기!" equals "커플사진찍기". */
+export function questKey(name: string) {
+  return name.normalize('NFC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
+}
+
+/** An existing quest with the same name at the same place (or both without a place), other than `except`. */
+export function duplicateOf<Q extends Pick<Quest, 'id' | 'name' | 'saved_id'>>(quests: Q[], name: string,
+  saved: string | null | undefined, except?: string): Q | undefined {
+  const key = questKey(name);
+  if (!key) return undefined;
+  return quests.find(q => q.id !== except && (q.saved_id ?? null) === (saved ?? null) && questKey(q.name) === key);
+}
+
+/** Pixel-art item for a quest, varied within its type and stable for the same quest. Names are sprite extras. */
+const art: Record<QuestType, string[]> = {
+  visit: ['map', 'binoculars', 'backpack'],
+  food: ['bowl', 'skewer', 'melon', 'drink'],
+  photo: ['camera'],
+  shop: ['bag', 'suitcase'],
+  experience: ['binoculars', 'note', 'sparkle'],
+  free: ['heart', 'sparkle', 'note'],
+};
+export function questArt(id: string, kind: QuestType) {
+  const pool = art[kind];
+  let hash = 0;
+  for (const ch of id) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
+  return pool[Math.abs(hash) % pool.length]!;
+}
+
+/** A check-in the database verified against GPS (not a manual stamp, not a preview arrival). */
+export const verified = (v: Pick<Visits[number], 'manual' | 'simulated'>) => !v.manual && !v.simulated;
+
+export type Need = 'arrival' | 'photo' | null;
+type Proof = Pick<Snapshot, 'visits' | 'experiences' | 'photos' | 'places'>;
+/**
+ * What a quest still needs before it can be completed (same rules as the database, 202612210001):
+ * a quest at a mapped place needs someone's GPS-verified arrival; photo and food quests need a
+ * photo on a record of the quest. Place-free quests of other kinds need nothing.
+ */
+export function needOf(quest: Pick<Quest, 'id' | 'saved_id' | 'category'>, data: Proof): Need {
+  const place = data.places.find(p => p.id === quest.saved_id);
+  if (place && located(place) && !data.visits.some(v => v.saved_id === place.id && verified(v))) return 'arrival';
+  const kind = typeOf(quest, place);
+  if (kind === 'photo' || kind === 'food') {
+    const records = new Set(data.experiences.filter(e => e.quest_id === quest.id).map(e => e.id));
+    if (!data.photos.some(p => p.experience_id && records.has(p.experience_id))) return 'photo';
+  }
+  return null;
+}

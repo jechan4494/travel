@@ -43,6 +43,9 @@ class Commands(TestCase):
             ("quest_create", {"name": "A", "kind": "SUB", "priority": 3, "reward": 50, "budget": "100"}),
             ("quest_create", {"name": "A", "kind": "SUB", "priority": 3, "reward": 50, "menu": "x" * 81}),
             ("visit", {"saved_id": A, "manual": True, "simulated": "yes"}),
+            ("visit", {"saved_id": A, "manual": True, "gps": {"lat": 91, "lng": 0}}),
+            ("visit", {"saved_id": A, "manual": True, "gps": {"lat": 1, "lng": 2, "speed": 3}}),
+            ("visit", {"saved_id": A, "manual": True, "gps": [1, 2]}),
             ("comment", {"experience_id": A, "body": "x" * 141}),
             ("comment", {"experience_id": "nope", "body": "ok"}),
             ("comment", {"experience_id": A, "body": "ok", "user_id": B}),
@@ -78,6 +81,7 @@ class Commands(TestCase):
                                          "menu": "타코야키", "activity": "빅카메라", "budget": "3000",
                                          "budget_currency": "JPY", "day": None})
         validate_action("visit", {"saved_id": A, "manual": True, "simulated": True, "memo": ""})
+        validate_action("visit", {"saved_id": A, "manual": False, "memo": "", "gps": {"lat": 34.67, "lng": 135.5, "accuracy": 12.5}})
         validate_action("quest_create", {"name": "글리코상 앞에서 사진", "kind": "SUB", "priority": 3, "reward": 100,
                                          "saved_id": A, "category": "photo"})
         validate_action("quest_reorder", {"before": [A, B], "ids": [B, A]})

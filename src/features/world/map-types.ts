@@ -8,6 +8,8 @@ export type MapPlace = {
   id: string; name: string; category: Category; lat: number; lng: number;
   /** quests: unfinished quests here; done: completed quests here. */
   visited: boolean; quests: number; done: number; favorite: boolean;
+  /** Picture inside the pin: the place's photo URL when known, else a sprite item name (see quests.questArt). */
+  photo: string | null; art: string;
 };
 
 export type WorldMapProps = {

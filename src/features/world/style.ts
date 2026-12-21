@@ -4,7 +4,8 @@
 // browser console and open the JSON there; icons will show as missing outside the app.
 import { tilePoiClasses } from './places';
 
-const name = ['coalesce', ['get', 'name:ko'], ['get', 'name']];
+// Korean first, then the romanised name: kanji or other local scripts only when nothing else exists.
+const name = ['coalesce', ['get', 'name:ko'], ['get', 'name:en'], ['get', 'name:latin'], ['get', 'name']];
 export const poiCategory = ['match', ['get', 'class'],
   ['restaurant', 'fast_food', 'food_court', 'bar', 'beer', 'pub'], 'food',
   ['cafe', 'ice_cream', 'bakery'], 'cafe',
@@ -98,23 +99,32 @@ export function worldStyle(time: WorldTime = 'day') {
       { id: 'water-label', type: 'symbol', source: 'osm', 'source-layer': 'water_name',
         layout: { 'text-field': name, 'text-font': ['Noto Sans Italic'], 'text-size': 12 },
         paint: { 'text-color': c.waterText, 'text-halo-color': c.waterHalo, 'text-halo-width': 1.5 } },
-      { id: 'road-label', type: 'symbol', source: 'osm', 'source-layer': 'transportation_name', minzoom: 15,
+      // Only main streets are named; alley names crowd the screen without helping anyone walk.
+      { id: 'road-label', type: 'symbol', source: 'osm', 'source-layer': 'transportation_name', minzoom: 16,
+        filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary']]],
         layout: { 'symbol-placement': 'line', 'text-field': name, 'text-font': ['Noto Sans Regular'], 'text-size': 11 },
         paint: { 'text-color': c.roadText, 'text-halo-color': c.halo, 'text-halo-width': 1.6 } },
-      // Only the more prominent places at street level; everything from zoom 17 up.
-      { id: 'poi', type: 'symbol', source: 'osm', 'source-layer': 'poi', minzoom: 15,
+      // Background places stay small and faint so the couple's own pins are what stands out.
+      // Few and prominent at street level; shops (mostly convenience stores) only when zoomed right in.
+      // Filters see the tile's whole zoom level, so thresholds are integers.
+      { id: 'poi', type: 'symbol', source: 'osm', 'source-layer': 'poi', minzoom: 15.5,
         filter: ['all', ['in', ['get', 'class'], ['literal', tilePoiClasses]],
-          ['<=', ['to-number', ['get', 'rank'], 99], ['step', ['zoom'], 6, 16, 14, 17, 99]]],
+          ['<=', ['to-number', ['get', 'rank'], 99], ['step', ['zoom'], 3, 16, 6, 17, 16, 18, 99]],
+          ['any', ['!=', poiCategory, 'shop'], ['>=', ['zoom'], 18]]],
         layout: {
-          'icon-image': ['concat', 'poi-', poiCategory], 'icon-size': ['interpolate', ['linear'], ['zoom'], 15, 0.75, 18, 1],
-          'icon-allow-overlap': false, 'icon-padding': 6,
-          'text-field': ['step', ['zoom'], '', 16.5, name], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 1.3],
-          'text-anchor': 'top', 'text-optional': true, 'symbol-sort-key': ['get', 'rank'],
+          'icon-image': ['concat', 'poi-', poiCategory], 'icon-size': ['interpolate', ['linear'], ['zoom'], 15.5, 0.6, 18, 0.85],
+          'icon-allow-overlap': false, 'icon-padding': 14,
+          'text-field': ['step', ['zoom'], '', 17, name], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 1.2],
+          'text-anchor': 'top', 'text-optional': true, 'text-max-width': 7, 'symbol-sort-key': ['get', 'rank'],
         },
-        paint: { 'text-color': c.poiText, 'text-halo-color': c.halo, 'text-halo-width': 1.6 } },
+        paint: { 'icon-opacity': 0.75, 'text-color': c.poiText, 'text-halo-color': c.halo, 'text-halo-width': 1.6,
+          'text-opacity': 0.85 } },
       { id: 'place-label', type: 'symbol', source: 'osm', 'source-layer': 'place',
-        filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'suburb', 'quarter', 'neighbourhood', 'village']]],
-        layout: { 'text-field': name, 'text-font': ['Noto Sans Bold'],
+        // City and district names orient at a distance; block names ("…2丁目") only add noise up close.
+        filter: ['any', ['in', ['get', 'class'], ['literal', ['city', 'town', 'village']]],
+          ['all', ['==', ['get', 'class'], 'suburb'], ['<', ['zoom'], 16]],
+          ['all', ['in', ['get', 'class'], ['literal', ['quarter', 'neighbourhood']]], ['<', ['zoom'], 15]]],
+        layout: { 'text-field': name, 'text-font': ['Noto Sans Bold'], 'text-max-width': 8,
           'text-size': ['match', ['get', 'class'], ['city', 'town'], 18, 13], 'text-letter-spacing': 0.05 },
         paint: { 'text-color': c.placeText, 'text-halo-color': c.placeHalo, 'text-halo-width': 2.2 } },
     ],

@@ -267,11 +267,15 @@ def head_width(img: np.ndarray) -> int:
 
 
 def place(piece: dict, scale: float, ground: int) -> Image.Image:
-    """Scale with nearest neighbour and put the feet on the shared baseline."""
+    """Scale smoothly and put the feet on the shared baseline.
+
+    The sheets are painted, not drawn on an exact pixel grid, so nearest-neighbour
+    scaling at fractional sizes breaks outlines into jagged steps. Lanczos keeps them
+    continuous (Pillow resamples RGBA with premultiplied alpha, so edges stay clean)."""
     img = piece["img"]
     h, w = img.shape[:2]
     size = (max(1, round(w * scale)), max(1, round(h * scale)))
-    sprite = Image.fromarray(img, "RGBA").resize(size, Image.NEAREST)
+    sprite = Image.fromarray(img, "RGBA").resize(size, Image.LANCZOS)
     cx = body_centre(np.asarray(sprite))
     # Distance between the figure's bottom and the panel ground keeps jumps in the air.
     lift = round((piece["ground"] - (piece["y"] + h)) * scale)
@@ -340,8 +344,8 @@ def main():
             for i, cell in enumerate(cells):
                 atlas.alpha_composite(cell, (i * CELL, r * CELL))
             manifest[who][anim] = {"row": r, "count": len(cells)}
-        # 256-colour palette keeps the pixel art intact at about a quarter of the size.
-        atlas.quantize(256, method=Image.Quantize.FASTOCTREE).save(OUT / f"{who}.png", optimize=True)
+        # Full RGBA: a 256-colour palette blotched the shading and hardened the soft edges.
+        atlas.save(OUT / f"{who}.png", optimize=True)
         manifest[who]["_size"] = [atlas.width, atlas.height]
 
     # Emotes, emoticons and items keep their own size, trimmed and centred in 64px cells.
@@ -353,7 +357,7 @@ def main():
         folder.mkdir(parents=True, exist_ok=True)
         for i, piece in enumerate(pieces[: len(names)]):
             img = Image.fromarray(piece["img"], "RGBA")
-            img.thumbnail((60, 60), Image.NEAREST)
+            img.thumbnail((60, 60), Image.LANCZOS)
             cell = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
             cell.alpha_composite(img, ((64 - img.width) // 2, (64 - img.height) // 2))
             name = f"{w.who}-{names[i]}" if w.anim == "emote" else names[i]

@@ -9,7 +9,7 @@ import { color, radius, spacing, type } from '@/theme/tokens';
 import { placeName, type Quest, type QuestType } from '@/types/adventure';
 import { useGame } from '../game';
 import { categories } from '../places';
-import { isOpen, phaseOf, progressOf, questTypeOrder, questTypes, swapped, typeOf, type Phase } from '../quests';
+import { duplicateOf, isOpen, needOf, phaseOf, phases, progressOf, questTypeOrder, questTypes, swapped, typeOf, type Phase } from '../quests';
 import { Btn, Card, Chip, Input, Meter, P, Row, Section, Segments } from '../ui';
 import { QuestLine } from './HomePanel';
 
@@ -56,9 +56,14 @@ export function QuestPanel() {
       }} />
     </Card>)}
     {!list.length && <Card tone="mint">
-      <P bold>{filter === 'done' ? '아직 완료한 퀘스트가 없어요' : filter === 'held' ? '보류한 퀘스트가 없어요' : '하고 싶은 일을 퀘스트로 만들어요'}</P>
-      {filter === 'open' && <P soft>{'장소를 검색하거나 지도를 길게 눌러 장소를 고른 뒤 ‘퀘스트 만들기’를 눌러요. 장소 없이도 만들 수 있어요.'}</P>}
-      {filter === 'open' && <Btn label="퀘스트 만들기" icon="plus" onPress={() => game.open({ type: 'quest-edit' }, 'full')} />}
+      <P bold>{filter === 'done' ? '아직 완료한 퀘스트가 없어요' : filter === 'held' ? '보류한 퀘스트가 없어요'
+        : data.quests.length ? '지금 진행 중인 퀘스트가 없어요' : '하고 싶은 일을 퀘스트로 만들어요'}</P>
+      {filter === 'open' && <P soft>{data.quests.length
+        ? [progress.done && `완료 ${progress.done}개`, data.quests.length - progress.total && `보류 ${data.quests.length - progress.total}개`]
+          .filter(Boolean).join(' · ') + '는 위의 ‘완료’·‘보류’ 탭에서 볼 수 있어요.'
+        : '장소를 검색하거나 지도를 길게 눌러 장소를 고른 뒤 ‘퀘스트 만들기’를 눌러요. 장소 없이도 만들 수 있어요.'}</P>}
+      {filter === 'open' && <Btn label={data.quests.length ? '새 퀘스트 추가' : '퀘스트 만들기'} icon="plus"
+        onPress={() => game.open({ type: 'quest-edit' }, 'full')} />}
     </Card>}
     {list.map((q, i) => <QuestCard key={q.id} quest={q} phase={phaseIn(q)} ordering={ordering}
       first={i === 0} last={i === list.length - 1} />)}
@@ -71,6 +76,7 @@ function QuestCard({ quest: q, phase, ordering, first, last }: { quest: Quest; p
   const game = useGame();
   const { data, busy, act, queue } = game.ready!;
   const waiting = queue.some(c => c.payload.id === q.id);
+  const need = needOf(q, data);
   const reorder = async (step: -1 | 1) => {
     // Only open quests are shown; move among them while keeping everything else in place.
     const all = data.quests.map(x => x.id);
@@ -89,7 +95,9 @@ function QuestCard({ quest: q, phase, ordering, first, last }: { quest: Quest; p
         kind: categories[game.savedPlace(q.saved_id)?.category ?? 'other'].record }, 'full')} />}
       {!waiting && phase === 'held' && <SmallAction icon="play" label="다시 하기" disabled={busy} onPress={() => void game.setStatus(q, 'NOT_STARTED')} />}
       {!waiting && isOpen(phase) && <>
-        {phase !== 'arrived' && <SmallAction icon="check" label="바로 완료" disabled={busy} onPress={() => void game.complete(q)} />}
+        {/* Quests at a place complete only after a real arrival there; the map card offers that step. */}
+        {phase !== 'arrived' && need !== 'arrival' && <SmallAction icon={need === 'photo' ? 'camera' : 'check'}
+          label={need === 'photo' ? '사진 올리고 완료' : '바로 완료'} disabled={busy} onPress={() => void game.complete(q)} />}
         {phase === 'moving' && <SmallAction icon="undo" label="예정으로" disabled={busy} onPress={() => void game.setStatus(q, 'NOT_STARTED')} />}
         <SmallAction icon="hold" label="보류" disabled={busy} onPress={() => void game.setStatus(q, 'SKIPPED')} />
         <SmallAction icon="edit" label="수정" onPress={() => game.open({ type: 'quest-edit', quest: q }, 'full')} />
@@ -142,7 +150,9 @@ export function QuestEditor({ quest, saved }: { quest?: Quest; saved?: string | 
   const days = tripDays(trip.start_date, trip.end_date);
   const dayOk = !day || (validDate(day) && day >= trip.start_date && day <= trip.end_date);
   const budgetOk = !budget.trim() || (/^\d+(\.\d{1,3})?$/.test(budget.trim()) && +budget > 0);
-  const valid = name.trim().length > 0 && name.trim().length <= 80 && dayOk && budgetOk;
+  // One quest per name and place: the same mission twice would split progress and double the reward.
+  const duplicate = duplicateOf(data.quests, name, place, quest?.id);
+  const valid = name.trim().length > 0 && name.trim().length <= 80 && dayOk && budgetOk && !duplicate;
   const back = () => game.open(place ? { type: 'place', saved: place } : { type: 'quests' }, 'half');
   async function save() {
     const result = await act(quest ? 'quest_edit' : 'quest_create', {
@@ -158,7 +168,7 @@ export function QuestEditor({ quest, saved }: { quest?: Quest; saved?: string | 
     back();
   }
   return <>
-    <Section title="어떤 퀘스트인가요?">
+    <Section title="① 어떤 퀘스트인가요?">
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
         {questTypeOrder.map(t => {
           const on = kind === t;
@@ -172,10 +182,17 @@ export function QuestEditor({ quest, saved }: { quest?: Quest; saved?: string | 
         })}
       </View>
     </Section>
-    <Input label="퀘스트" value={name} maxLength={80} placeholder={questTypes[kind].hint} onChangeText={setName} />
-    <Row>{ideas[kind].map(s => <Chip key={s} label={s} onPress={() => setName(s)} />)}</Row>
+    <Section title="② 무엇을 할까요?" />
+    <Input label="퀘스트 이름" value={name} maxLength={80} placeholder={questTypes[kind].hint} onChangeText={setName} />
+    {duplicate && <Card tone="butter">
+      <P bold>이미 같은 퀘스트가 있어요</P>
+      <P soft>{`‘${duplicate.name}’ · ${phases[phaseOf(duplicate, data.visits)].label}. 같은 장소에 같은 퀘스트는 하나만 만들 수 있어요.`}</P>
+      <Btn small tone="plain" label="그 퀘스트 보기" onPress={() => game.open({ type: 'quest-edit', quest: duplicate }, 'full')} />
+    </Card>}
+    <Row>{ideas[kind].filter(s => !duplicateOf(data.quests, s, place, quest?.id))
+      .map(s => <Chip key={s} label={s} onPress={() => setName(s)} />)}</Row>
 
-    <Section title="장소">
+    <Section title="③ 어디서?">
       <Row>
         <Chip label="장소 없음" active={!place} onPress={() => setPlace(null)} />
         {data.places.slice(0, 30).map(p => <Chip key={p.id} icon={categories[p.category].icon} label={placeName(data, p.id)}
@@ -184,7 +201,7 @@ export function QuestEditor({ quest, saved }: { quest?: Quest; saved?: string | 
       {!data.places.length && <P soft>장소는 지도에서 검색하거나 길게 눌러 추가해요. 한 장소에 퀘스트 여러 개를 만들 수 있어요.</P>}
     </Section>
 
-    <Section title="언제">
+    <Section title="④ 언제?">
       <Row>
         <Chip label="언제든" active={!day} onPress={() => setDay('')} />
         {days.map((d, i) => <Chip key={d} label={`Day ${i + 1} · ${d.slice(5).replace('-', '/')}`} active={day === d} onPress={() => setDay(d)} />)}

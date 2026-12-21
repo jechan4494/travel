@@ -12,11 +12,15 @@ export type PlaceInfo = {
   hours: string | null;
   phone: string | null;
   website: string | null;
-  summary: { text: string; title: string; url: string; lang: string } | null;
+  /** image: the article's lead picture (Wikimedia thumbnail), when it has one. */
+  summary: { text: string; title: string; url: string; lang: string; image: string | null } | null;
   /** One short line from Wikidata, e.g. "오사카 도톤보리의 광고판". */
   tagline: string | null;
 };
 type Tags = Record<string, string>;
+
+/** Offline-storage key for a mapped place's photo URL, filled when its info is fetched. */
+export const photoKey = (osmRef: string) => 'place-photo-' + osmRef;
 type Element = { type: string; id: number; tags?: Tags; lat?: number; lon?: number; center?: { lat: number; lon: number } };
 
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
@@ -102,10 +106,12 @@ export function wikiTarget(tags: Tags): { lang: string; title: string } | { wiki
 
 async function wikiSummary(lang: string, title: string, signal?: AbortSignal) {
   const data = await getJson(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`,
-    7000, signal) as { extract?: string; type?: string; content_urls?: { mobile?: { page?: string } }; title?: string };
+    7000, signal) as { extract?: string; type?: string; content_urls?: { mobile?: { page?: string } }; title?: string;
+      thumbnail?: { source?: string } };
   if (!data.extract || data.type === 'disambiguation') return null;
   const text = data.extract.length > 320 ? data.extract.slice(0, 320).replace(/\s\S*$/, '') + '…' : data.extract;
-  return { text, title: data.title ?? title, url: data.content_urls?.mobile?.page ?? `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title)}`, lang };
+  const image = data.thumbnail?.source && /^https:\/\/upload\.wikimedia\.org\//.test(data.thumbnail.source) ? data.thumbnail.source : null;
+  return { text, title: data.title ?? title, url: data.content_urls?.mobile?.page ?? `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title)}`, lang, image };
 }
 
 async function fromWikidata(id: string, signal?: AbortSignal) {

@@ -34,8 +34,10 @@ function parseStamp(text: string) {
  * The diary page that opens when a quest is completed. Every field is optional: save what
  * you remember now, or close it and fill it in later from 추억.
  */
-export function RecordForm({ saved, quest, kind: initialKind, existing, simulated }: {
+export function RecordForm({ saved, quest, kind: initialKind, existing, simulated, proof }: {
   saved?: string | null; quest?: Quest | null; kind?: RecordKind; existing?: Experience; simulated?: boolean;
+  /** Photo or food quest: only saving with a photo completes it. */
+  proof?: boolean;
 }) {
   const game = useGame();
   const ready = game.ready;
@@ -93,6 +95,10 @@ export function RecordForm({ saved, quest, kind: initialKind, existing, simulate
       if (withPhotos) {
         const added = await uploadPhoto(game.state, { saved: created.saved_id, experience: created.id });
         if (added) game.toast(`사진 ${added}장을 붙였어요`);
+        if (proof && quest) {
+          if (added) await game.complete(quest, true);
+          else { game.open({ type: 'record', existing: created, proof: true }, 'full'); game.toast('사진을 올려야 퀘스트가 완료돼요'); }
+        }
       }
     }
   }
@@ -103,8 +109,10 @@ export function RecordForm({ saved, quest, kind: initialKind, existing, simulate
         <Icon name="check" color={color.secondaryInk} active />
         <View style={{ flex: 1 }}><P bold>{quest.name}</P></View>
       </Row>
-      <P soft>퀘스트 완료! 기억하고 싶은 것만 적어요. 나중에 추억 탭에서 고칠 수 있어요.</P>
+      <P soft>{proof ? '사진을 올리면 퀘스트가 완료돼요. 기억하고 싶은 것도 같이 적어 두세요.'
+        : '퀘스트 완료! 기억하고 싶은 것만 적어요. 나중에 추억 탭에서 고칠 수 있어요.'}</P>
     </Card>}
+    {proof && existing && <Card tone="butter"><P bold>아래 ‘사진 추가’로 사진을 올리면 퀘스트가 완료돼요</P></Card>}
     {place && <Row style={{ flexWrap: 'nowrap' }}><Icon name="pin" size={18} color={color.muted} />
       <P soft>{placeName(data, place)}</P></Row>}
     <Row>{(Object.keys(kinds) as RecordKind[]).map(k => <Chip key={k} icon={kinds[k].icon} label={kinds[k].label}
@@ -136,12 +144,14 @@ export function RecordForm({ saved, quest, kind: initialKind, existing, simulate
     {!amountOk && <P soft>금액은 숫자로 입력하세요.</P>}
     {!visitedAt && <P soft>방문 시간을 2026-12-17 14:05 형식으로 입력하세요.</P>}
     <Row>
-      <Btn grow label={existing ? '수정 저장' : '기록 저장'} icon="check" disabled={busy || !valid} onPress={() => void save(false)} />
-      {!existing && <Btn grow tone="mint" label="사진도 올리기" icon="camera" disabled={busy || !valid} onPress={() => void save(true)} />}
+      {!(proof && !existing) && <Btn grow label={existing ? '수정 저장' : '기록 저장'} icon="check" disabled={busy || !valid}
+        onPress={() => void save(false)} />}
+      {!existing && <Btn grow tone="mint" label={proof ? '사진 올리고 퀘스트 완료' : '사진도 올리기'} icon="camera"
+        disabled={busy || !valid} onPress={() => void save(true)} />}
     </Row>
     <Btn tone="plain" label={existing ? '닫기' : '나중에 쓰기'} onPress={close} />
     {simulated && !existing && <P soft>미리보기로 도착한 곳이라 가상 방문으로 기록돼요 (경험치 없음).</P>}
-    {existing && <RecordPhotos record={existing} />}
+    {existing && <RecordPhotos record={existing} proof={proof} />}
     {existing && <Reviews record={existing} />}
   </>;
 }
@@ -164,14 +174,19 @@ function Reviews({ record }: { record: Experience }) {
   </Section>;
 }
 
-function RecordPhotos({ record }: { record: Experience }) {
+function RecordPhotos({ record, proof }: { record: Experience; proof?: boolean }) {
   const game = useGame();
+  const quest = proof && record.quest_id ? game.ready!.data.quests.find(q => q.id === record.quest_id) : undefined;
   const [loading, setLoading] = useState(false);
   const photos = game.ready!.data.photos.filter(p => p.experience_id === record.id);
   return <Section title={`사진 ${photos.length}`} right={<Btn small tone="sky" icon="camera" label={loading ? '올리는 중…' : '사진 추가'}
     disabled={loading} onPress={async () => {
       setLoading(true);
-      try { const n = await uploadPhoto(game.state, { saved: record.saved_id, experience: record.id }); if (n) game.toast(`사진 ${n}장을 붙였어요`); }
+      try {
+        const n = await uploadPhoto(game.state, { saved: record.saved_id, experience: record.id });
+        if (n) game.toast(`사진 ${n}장을 붙였어요`);
+        if (n && quest && quest.status !== 'COMPLETED') await game.complete(quest, true);
+      }
       finally { setLoading(false); }
     }} />}>
     {photos.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>

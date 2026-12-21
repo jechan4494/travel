@@ -44,26 +44,37 @@ export default function TripList() {
       </>}
       <Action title="새 여행 만들기" onPress={() => router.push('/trip/edit')} />
       <Party state={state} />
-      {query.data?.map(t => (
-        <View key={t.id} style={{ padding: 18, gap: 12, backgroundColor: c.surface, borderRadius: 22 }}>
-          <Text style={{ color: c.accent }}>{status(t)} · {t.country} · {t.city}</Text>
-          <Text style={{ color: c.ink, fontSize: 22, fontWeight: '700' }}>{t.name}</Text>
-          <Text style={{ color: c.muted }}>{t.start_date} — {t.end_date}</Text>
-          {state.trip?.id === t.id ? <>
-            <Text style={{ color: c.accent }}>선택한 여행</Text>
-            {state.data && <>
-              <PhotoView photo={state.data.photos.find(p => p.cover)} />
+      {/* The trip on the map comes first and is unmistakable; the others are one tap from switching. */}
+      {[...(query.data ?? [])].sort((a, b) => Number(b.id === state.trip?.id) - Number(a.id === state.trip?.id)).map(t => {
+        const current = state.trip?.id === t.id;
+        const cover = current ? state.data?.photos.find(p => p.cover) : undefined;
+        return (
+          <View key={t.id} accessibilityLabel={current ? `지금 보고 있는 여행 ${t.name}` : t.name}
+            style={{ padding: 18, gap: 12, backgroundColor: c.surface, borderRadius: 22,
+              borderWidth: current ? 3 : 1, borderColor: current ? c.action : c.line }}>
+            {current && <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6,
+              backgroundColor: c.action, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
+              <Text style={{ color: c.onAction, fontWeight: '800', fontSize: 13 }}>✓ 지금 보고 있는 여행</Text>
+            </View>}
+            <Text style={{ color: c.ink, fontSize: 22, fontWeight: '800' }}>{t.name}</Text>
+            <View style={{ gap: 4 }}>
+              <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>📍 {t.country} · {t.city}</Text>
+              <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>🗓️ {t.start_date.replace(/-/g, '.')} – {t.end_date.replace(/-/g, '.')}</Text>
+              <Text style={{ color: c.accent, fontWeight: '700' }}>{status(t)}</Text>
+            </View>
+            {current && state.data && <>
+              {cover && <PhotoView photo={cover} />}
               <Summary data={state.data} />
             </>}
-          </> : <Action secondary title="이 여행 선택" onPress={() => select(id, t.id)} />}
-          <Action title="🗺️ 이 여행 지도로 출발" onPress={() => {
-            select(id, t.id);
-            router.dismissTo('/');
-          }} />
-          {id === t.owner_id && <Action secondary title="여행 편집"
-            onPress={() => router.push({ pathname: '/trip/edit', params: { trip: t.id } })} />}
-        </View>
-      ))}
+            <Action title={current ? '🗺️ 지도로 돌아가기' : '이 여행으로 바꾸기'} onPress={() => {
+              select(id, t.id);
+              router.dismissTo('/');
+            }} />
+            {id === t.owner_id && <Action secondary title="여행 편집"
+              onPress={() => router.push({ pathname: '/trip/edit', params: { trip: t.id } })} />}
+          </View>
+        );
+      })}
       <Action secondary title="여행 준비 가이드" onPress={() => router.push('/trip')} />
     </Screen>
   );

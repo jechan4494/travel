@@ -21,7 +21,9 @@ export type Panel =
   | { type: 'place'; saved?: string; picked?: Picked & { address?: string }; arrived?: boolean; simulated?: boolean }
   | { type: 'quests' }
   | { type: 'quest-edit'; quest?: Quest; saved?: string | null }
-  | { type: 'record'; saved?: string | null; quest?: Quest | null; kind?: RecordKind; existing?: Experience; simulated?: boolean }
+  | { type: 'record'; saved?: string | null; quest?: Quest | null; kind?: RecordKind; existing?: Experience; simulated?: boolean;
+      /** Photo or food quest: the record must carry a photo, and saving it completes the quest. */
+      proof?: boolean }
   | { type: 'memories' }
   | { type: 'us' }
   | { type: 'dex' };
@@ -61,7 +63,8 @@ export type Game = {
   preview: () => void;
   /** Mark arrival at a place: a check-in (real or simulated), a jump and sparkles. */
   arrive: (saved: string, simulated: boolean) => Promise<boolean>;
-  complete: (quest: Quest) => Promise<void>;
+  /** fresh: re-read the snapshot first (right after uploading the proof photo). */
+  complete: (quest: Quest, fresh?: boolean) => Promise<void>;
   setStatus: (quest: Quest, status: Quest['status']) => Promise<void>;
   clearGoal: () => void;
   celebrate: (reward: Reward) => void;

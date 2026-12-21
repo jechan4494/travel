@@ -1,17 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Icon } from '@/components/Icon';
 import { PhotoView } from '@/features/collection/Photos';
 import { confirmAction as confirm } from '@/lib/dialog';
+import { remember } from '@/services/offline';
 import { color, radius, spacing, type } from '@/theme/tokens';
 import { member, type Category, type QuestType, type Saved } from '@/types/adventure';
 import { useGame } from '../game';
 import { metres } from '../motion';
 import { directionsUrl, reverseAddress } from '../network';
-import { placeInfo, suggestions, type PlaceInfo } from '../place-info';
+import { photoKey, placeInfo, suggestions, type PlaceInfo } from '../place-info';
 import { categories, type Picked } from '../places';
-import { distanceLabel, questTypes } from '../quests';
+import { distanceLabel, questKey, questTypes } from '../quests';
 import { Btn, Card, Chip, Input, P, Row, Section } from '../ui';
 import { QuestLine } from './HomePanel';
 import { RecordCard } from './RecordForm';
@@ -66,7 +67,12 @@ function useInfo(place: { name: string | null; lat: number | null; lng: number |
   const enabled = !!place.name && place.lat != null && place.lng != null && !!place.osm_ref;
   return useQuery({
     queryKey: ['place-info', place.osm_ref, place.name, place.lat, place.lng], enabled, staleTime: Infinity, gcTime: 3600000,
-    retry: 1, queryFn: ({ signal }) => placeInfo({ name: place.name!, lat: place.lat!, lng: place.lng!, osm_ref: place.osm_ref }, signal),
+    retry: 1, queryFn: async ({ signal }) => {
+      const info = await placeInfo({ name: place.name!, lat: place.lat!, lng: place.lng!, osm_ref: place.osm_ref }, signal);
+      // Quest rows show the destination's photo without fetching anything themselves.
+      remember(photoKey(place.osm_ref!), info.summary?.image ?? undefined);
+      return info;
+    },
   });
 }
 
@@ -80,6 +86,8 @@ function About({ info, loading }: { info?: PlaceInfo; loading: boolean }) {
   if (!info.summary && !info.tagline && !rows.length && !info.website) return null;
   return <View style={{ gap: spacing.sm, backgroundColor: color.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line,
     padding: spacing.md }}>
+    {!!info.summary?.image && <Image source={{ uri: info.summary.image }} accessibilityLabel={`${info.summary.title} 사진`}
+      resizeMode="cover" style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: radius.md, backgroundColor: color.line }} />}
     <Text style={{ color: color.text, ...type.heading }}>어떤 곳인가요</Text>
     {!!info.tagline && <Text style={{ color: color.text, ...type.body, fontWeight: '700' }}>{info.tagline}</Text>}
     {!!info.summary && <Text style={{ color: color.text, ...type.body, lineHeight: 22 }}>{info.summary.text}</Text>}
@@ -99,7 +107,7 @@ function About({ info, loading }: { info?: PlaceInfo; loading: boolean }) {
 /** One-tap quests that fit this kind of place. */
 function QuickQuests({ category, info, taken, busy, onPick }: { category: Category; info?: PlaceInfo; taken?: string[];
   busy: boolean; onPick: (name: string, kind: QuestType) => void }) {
-  const list = suggestions(category, info?.kind ?? null).filter(s => !taken?.includes(s.name));
+  const list = suggestions(category, info?.kind ?? null).filter(s => !taken?.some(name => questKey(name) === questKey(s.name)));
   if (!list.length) return null;
   return <View style={{ gap: spacing.sm }}>
     <Text style={{ color: color.muted, ...type.label }}>눌러서 바로 퀘스트로 등록</Text>
@@ -220,7 +228,7 @@ function SavedPlace({ place, arrived, simulated }: { place: Saved; arrived?: boo
     <Row>
       {located && <Btn grow small tone="plain" label="길찾기" icon="external" onPress={() => openDirections(place.lat!, place.lng!, title)} />}
       {!mineVisited && !arrived && <Btn grow small tone="plain" label="도착 기록" icon="pin" disabled={busy}
-        onPress={() => confirm('도착을 기록할까요?', '위치 확인 없이 방문 스탬프를 찍어요.', () => void game.arrive(place.id, false))} />}
+        onPress={() => confirm('도착을 기록할까요?', '위치를 켜고 장소 근처에 있으면 실제 도착으로, 아니면 방문 도장만 찍어요. 이 장소의 퀘스트는 실제 도착해야 완료돼요.', () => void game.arrive(place.id, false))} />}
       <Btn grow small tone="plain" label="기록 쓰기" icon="edit"
         onPress={() => game.open({ type: 'record', saved: place.id, kind: categories[place.category].record }, 'full')} />
     </Row>

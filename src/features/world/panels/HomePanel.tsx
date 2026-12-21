@@ -11,9 +11,9 @@ import type { Quest } from '@/types/adventure';
 import { located } from '../dex';
 import { useGame } from '../game';
 import { straight, type LngLat } from '../motion';
-import { categories } from '../places';
-import { distanceLabel, journey, phaseOf, phases, planLine, questTypes, typeOf } from '../quests';
+import { distanceLabel, journey, phaseOf, phases, planLine } from '../quests';
 import { scene } from '../sprite-assets';
+import { QuestThumb } from './QuestThumb';
 import { Btn, Card, P, Pill, Row, Section } from '../ui';
 import { NextStep } from './Panels';
 
@@ -126,7 +126,6 @@ export function QuestLine({ quest }: { quest: Quest }) {
   const data = game.ready!.data;
   const place = game.savedPlace(quest.saved_id);
   const phase = phaseOf(quest, data.visits);
-  const kind = questTypes[typeOf(quest, place)];
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: color.surface,
       borderRadius: radius.lg, padding: spacing.md, borderWidth: 1, borderColor: color.line }}>
@@ -135,10 +134,7 @@ export function QuestLine({ quest }: { quest: Quest }) {
           if (place && located(place)) game.focus([place.lng, place.lat], 17);
           game.open(place ? { type: 'place', saved: place.id } : { type: 'quest-edit', quest }, 'half');
         }}>
-        <View style={{ width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
-          backgroundColor: place ? categories[place.category].color : color.secondary }}>
-          <Icon name={kind.icon} size={20} color="#FFFFFF" active />
-        </View>
+        <QuestThumb quest={quest} place={place} />
         <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
           <Text numberOfLines={2} style={{ color: color.text, ...type.body, fontWeight: '700' }}>{quest.name}</Text>
           <Row style={{ flexWrap: 'nowrap' }}>

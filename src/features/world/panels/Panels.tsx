@@ -9,8 +9,7 @@ import type { Quest } from '@/types/adventure';
 import { located } from '../dex';
 import { rootOf, tabSnap, useGame, type Panel } from '../game';
 import { metres } from '../motion';
-import { categories } from '../places';
-import { distanceLabel, journey, phases, progressOf, questTypes, typeOf, type Phase } from '../quests';
+import { distanceLabel, journey, needOf, phases, progressOf, type Phase } from '../quests';
 import { Meter, Pill } from '../ui';
 import { DexPanel } from './DexPanel';
 import { HomePanel } from './HomePanel';
@@ -19,6 +18,7 @@ import { PlacePanel } from './PlacePanel';
 import { QuestEditor, QuestPanel } from './QuestPanel';
 import { RecordForm } from './RecordForm';
 import { SearchPanel } from './SearchPanel';
+import { QuestThumb } from './QuestThumb';
 import { UsPanel } from './UsPanel';
 
 function titleOf(panel: Panel) {
@@ -106,7 +106,6 @@ function Tracker({ nearby }: { nearby: string | null }) {
   }
   const { quest, place } = lead;
   const phase: Phase = lead.phase;
-  const kind = questTypes[typeOf(quest, place)];
   const away = place && located(place) && me ? metres(me, [place.lng, place.lat]) : null;
   const here = nearby != null && nearby === quest.saved_id;
   return (
@@ -115,7 +114,7 @@ function Tracker({ nearby }: { nearby: string | null }) {
         <Pressable accessibilityRole="button" accessibilityLabel={`퀘스트 ${quest.name} 열기`} style={{ flex: 1, flexDirection: 'row',
           alignItems: 'center', gap: spacing.md }}
           onPress={() => place ? game.open({ type: 'place', saved: place.id }) : game.setTab('quests')}>
-          <Badge icon={kind.icon} tint={place ? categories[place.category].color : color.secondary} />
+          <QuestThumb quest={quest} place={place} size={56} />
           <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Pill label={here ? '근처 도착' : current ? phases[phase].label : '다음 목적지'} tone={here ? 'accent' : phases[phase].tone} />
@@ -140,7 +139,11 @@ export function NextStep({ quest, phase, here }: { quest: Quest; phase: Phase; h
   const go = () => place && located(place) && game.headTo({ quest, name: place.label || place.name || '장소',
     lat: place.lat, lng: place.lng, saved: place.id });
   let label: string; let icon: string; let press: () => void;
-  if (phase === 'arrived') { label = '완료'; icon = 'check'; press = () => void game.complete(quest); }
+  const need = game.ready ? needOf(quest, game.ready.data) : null;
+  // Arrived only by preview or a manual stamp: the real arrival is still to come.
+  if (phase === 'arrived' && need === 'arrival') { label = '도착 확인'; icon = 'pin'; press = () => void (place && game.arrive(place.id, false)); }
+  else if (phase === 'arrived') { label = need === 'photo' ? '사진 완료' : '완료'; icon = need === 'photo' ? 'camera' : 'check';
+    press = () => void game.complete(quest); }
   // Standing at the place (real GPS) always offers arrival, even if the quest was never started.
   else if (here || (phase === 'moving' && game.live)) {
     label = '도착'; icon = 'pin'; press = () => void (place && game.arrive(place.id, false));

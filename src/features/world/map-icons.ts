@@ -1,5 +1,7 @@
 import type { Map as MapLibre } from 'maplibre-gl';
+import { Asset } from 'expo-asset';
 import { heartUrl } from './map-puppets';
+import { extras, type Extra } from './sprite-assets';
 import { iconPaths } from '@/components/Icon';
 import { categories } from './places';
 import type { Category } from '@/types/adventure';
@@ -122,6 +124,68 @@ function draw(id: string): HTMLCanvasElement | null {
   return null;
 }
 
+/**
+ * Picture pin for a saved place: a round frame holding the place's photo (or the mission's pixel
+ * item) on a short stem. The ring takes the category colour; visited places turn gold with a check.
+ * Id: "pic|<category>|<0|1 visited>|<photo URL or art:<item>>", so every feature names its own image.
+ */
+export const picturePin = (category: Category, visited: boolean, photo: string | null, art: string) =>
+  `pic|${category}|${visited ? 1 : 0}|${photo ?? 'art:' + art}`;
+
+function loadImage(src: string) {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image();
+    image.crossOrigin = 'anonymous'; // Wikimedia sends CORS headers; without them the canvas could not be read.
+    image.onload = () => resolve(image);
+    image.onerror = reject;
+    image.src = src;
+  });
+}
+
+async function drawPicturePin(id: string) {
+  const parts = id.split('|');
+  const cat = parts[1] as Category;
+  const visited = parts[2];
+  const source = parts.slice(3).join('|'); // a URL may itself contain "|"
+  if (!categories[cat] || !source) return null;
+  const done = visited === '1';
+  const art = source.startsWith('art:') ? source.slice(4) : null;
+  const src = art ? (art in extras ? Asset.fromModule(extras[art as Extra]).uri : null) : source;
+  let picture: HTMLImageElement | null = null;
+  try { picture = src ? await loadImage(src) : null; } catch { picture = null; }
+  const { c, ctx } = canvas(52, 62);
+  const ring = done ? '#FFC857' : categories[cat].color;
+  ctx.fillStyle = 'rgba(60,40,30,0.2)';
+  ctx.beginPath(); ctx.ellipse(26, 59, 8, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+  // stem
+  ctx.fillStyle = ring;
+  ctx.beginPath(); ctx.moveTo(19, 44); ctx.lineTo(26, 58); ctx.lineTo(33, 44); ctx.closePath(); ctx.fill();
+  // frame
+  ctx.beginPath(); ctx.arc(26, 25, 23, 0, Math.PI * 2); ctx.fillStyle = ring; ctx.fill();
+  ctx.beginPath(); ctx.arc(26, 25, 19.5, 0, Math.PI * 2); ctx.fillStyle = '#FFFDF8'; ctx.fill();
+  ctx.save();
+  ctx.beginPath(); ctx.arc(26, 25, 19.5, 0, Math.PI * 2); ctx.clip();
+  if (picture && art) {
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(picture, 26 - 16, 25 - 16, 32, 32);
+  } else if (picture) {
+    // cover-crop the photo into the circle
+    const s = Math.min(picture.naturalWidth, picture.naturalHeight);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(picture, (picture.naturalWidth - s) / 2, (picture.naturalHeight - s) / 2, s, s, 6.5, 5.5, 39, 39);
+  } else {
+    glyph(ctx, categories[cat].icon, 26, 25, 20, categories[cat].color);
+  }
+  ctx.restore();
+  if (done) {
+    ctx.fillStyle = '#58BCA9'; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(43, 8, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(39.5, 8); ctx.lineTo(42, 10.5); ctx.lineTo(46.5, 5.5); ctx.stroke();
+  }
+  return c;
+}
+
 /** Icons are generated on demand the first time a layer asks for them (MapLibre 6 resolver API). */
 export function installIcons(map: MapLibre) {
   map.setMissingStyleImageResolver(async id => {
@@ -132,8 +196,8 @@ export function installIcons(map: MapLibre) {
       if (!map.hasImage(id)) map.addImage(id, image.data);
       return;
     }
-    const image = draw(id);
-    if (!image) return;
+    const image = id.startsWith('pic|') ? await drawPicturePin(id) : draw(id);
+    if (!image || map.hasImage(id)) return;
     const ctx = image.getContext('2d')!;
     map.addImage(id, ctx.getImageData(0, 0, image.width, image.height), { pixelRatio: RATIO });
   });
