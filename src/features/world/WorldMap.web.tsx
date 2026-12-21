@@ -3,7 +3,7 @@ import { Map as MapLibre, setWorkerUrl, type GeoJSONSource, type MapGeoJSONFeatu
   type StyleSpecification } from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
 import type { Category } from '@/types/adventure';
-import { installIcons } from './map-icons';
+import { installIcons, picturePin } from './map-icons';
 import { Puppet, glowMarker, injectPuppetCss, puppetScale } from './map-puppets';
 import type { WorldMapProps } from './map-types';
 import { metres, type LngLat } from './motion';
@@ -100,7 +100,7 @@ export default function WorldMap(props: WorldMapProps) {
           'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-offset': [0, 1.4], 'text-anchor': 'top', 'text-optional': true },
         paint: { 'text-color': '#C7443B', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.8 } });
       map.addLayer({ id: 'saved-pins', type: 'symbol', source: 'saved',
-        layout: { 'icon-image': ['concat', 'pin-', ['get', 'category'], ['case', ['get', 'visited'], '-done', '']],
+        layout: { 'icon-image': ['get', 'icon'],
           'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'],
           'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 0.3], 'text-optional': true,
           'symbol-sort-key': ['case', ['get', 'selected'], 1, 0] },
@@ -110,9 +110,9 @@ export default function WorldMap(props: WorldMapProps) {
       map.addLayer({ id: 'saved-quests', type: 'symbol', source: 'saved',
         filter: ['any', ['>', ['get', 'quests'], 0], ['>', ['get', 'done'], 0], ['get', 'visited']],
         layout: { 'icon-image': ['case', ['>', ['get', 'quests'], 0], 'quest-mark', 'quest-done'],
-          'icon-anchor': 'bottom', 'icon-offset': [17, -40], 'icon-allow-overlap': true } });
+          'icon-anchor': 'bottom', 'icon-offset': [21, -48], 'icon-allow-overlap': true } });
       map.addLayer({ id: 'saved-heart', type: 'symbol', source: 'saved', filter: ['get', 'favorite'],
-        layout: { 'icon-image': 'fav-heart', 'icon-size': 0.42, 'icon-anchor': 'bottom', 'icon-offset': [-44, -92],
+        layout: { 'icon-image': 'fav-heart', 'icon-size': 0.42, 'icon-anchor': 'bottom', 'icon-offset': [-50, -112],
           'icon-allow-overlap': true } });
       ready.current = true;
       sync();
@@ -214,7 +214,8 @@ export default function WorldMap(props: WorldMapProps) {
     const p = latest.current;
     (map.getSource('saved') as GeoJSONSource).setData(featureCollection(p.places.map(place => ({
       type: 'Feature', geometry: { type: 'Point', coordinates: [place.lng, place.lat] },
-      properties: { ...place, selected: place.id === p.selected },
+      properties: { ...place, selected: place.id === p.selected,
+        icon: picturePin(place.category, place.visited, place.photo, place.art) },
     }))));
     (map.getSource('results') as GeoJSONSource).setData(featureCollection(p.results.map(r => ({
       type: 'Feature', geometry: { type: 'Point', coordinates: [r.lng, r.lat] },

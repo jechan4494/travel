@@ -51,7 +51,9 @@ export type Operation = 'invite' | 'remove_member' | 'nickname' | 'options' | 'p
   | 'item_done' | 'item_delete' | 'note' | 'note_delete' | 'photo' | 'expense' | 'expense_delete'
   | 'avatar' | 'spot' | 'spot_delete' | 'record' | 'record_edit' | 'record_delete' | 'comment' | 'quest_reorder';
 export type Command = { request_id: string; operation: Operation; payload: Record<string, unknown> };
-export type Outcome = { code?: string; delta?: number; replayed?: boolean; queued?: boolean; id?: string };
+export type Outcome = { code?: string; delta?: number; replayed?: boolean; queued?: boolean; id?: string;
+  /** visit: whether the database accepted it as a GPS-verified arrival (202612210001). */
+  verified?: boolean };
 export function member(data: Snapshot, id: string) {
   return data.members.find(m => m.user_id === id)?.nickname || id.slice(0, 8);
 }

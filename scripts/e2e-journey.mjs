@@ -21,6 +21,8 @@ mkdirSync(out, { recursive: true });
 const ME = '11111111-1111-4111-8111-111111111111';
 const YOU = '22222222-2222-4222-8222-222222222222';
 const TRIP = '33333333-3333-4333-8333-333333333333';
+const metres = (a, b, c, d) => { const R = 6371000, k = Math.PI / 180;
+  return 2 * R * Math.asin(Math.sqrt(Math.sin((c - a) * k / 2) ** 2 + Math.cos(a * k) * Math.cos(c * k) * Math.sin((d - b) * k / 2) ** 2)); };
 const now = () => new Date().toISOString();
 const fixture = new URL('../assets/characters/boy.png', import.meta.url);
 const png = readFileSync(fixture);
@@ -61,15 +63,33 @@ function act({ request_id, operation, payload: p }) {
     case 'quest_status': {
       if (!q || q.revision !== p.revision) return { error: 409 };
       const was = q.status; q.status = p.status; q.revision++;
+      // Same completion criteria as the database (202612210001_verified_arrival.sql).
+      if (p.status === 'COMPLETED') {
+        const at = S.places.find(x => x.id === q.saved_id && x.lat != null);
+        if (at && !S.visits.some(v => v.saved_id === at.id && !v.manual && !v.simulated)) { q.status = was; q.revision--; return { error: 422 }; }
+        const records = new Set(S.experiences.filter(e => e.quest_id === q.id).map(e => e.id));
+        if (['photo', 'food'].includes(q.category) && !S.photos.some(f => records.has(f.experience_id))) { q.status = was; q.revision--; return { error: 422 }; }
+      }
       if (p.status === 'COMPLETED' && was !== 'COMPLETED') { S.xp += q.reward; r = { delta: q.reward }; }
       if (was === 'COMPLETED' && p.status !== 'COMPLETED') { S.xp -= q.reward; r = { delta: -q.reward }; }
       break;
     }
     case 'visit': {
-      if (!S.visits.some(v => v.user_id === ME && v.saved_id === p.saved_id)) {
-        S.visits.push({ id: randomUUID(), created_at: now(), user_id: ME, saved_id: p.saved_id, memo: '', manual: true, simulated: !!p.simulated });
-        if (!p.simulated) { S.xp += 30; r = { delta: 30 }; }
-      }
+      // GPS-verified when the reported fix is within the radius of the place, as in the database.
+      const at = S.places.find(x => x.id === p.saved_id);
+      const near = !p.simulated && !!p.gps && at?.lat != null &&
+        metres(p.gps.lat, p.gps.lng, at.lat, at.lng) <= S.radius + Math.min(p.gps.accuracy ?? 0, 50);
+      const mine = S.visits.find(v => v.user_id === ME && v.saved_id === p.saved_id);
+      if (!mine) {
+        S.visits.push({ id: randomUUID(), created_at: now(), user_id: ME, saved_id: p.saved_id, memo: '', manual: !near, simulated: !!p.simulated });
+        r = { verified: near };
+        if (!p.simulated) { S.xp += 30; r.delta = 30; }
+      } else if ((mine.simulated && !p.simulated) || (mine.manual && near)) {
+        const paid = !mine.simulated;
+        mine.simulated = mine.simulated && !!p.simulated; mine.manual = mine.manual && !near;
+        r = { verified: !mine.manual && !mine.simulated };
+        if (!paid && !p.simulated) { S.xp += 30; r.delta = 30; }
+      } else return { error: 409 };
       break;
     }
     case 'record': {
@@ -157,7 +177,9 @@ const handler = async route => {
     sitelinks: { jawiki: { title: 'グリコサイン' } }, descriptions: { ko: { value: '오사카 도톤보리의 대형 광고판' } } } } });
   if (url.host.endsWith('.wikipedia.org')) return json(route, { type: 'standard', title: 'グリコサイン',
     extract: '도톤보리 강변에 있는 제과 회사의 대형 네온 광고판으로, 두 팔을 들고 달리는 선수 그림이 오사카의 상징처럼 알려져 있다.',
-    content_urls: { mobile: { page: 'https://ja.m.wikipedia.org/wiki/x' } } });
+    content_urls: { mobile: { page: 'https://ja.m.wikipedia.org/wiki/x' } },
+    thumbnail: { source: 'https://upload.wikimedia.org/wikipedia/commons/thumb/e2e/glico.png' } });
+  if (url.host === 'upload.wikimedia.org') return route.fulfill({ status: 200, contentType: 'image/png', body: png });
   const path = url.pathname;
   if (/\/auth\/v1\//.test(path)) return json(route, session.user);
   if (/\/storage\/v1\/object\/sign\//.test(path)) {
@@ -168,6 +190,8 @@ const handler = async route => {
   if (/\/v1\/join$/.test(path) && !/\/rest\/v1/.test(path)) {
     const { code } = req.postDataJSON();
     if (!invite || code !== invite) return json(route, { message: 'invalid invite' }, 400);
+    // Already a member (the inviter opening their own link): the join is rolled back and the code survives.
+    if (userOf(req) === ME) return json(route, { message: 'already a member' }, 409);
     invite = null; joined = true;
     return json(route, TRIP);
   }
@@ -252,7 +276,7 @@ if (flow) {
   await step('4 create the photo quest', async () => {
     await btn('직접 퀘스트 쓰기').click();
     await page.getByRole('radio', { name: '사진 찍기' }).click();
-    await page.getByRole('textbox', { name: '퀘스트', exact: true }).fill('글리코상 앞에서 커플 사진 찍기');
+    await page.getByRole('textbox', { name: '퀘스트 이름', exact: true }).fill('글리코상 앞에서 커플 사진 찍기');
     await shot('04-quest-editor');
     await audit('editor');
     await btn('퀘스트 만들기').click();
@@ -261,6 +285,16 @@ if (flow) {
     if (S.quests[0].category !== 'photo') throw Error('category not saved');
   });
   await shot('05-place-with-quest');
+  await step('4b the same quest at the same place cannot be made twice', async () => {
+    await btn('퀘스트 추가').click();
+    await page.getByRole('radio', { name: '사진 찍기' }).click();
+    await page.getByRole('textbox', { name: '퀘스트 이름', exact: true }).fill('글리코상 앞에서  커플사진 찍기!');
+    await page.getByText('이미 같은 퀘스트가 있어요').waitFor({ timeout: 10000 });
+    if (await btn('퀘스트 만들기').last().isEnabled()) throw Error('duplicate can still be created');
+    await shot('05b-duplicate');
+    await btn('취소').click();
+    if (S.quests.length !== 1) throw Error('quests: ' + S.quests.length);
+  });
   await step('5 set as destination', async () => {
     await btn('목적지로').first().click();
     await page.getByText(/까지|목적지/).first().waitFor({ timeout: 15000 });
@@ -276,21 +310,36 @@ if (flow) {
     await btn('실제로 왔어요').waitFor({ timeout: 60000 });
   });
   await shot('08-arrived');
-  await step('7 arrival recorded', async () => {
+  await step('7 arrival without location is only a stamp', async () => {
     await btn('실제로 왔어요').click();
     await page.waitForTimeout(1500);
-    if (!S.visits.length || S.visits[0].simulated) throw Error('visit missing or simulated');
+    if (!S.visits.length || S.visits[0].simulated || !S.visits[0].manual) throw Error('visit should be a manual stamp: ' + JSON.stringify(S.visits));
+    await btn('도착 확인').first().waitFor({ timeout: 10000 });
+    if (S.quests[0].status === 'COMPLETED') throw Error('completed without arrival');
   });
   await shot('09-arrival-reward');
-  await step('8 complete the quest -> record form', async () => {
-    const done = btn('완료');
+  await step('7b real GPS at the place verifies the arrival', async () => {
+    await context.setGeolocation({ latitude: 34.66880, longitude: 135.50105, accuracy: 10 });
+    await page.getByRole('tab', { name: '지도' }).click();
+    await page.waitForTimeout(800);
+    await btn('현재 위치 켜기 (실제 여행 모드)').click();
+    await btn('현재 위치 끄기').waitFor({ timeout: 10000 });
+    await page.waitForTimeout(1200);
+    await btn('도착 확인').first().click();
+    for (let i = 0; i < 20 && S.visits[0].manual; i++) await page.waitForTimeout(250);
+    if (S.visits[0].manual) throw Error('arrival not verified');
+    if (S.visits.length !== 1 || S.xp !== 30) throw Error('upgrade duplicated the visit or XP: ' + S.visits.length + ' ' + S.xp);
+  });
+  await step('8 photo quest asks for a photo before completing', async () => {
+    const done = btn('사진 완료');
     await done.first().waitFor({ timeout: 10000 });
     await done.first().click();
     await page.getByLabel('한 줄 감상').waitFor({ timeout: 15000 });
-    if (S.quests[0].status !== 'COMPLETED') throw Error('not completed');
+    await btn('사진 올리고 퀘스트 완료').waitFor({ timeout: 5000 });
+    if (S.quests[0].status === 'COMPLETED') throw Error('completed before the photo');
   });
-  await shot('10-complete-celebration');
-  await step('9 write record with photo', async () => {
+  await shot('10-proof-form');
+  await step('9 write record with photo completes the quest', async () => {
     await btn('5점').click();
     await page.getByLabel('한 줄 감상').fill('밤에 보니까 더 반짝였다. 다음엔 낮에도 오자!');
     await page.getByLabel('무엇을 했나요').fill('글리코상 포즈 따라하기');
@@ -298,13 +347,16 @@ if (flow) {
     await audit('record');
     await shot('11-record-form');
     const chooser = page.waitForEvent('filechooser', { timeout: 15000 });
-    await btn('사진도 올리기').click();
+    await btn('사진 올리고 퀘스트 완료').click();
     await (await chooser).setFiles(fileURLToPath(fixture));
-    for (let i = 0; i < 40 && !S.photos.length; i++) await page.waitForTimeout(250);
+    for (let i = 0; i < 40 && S.quests[0].status !== 'COMPLETED'; i++) await page.waitForTimeout(250);
     if (!S.experiences.length) throw Error('record not saved');
     if (!S.photos.length) throw Error('photo not saved');
+    if (S.quests[0].status !== 'COMPLETED') throw Error('quest not completed after the photo');
+    if (S.experiences.length !== 1) throw Error('completion wrote a second record');
     const e = S.experiences[0];
     if (e.rating !== 5 || e.revisit !== true || !e.activity) throw Error('record fields lost ' + JSON.stringify(e));
+    await btn('현재 위치 끄기').click().catch(() => {});
   });
   await page.waitForTimeout(1500);
   await shot('12-record-saved');
@@ -331,6 +383,13 @@ if (flow) {
   });
   await shot('16-us');
   await audit('us');
+  await step('13 trip list marks the trip on the map', async () => {
+    await page.getByRole('tab', { name: '지도' }).click();
+    await page.getByRole('button', { name: /여행 우리의 오사카/ }).click();
+    await page.getByText('✓ 지금 보고 있는 여행').waitFor({ timeout: 15000 });
+  });
+  await shot('17-trips');
+  await page.getByRole('button', { name: /지도로 돌아가기/ }).click();
   console.log('xp', S.xp, 'operations', log.join(','));
 }
 
@@ -443,6 +502,12 @@ if (flags.includes('--invite')) {
     console.log('  share fallback dialogs', JSON.stringify(dialogs));
   });
   await shot('I1-invite-link');
+  await step('I1b opening my own link says I am already in, and keeps the link alive', async () => {
+    await page.goto(link.replace(/^https?:\/\/[^/]+/, base), { waitUntil: 'load', timeout: 120000 });
+    for (let i = 0; i < 60 && !dialogs.some(m => m.includes('이미 이 여행에 참여 중이에요')); i++) await page.waitForTimeout(250);
+    if (!dialogs.some(m => m.includes('이미 이 여행에 참여 중이에요'))) throw Error('no already-member message: ' + JSON.stringify(dialogs));
+    if (!invite) throw Error('invite was consumed');
+  });
   // Girlfriend: her own phone, logged out at first.
   const her = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: width < 800, locale: 'ko-KR',
     timezoneId: 'Asia/Tokyo' });
@@ -468,7 +533,9 @@ if (flags.includes('--invite')) {
   await step('I3 she logs in and lands in the shared trip', async () => {
     await gf.evaluate(() => localStorage.setItem('e2e-mode', 'in'));
     await gf.reload({ waitUntil: 'load' });
-    await gf.getByRole('button', { name: /여행 우리의 오사카/ }).waitFor({ timeout: 60000 });
+    // On failure, keep her screen: the step's own failure shot shows mine.
+    await gf.getByRole('button', { name: /여행 우리의 오사카/ }).waitFor({ timeout: 60000 })
+      .catch(async e => { await gf.screenshot({ path: join(out, `${size}-I3-her-failed.png`) }); throw e; });
     for (let i = 0; i < 20 && !herDialogs.length; i++) await gf.waitForTimeout(250);
     if (!joined) throw Error('join not called');
     if (!herDialogs.some(m => m.includes('여행에 참여했어요'))) throw Error('no joined message: ' + JSON.stringify(herDialogs));

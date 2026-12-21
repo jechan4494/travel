@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -21,7 +22,8 @@ import { measure, metres, type LngLat } from './motion';
 import { cityCentre, searchPlaces, walkingRoute } from './network';
 import { categories, type Picked } from './places';
 import { Panels, SheetHeader } from './panels/Panels';
-import { distanceLabel, planLine } from './quests';
+import { distanceLabel, isOpen, needOf, phaseOf, planLine, questArt, typeOf, verified } from './quests';
+import { photoKey } from './place-info';
 import { RewardBurst } from './Reward';
 import { Stage } from './stage';
 import { worldStyle, worldTime } from './style';
@@ -29,6 +31,8 @@ import { PEEK, Sheet, type Snap } from './ui';
 import WorldMap from './WorldMap';
 
 const SEOUL: LngLat = [126.978, 37.5665];
+/** Pin picture for a place with no quest yet. */
+const placeArt = { food: 'bowl', cafe: 'drink', sight: 'binoculars', shop: 'bag', other: 'backpack' } as const;
 const buzz = () => void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
 const tap = () => void Haptics.selectionAsync().catch(() => {});
 const lines: Record<Model, string[]> = {
@@ -199,14 +203,27 @@ export default function World() {
     seen.current = { trip: trip.id, level: rank, badges: data.badges };
   }, [data, trip, me, stage, showReward]);
 
+  // A place sheet that finds a photo stores it; redraw the pins when that happens.
+  const queryClient = useQueryClient();
+  const [photoTick, setPhotoTick] = useState(0);
+  useEffect(() => queryClient.getQueryCache().subscribe(event => {
+    if (event.type === 'updated' && event.action.type === 'success' && event.query.queryKey[0] === 'place-info') setPhotoTick(n => n + 1);
+  }), [queryClient]);
   const visited = useMemo(() => new Set(data ? stamps(data).filter(s => !s.simulated).map(s => s.place.id) : []), [data]);
   const quests = useMemo(() => data ? openQuests(data) : new Map<string, number>(), [data]);
   const finished = useMemo(() => data ? doneQuests(data) : new Map<string, number>(), [data]);
-  const places: MapPlace[] = useMemo(() => (data?.places ?? []).filter(located).map(p => ({
-    id: p.id, name: p.label || p.name || categories[p.category].label, category: p.category,
-    lat: p.lat, lng: p.lng, visited: visited.has(p.id), quests: quests.get(p.id) ?? 0,
-    done: finished.get(p.id) ?? 0, favorite: p.favorite,
-  })), [data?.places, visited, quests, finished]);
+  const places: MapPlace[] = useMemo(() => (data?.places ?? []).filter(located).map(p => {
+    // The pin shows the place's photo once known, else the item of its first open (or any) quest.
+    const quest = data!.quests.find(q => q.saved_id === p.id && isOpen(phaseOf(q, data!.visits)))
+      ?? data!.quests.find(q => q.saved_id === p.id);
+    return {
+      id: p.id, name: p.label || p.name || categories[p.category].label, category: p.category,
+      lat: p.lat, lng: p.lng, visited: visited.has(p.id), quests: quests.get(p.id) ?? 0,
+      done: finished.get(p.id) ?? 0, favorite: p.favorite,
+      photo: p.osm_ref ? read<string>(photoKey(p.osm_ref)) ?? null : null,
+      art: quest ? questArt(quest.id, typeOf(quest, p)) : placeArt[p.category],
+    };
+  }), [data, visited, quests, finished, photoTick]); // eslint-disable-line react-hooks/exhaustive-deps -- photoTick re-reads stored photos
   const active: LngLat[] = useMemo(() => goal ? [goal.point] : [], [goal]);
   const plan = useMemo(() => data ? planLine(data) : [], [data]);
 
@@ -296,13 +313,26 @@ export default function World() {
     async arrive(saved, simulated) {
       const place = data?.places.find(p => p.id === saved);
       if (!place || !data) return false;
-      const mineHere = data.visits.some(v => v.saved_id === saved && v.user_id === me && (simulated || !v.simulated));
+      // The database decides whether this is a GPS-verified arrival from the fix sent with it.
+      const fix = !simulated && gps.state === 'on' ? gps.fix : null;
+      const near = !!fix && located(place) && metres([fix.longitude, fix.latitude], [place.lng, place.lat])
+        <= data.radius + Math.min(fix.accuracy ?? 0, 50);
+      const mine = data.visits.find(v => v.saved_id === saved && v.user_id === me);
+      // A preview arrival becomes real, and a manual stamp becomes verified, when it is sent again.
+      const send = !mine || (mine.simulated && !simulated) || (mine.manual && !mine.simulated && near);
       let xp: number | undefined;
-      if (!mineHere) {
-        const result = await state.act('visit', { saved_id: saved, manual: true, memo: '', simulated });
+      let checked = !!mine && verified(mine);
+      if (send) {
+        const result = await state.act('visit', { saved_id: saved, manual: !near, memo: '', simulated,
+          ...(fix ? { gps: { lat: fix.latitude, lng: fix.longitude, ...(fix.accuracy != null ? { accuracy: fix.accuracy } : {}) } } : {}) });
         if (!result) return false;
         xp = result.delta;
+        // Before 202612210001 the database stores the client's own judgement and does not answer it.
+        checked = result.verified ?? (near && !simulated);
       }
+      if (!simulated && !checked && data.quests.some(q => q.saved_id === saved && isOpen(phaseOf(q, data.visits))))
+        toast(gps.state === 'on' ? '아직 장소 반경 밖이에요. 방문 도장만 찍었고, 퀘스트는 가까이 가서 도착을 누르면 완료할 수 있어요'
+          : '위치 확인 없이 방문 도장만 찍었어요. 퀘스트를 완료하려면 위치를 켜고 장소 근처에서 도착을 눌러 주세요');
       const pair = stage.frame().actors.map(a => a.id);
       if (!stage.busy && located(place)) stage.place(pair.filter(id => stage.get(id)?.mode !== 'gps'), [place.lng, place.lat]);
       pop(pair, xp);
@@ -312,8 +342,25 @@ export default function World() {
         lines: [place.label || place.name || '장소', simulated ? '미리보기 방문이라 경험치는 없어요' : '스탬프를 찍었어요'] });
       return true;
     },
-    async complete(quest: Quest) {
-      const myXp = data?.xp ?? 0;
+    async complete(quest: Quest, fresh?: boolean) {
+      // Right after a photo upload the snapshot in this closure is stale.
+      const now = fresh ? (await state.query.refetch()).data ?? data : data;
+      if (!now) return;
+      const need = needOf(quest, now);
+      if (need === 'arrival') {
+        toast('실제로 그 장소에 도착해야 완료할 수 있어요. 위치를 켜고 근처에서 도착을 눌러 주세요');
+        return;
+      }
+      if (need === 'photo') {
+        // Add the photo to the quest's record if there already is one; otherwise write one with it.
+        const written = now.experiences.find(e => e.quest_id === quest.id);
+        const place = quest.saved_id ? now.places.find(p => p.id === quest.saved_id) : undefined;
+        open(written ? { type: 'record', existing: written, proof: true } : { type: 'record', saved: quest.saved_id, quest, proof: true,
+          kind: place ? categories[place.category].record : typeOf(quest) === 'food' ? 'food' : 'other' }, 'full');
+        toast('사진을 올리면 퀘스트가 완료돼요');
+        return;
+      }
+      const myXp = now.xp;
       const result = await state.act('quest_status', { id: quest.id, revision: quest.revision, status: 'COMPLETED' });
       if (result?.queued) { toast('오프라인이에요. 연결되면 완료가 반영돼요.'); return; }
       if (!result) return;
@@ -325,7 +372,10 @@ export default function World() {
       showReward({ title: '퀘스트 완료!', lines: [quest.name], xp: result.delta, kind: 'quest',
         levelUp: !!result.delta && level(myXp + result.delta).rank > level(myXp).rank });
       buzz();
-      const place = quest.saved_id ? data?.places.find(p => p.id === quest.saved_id) : undefined;
+      // The record with the proof photo already exists: show it rather than a blank form.
+      const written = now.experiences.find(e => e.quest_id === quest.id);
+      if (written) { open({ type: 'record', existing: written }, 'full'); return; }
+      const place = quest.saved_id ? now.places.find(p => p.id === quest.saved_id) : undefined;
       open({ type: 'record', saved: quest.saved_id, quest, kind: place ? categories[place.category].record : 'other' }, 'full');
     },
     async setStatus(quest, status) {

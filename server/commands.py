@@ -137,6 +137,13 @@ def validate_action(operation, payload):
                       <= datetime.now(timezone.utc) + timedelta(days=2))
         if operation in ("visit", "record") and payload.get("simulated") is not None:
             check(type(payload["simulated"]) is bool)
+        if operation == "visit" and payload.get("gps") is not None:
+            # The fix the database checks against the place for a GPS-verified arrival.
+            gps = payload["gps"]
+            check(isinstance(gps, dict) and set(gps) <= {"lat", "lng", "accuracy"})
+            check(type(gps.get("lat")) in (int, float) and -90 <= gps["lat"] <= 90)
+            check(type(gps.get("lng")) in (int, float) and -180 <= gps["lng"] <= 180)
+            check(gps.get("accuracy") is None or (type(gps["accuracy"]) in (int, float) and 0 <= gps["accuracy"] <= 100000))
         if operation == "comment":
             uid(payload.get("experience_id"))
             check(isinstance(payload.get("body"), str) and len(payload["body"]) <= 140 and len(payload) == 2)

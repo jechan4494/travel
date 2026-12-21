@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { distanceLabel, journey, phaseOf, planLine, progressOf, swapped, typeOf } from '../src/features/world/quests.ts';
+import { distanceLabel, duplicateOf, journey, needOf, phaseOf, planLine, progressOf, questArt, questKey, swapped, typeOf } from '../src/features/world/quests.ts';
 import { challenges } from '../src/features/world/challenges.ts';
 import { Stage } from '../src/features/world/stage.ts';
 import { straight } from '../src/features/world/motion.ts';
@@ -162,4 +162,39 @@ test('장소 설명: 영업시간·음식 종류 한글화, 같은 이름 요소
   assert.equal(wikiTarget({}), null);
   assert.equal(suggestions('food', '간편식 · 타코야키')[0].name, '타코야키 먹고 별점 남기기');
   assert.equal(suggestions('sight', null)[0].type, 'photo');
+});
+
+test('같은 장소의 같은 이름 퀘스트는 띄어쓰기·문장부호가 달라도 중복이다', () => {
+  const list = [quest('q1', 'p1', 'NOT_STARTED', { name: '커플 사진 찍기' }), quest('q2', null, 'COMPLETED', { name: '라멘 먹기' })];
+  assert.equal(questKey(' 커플사진, 찍기! '), questKey('커플 사진 찍기'));
+  assert.equal(duplicateOf(list, '커플사진 찍기!', 'p1')?.id, 'q1');
+  assert.equal(duplicateOf(list, '커플 사진 찍기', 'p2'), undefined, '다른 장소면 새 퀘스트');
+  assert.equal(duplicateOf(list, '라멘 먹기', null)?.id, 'q2', '완료한 것도 다시 만들지 않는다');
+  assert.equal(duplicateOf(list, '커플 사진 찍기', 'p1', 'q1'), undefined, '자기 자신을 고칠 때는 중복 아님');
+  assert.equal(duplicateOf(list, '  ', 'p1'), undefined);
+});
+
+test('퀘스트 그림은 종류에 맞고 같은 퀘스트는 늘 같은 그림이다', () => {
+  assert.equal(questArt('abc', 'photo'), 'camera');
+  assert.ok(['bowl', 'skewer', 'melon', 'drink'].includes(questArt('q-1', 'food')));
+  assert.equal(questArt('q-1', 'food'), questArt('q-1', 'food'));
+  const seen = new Set(Array.from({ length: 20 }, (_, i) => questArt('quest-' + i, 'food')));
+  assert.ok(seen.size > 1, '음식 퀘스트끼리도 그림이 섞인다');
+});
+
+test('완료 기준: 장소 퀘스트는 GPS 도착, 사진·음식 퀘스트는 사진이 있어야 한다', () => {
+  const glico = place('glico', 'sight', 135.5, 34.66);
+  const gps = { ...visit('glico'), manual: false };
+  const base = { places: [glico], visits: [], experiences: [], photos: [] };
+  const visitQuest = quest('v', 'glico', 'IN_PROGRESS', { category: 'visit' });
+  const photoQuest = quest('p', 'glico', 'IN_PROGRESS', { category: 'photo' });
+  assert.equal(needOf(visitQuest, base), 'arrival');
+  assert.equal(needOf(visitQuest, { ...base, visits: [visit('glico')] }), 'arrival', '위치 확인 없는 도장은 도착이 아니다');
+  assert.equal(needOf(visitQuest, { ...base, visits: [visit('glico', 'b', true)] }), 'arrival', '미리보기 도착도 아니다');
+  assert.equal(needOf(visitQuest, { ...base, visits: [{ ...gps, user_id: 'b' }] }), null, '둘 중 한 명이 실제로 도착하면 된다');
+  assert.equal(needOf(photoQuest, { ...base, visits: [gps] }), 'photo');
+  const record = { id: 'e1', quest_id: 'p' };
+  assert.equal(needOf(photoQuest, { ...base, visits: [gps], experiences: [record], photos: [{ id: 'f', experience_id: 'e1' }] }), null);
+  assert.equal(needOf(quest('f', null, 'NOT_STARTED', { category: 'food' }), base), 'photo', '장소 없는 음식 퀘스트도 사진');
+  assert.equal(needOf(quest('w', null, 'NOT_STARTED', { category: 'free' }), base), null, '장소 없는 자유 퀘스트는 그대로');
 });
