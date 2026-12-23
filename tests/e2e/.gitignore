@@ -4,3 +4,5 @@ objects/
 face.jpg
 pgdata/
 *.log
+*.out
+*.err
