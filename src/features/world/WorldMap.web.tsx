@@ -1,5 +1,5 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { Map as MapLibre, setWorkerUrl, type GeoJSONSource, type MapGeoJSONFeature, type PointLike,
+import { Map as MapLibre, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type MapGeoJSONFeature, type PointLike,
   type StyleSpecification } from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
 import type { Category } from '@/types/adventure';
@@ -25,6 +25,10 @@ function accuracyCircle(lat: number, lng: number, radius: number): GeoJSON.Featu
   return { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } };
 }
 
+/** Saved-place layers draw single places only; clusters have their own bubble. */
+const single: ExpressionSpecification = ['!', ['has', 'point_count']];
+/** Pins shrink as the map zooms out, so a whole day's plan stays readable from above. */
+const pinSize: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 12, 0.6, 15, 0.82, 16.5, 1];
 const featureCollection = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features });
 const line = (coords: LngLat[] | null): GeoJSON.FeatureCollection => featureCollection(coords && coords.length > 1
   ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } }] : []);
@@ -42,7 +46,7 @@ export default function WorldMap(props: WorldMapProps) {
     injectPuppetCss();
     const map = new MapLibre({
       container: container.current, style: worldStyle(worldTime()) as StyleSpecification,
-      center: latest.current.home, zoom: 15.6, pitch: 34, bearing: -8, maxPitch: 60,
+      center: latest.current.home, zoom: 15.8, pitch: 24, bearing: -6, maxPitch: 55,
       // Attribution is shown in the sheet header (World.tsx) so the sheet never covers it.
       attributionControl: false,
     });
@@ -61,7 +65,8 @@ export default function WorldMap(props: WorldMapProps) {
     let frames = 0;
 
     map.on('load', () => {
-      map.addSource('saved', { type: 'geojson', data: featureCollection([]) });
+      // Nearby places merge into one numbered bubble when zoomed out; each opens on its own from street level (zoom 15).
+      map.addSource('saved', { type: 'geojson', data: featureCollection([]), cluster: true, clusterRadius: 44, clusterMaxZoom: 14 });
       map.addSource('results', { type: 'geojson', data: featureCollection([]) });
       map.addSource('route', { type: 'geojson', data: line(null) });
       map.addSource('route-done', { type: 'geojson', data: line(null) });
@@ -72,13 +77,13 @@ export default function WorldMap(props: WorldMapProps) {
       // Three different lines that must never be confused: the plan (teal dots between places),
       // the way to the current destination (coral dashes) and where I actually walked (solid blue).
       map.addLayer({ id: 'plan-line', type: 'line', source: 'plan', layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#58BCA9', 'line-width': 3, 'line-opacity': 0.85, 'line-dasharray': [0.1, 2] } });
+        paint: { 'line-color': '#397D67', 'line-width': 3.5, 'line-opacity': 0.8, 'line-dasharray': [0.1, 2] } });
       map.addLayer({ id: 'trail-line', type: 'line', source: 'trail', layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': '#3D8BD9', 'line-width': 4, 'line-opacity': 0.75 } });
       map.addLayer({ id: 'guide-casing', type: 'line', source: 'guide', layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': '#FFFFFF', 'line-width': 8, 'line-opacity': 0.9 } });
       map.addLayer({ id: 'guide-line', type: 'line', source: 'guide', layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#FF766D', 'line-width': 4, 'line-dasharray': [1.4, 1.3] } });
+        paint: { 'line-color': '#FF9955', 'line-width': 5, 'line-dasharray': [1.2, 1.2] } });
       map.addLayer({ id: 'me-accuracy', type: 'fill', source: 'me', filter: ['==', ['geometry-type'], 'Polygon'],
         paint: { 'fill-color': '#6FA8D0', 'fill-opacity': 0.16 } });
       map.addLayer({ id: 'me-accuracy-edge', type: 'line', source: 'me', filter: ['==', ['geometry-type'], 'Polygon'],
@@ -89,29 +94,36 @@ export default function WorldMap(props: WorldMapProps) {
       map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': '#FFFFFF', 'line-width': 9, 'line-opacity': 0.9 } });
       map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#FFB3AC', 'line-width': 5, 'line-dasharray': [1.2, 1.4] } });
+        paint: { 'line-color': '#FFC9A3', 'line-width': 5, 'line-dasharray': [1.2, 1.4] } });
       map.addLayer({ id: 'route-walked', type: 'line', source: 'route-done', layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#FF766D', 'line-width': 5 } });
-      map.addLayer({ id: 'saved-halo', type: 'circle', source: 'saved', filter: ['==', ['get', 'selected'], true],
-        paint: { 'circle-radius': 28, 'circle-color': 'rgba(255,118,109,0.18)', 'circle-stroke-color': '#FF766D',
-          'circle-stroke-width': 3, 'circle-translate': [0, -18] } });
+        paint: { 'line-color': '#FF9955', 'line-width': 5 } });
+      map.addLayer({ id: 'saved-halo', type: 'circle', source: 'saved', filter: ['all', single, ['==', ['get', 'selected'], true]],
+        paint: { 'circle-radius': 32, 'circle-color': 'rgba(57,125,103,0.16)', 'circle-stroke-color': '#397D67',
+          'circle-stroke-width': 3, 'circle-translate': [0, -22] } });
+      map.addLayer({ id: 'saved-cluster', type: 'circle', source: 'saved', filter: ['has', 'point_count'],
+        paint: { 'circle-radius': ['step', ['get', 'point_count'], 18, 5, 22, 10, 26], 'circle-color': '#397D67',
+          'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 3 } });
+      map.addLayer({ id: 'saved-cluster-count', type: 'symbol', source: 'saved', filter: ['has', 'point_count'],
+        layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': ['Noto Sans Bold'], 'text-size': 14,
+          'text-allow-overlap': true }, paint: { 'text-color': '#FFFFFF' } });
       map.addLayer({ id: 'results-pins', type: 'symbol', source: 'results',
         layout: { 'icon-image': 'search-pin', 'icon-allow-overlap': true, 'text-field': ['get', 'name'],
           'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-offset': [0, 1.4], 'text-anchor': 'top', 'text-optional': true },
-        paint: { 'text-color': '#C7443B', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.8 } });
-      map.addLayer({ id: 'saved-pins', type: 'symbol', source: 'saved',
-        layout: { 'icon-image': ['get', 'icon'],
-          'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'],
+        paint: { 'text-color': '#2B6150', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.8 } });
+      map.addLayer({ id: 'saved-pins', type: 'symbol', source: 'saved', filter: single,
+        layout: { 'icon-image': ['get', 'icon'], 'icon-size': pinSize,
+          'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'text-font': ['Noto Sans Bold'],
           'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 0.3], 'text-optional': true,
+          'text-field': ['step', ['zoom'], '', 15, ['get', 'name']],
           'symbol-sort-key': ['case', ['get', 'selected'], 1, 0] },
-        paint: { 'text-color': '#292B35', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2 } });
+        paint: { 'text-color': '#25332E', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2 } });
       // Quest state on each pin: yellow "!" while something is left to do there, green
       // check once visited or done, and a heart for places marked special.
       map.addLayer({ id: 'saved-quests', type: 'symbol', source: 'saved',
-        filter: ['any', ['>', ['get', 'quests'], 0], ['>', ['get', 'done'], 0], ['get', 'visited']],
-        layout: { 'icon-image': ['case', ['>', ['get', 'quests'], 0], 'quest-mark', 'quest-done'],
+        filter: ['all', single, ['any', ['>', ['get', 'quests'], 0], ['>', ['get', 'done'], 0], ['get', 'visited']]],
+        layout: { 'icon-image': ['case', ['>', ['get', 'quests'], 0], 'quest-mark', 'quest-done'], 'icon-size': pinSize,
           'icon-anchor': 'bottom', 'icon-offset': [21, -48], 'icon-allow-overlap': true } });
-      map.addLayer({ id: 'saved-heart', type: 'symbol', source: 'saved', filter: ['get', 'favorite'],
+      map.addLayer({ id: 'saved-heart', type: 'symbol', source: 'saved', filter: ['all', single, ['==', ['get', 'favorite'], true]],
         layout: { 'icon-image': 'fav-heart', 'icon-size': 0.42, 'icon-anchor': 'bottom', 'icon-offset': [-50, -112],
           'icon-allow-overlap': true } });
       ready.current = true;
@@ -122,6 +134,13 @@ export default function WorldMap(props: WorldMapProps) {
       map.queryRenderedFeatures(point, { layers: layers.filter(id => map.getLayer(id)) })[0];
     map.on('click', e => {
       const p = latest.current;
+      const cluster = pick(['saved-cluster'], e.point);
+      if (cluster && cluster.geometry.type === 'Point') {
+        const at = cluster.geometry.coordinates as LngLat;
+        void (map.getSource('saved') as GeoJSONSource).getClusterExpansionZoom(Number(cluster.properties.cluster_id))
+          .then(zoom => map.easeTo({ center: at, zoom: Math.max(zoom, 15), duration: 500 })).catch(() => {});
+        return;
+      }
       const saved = pick(['saved-pins', 'saved-quests'], e.point);
       if (saved) return p.onPickSaved(String(saved.properties.id));
       const result = pick(['results-pins'], e.point);
@@ -136,7 +155,7 @@ export default function WorldMap(props: WorldMapProps) {
       }
       p.onTapEmpty();
     });
-    for (const layer of ['saved-pins', 'results-pins', 'poi', 'saved-quests']) {
+    for (const layer of ['saved-pins', 'results-pins', 'poi', 'saved-quests', 'saved-cluster']) {
       map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
       map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
     }
@@ -242,5 +261,5 @@ export default function WorldMap(props: WorldMapProps) {
     }
   }, [props.follow, props.stage]);
 
-  return <div ref={container} style={{ position: 'absolute', inset: 0, background: '#F8F1E2' }} />;
+  return <div ref={container} style={{ position: 'absolute', inset: 0, background: '#F6F0E2' }} />;
 }

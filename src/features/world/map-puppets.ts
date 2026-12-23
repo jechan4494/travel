@@ -16,8 +16,8 @@ const CSS = `
 .tqc{position:absolute;width:${CELL}px;height:${BASELINE}px;pointer-events:none}
 .tqc-scale{position:absolute;left:0;top:0;width:${CELL}px;height:${CELL}px;transform-origin:${CELL / 2}px ${BASELINE}px;
  transform:scale(var(--tq-s,.55))}
-.tqc-shadow{position:absolute;left:${CELL / 2 - 22}px;top:${BASELINE - 7}px;width:44px;height:12px;border-radius:50%;
- background:rgba(55,35,55,.3);filter:blur(.5px)}
+.tqc-shadow{position:absolute;left:${CELL / 2 - 24}px;top:${BASELINE - 8}px;width:48px;height:14px;border-radius:50%;
+ background:radial-gradient(ellipse at center,rgba(30,45,38,.38) 0,rgba(30,45,38,.18) 55%,rgba(30,45,38,0) 72%)}
 .tqc-aux,.tqc-flip{position:absolute;left:0;top:0;width:${CELL}px;height:${CELL}px;transform-origin:${CELL / 2}px ${BASELINE}px}
 .tqc-flip.flip{transform:scaleX(-1)}
 .tqc-sprite{position:absolute;left:0;top:0;width:${CELL}px;height:${CELL}px;background-repeat:no-repeat;
@@ -29,28 +29,28 @@ const CSS = `
 .tqc-fx{position:absolute;width:26px;height:26px;opacity:0;animation:tqc-rise 1.4s ease-out infinite}
 .tqc-fx.b{animation-delay:.7s}
 @keyframes tqc-rise{0%{opacity:0;transform:translateY(8px) scale(.6)}25%{opacity:1}100%{opacity:0;transform:translateY(-30px) scale(1.1)}}
-.tqc-name{position:absolute;left:50%;top:${BASELINE + 2}px;transform:translateX(-50%);white-space:nowrap;
- font:13px/1.25 Jua,-apple-system,system-ui,sans-serif;color:#292B35;background:rgba(255,255,255,.94);
- border:2px solid var(--tq-accent,#FFC857);border-radius:9px;padding:0 7px}
-.tqc-say{position:absolute;left:50%;bottom:calc(var(--tq-s,.55) * 98px + 4px);transform:translateX(-50%);
- font:14px/1.35 Jua,-apple-system,system-ui,sans-serif;color:#292B35;background:#FFFDF6;padding:6px 10px;
- max-width:190px;width:max-content;text-align:center;border:3px solid #292B35;
- clip-path:polygon(0 4px,4px 4px,4px 0,calc(100% - 4px) 0,calc(100% - 4px) 4px,100% 4px,100% calc(100% - 4px),
- calc(100% - 4px) calc(100% - 4px),calc(100% - 4px) 100%,4px 100%,4px calc(100% - 4px),0 calc(100% - 4px));
- animation:tqc-pop .22s ease-out}
-.tqc-tail{position:absolute;left:50%;bottom:calc(var(--tq-s,.55) * 98px - 4px);width:10px;height:10px;margin-left:-5px;
- background:#292B35;clip-path:polygon(0 0,100% 0,50% 100%)}
-@keyframes tqc-pop{from{transform:translateX(-50%) scale(.6)}to{transform:translateX(-50%) scale(1)}}
+.tqc-name{position:absolute;left:50%;top:${BASELINE + 3}px;transform:translateX(-50%);white-space:nowrap;
+ font:700 12px/1.3 Pretendard,-apple-system,system-ui,sans-serif;color:#25332E;background:rgba(255,255,255,.96);
+ border-radius:8px;padding:2px 8px 2px 18px;box-shadow:0 2px 6px rgba(40,50,45,.18);letter-spacing:-.01em}
+.tqc-name:before{content:'';position:absolute;left:7px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;
+ background:var(--tq-accent,#FF9955)}
+.tqc-say{position:absolute;left:50%;bottom:calc(var(--tq-s,.55) * 98px + 6px);transform:translateX(-50%);
+ font:600 13px/1.4 Pretendard,-apple-system,system-ui,sans-serif;color:#25332E;background:#FFFFFF;padding:7px 12px;
+ max-width:190px;width:max-content;text-align:center;border-radius:14px;box-shadow:0 4px 14px rgba(40,50,45,.2);
+ transform-origin:50% 100%;animation:tqc-pop .26s cubic-bezier(.3,1.4,.6,1)}
+.tqc-tail{position:absolute;left:50%;bottom:calc(var(--tq-s,.55) * 98px);width:12px;height:8px;margin-left:-6px;
+ background:#FFFFFF;clip-path:polygon(0 0,100% 0,50% 100%)}
+@keyframes tqc-pop{from{transform:translateX(-50%) scale(.5);opacity:0}to{transform:translateX(-50%) scale(1);opacity:1}}
 .tqc-float{position:absolute;left:50%;bottom:calc(var(--tq-s,.55) * 98px);transform:translateX(-50%);
- font:18px Jua,-apple-system,sans-serif;color:#E8A400;-webkit-text-stroke:1px #fff;text-shadow:0 2px 0 #292B35;
+ font:19px Jua,-apple-system,sans-serif;color:#FF9955;-webkit-text-stroke:1px #fff;text-shadow:0 2px 0 #25332E;
  white-space:nowrap;animation:tqc-up 1.6s ease-out forwards}
 @keyframes tqc-up{0%{opacity:0;margin-bottom:0}15%{opacity:1}100%{opacity:0;margin-bottom:46px}}
 .tq-glow{position:absolute;width:60px;height:60px;pointer-events:none}
-.tq-glow i{position:absolute;inset:0;border-radius:50%;border:3px solid #FFC857;box-shadow:0 0 14px #FFC857;
+.tq-glow i{position:absolute;inset:0;border-radius:50%;border:3px solid #FF9955;box-shadow:0 0 14px rgba(255,153,85,.8);
  animation:tq-ring 1.6s ease-out infinite;transform:scale(.3)}
 .tq-glow i:nth-child(2){animation-delay:.8s}
-.tq-glow b{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border-radius:50%;background:#FFC857;
- box-shadow:0 0 12px 4px rgba(255,209,102,.9)}
+.tq-glow b{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border-radius:50%;background:#FF9955;
+ border:3px solid #fff;box-shadow:0 0 12px 4px rgba(255,153,85,.6)}
 @keyframes tq-ring{to{transform:scale(1.25);opacity:0}}
 .tqc-sprite.chibi{background:none!important;animation:none!important}
 .tqc-sprite.chibi svg{width:${CELL}px;height:${CELL}px;overflow:visible}
@@ -62,16 +62,23 @@ const CSS = `
 .chibi.act-run .tqx-legR,.chibi.act-run .tqx-armL{animation:tqx-swing .32s ease-in-out infinite reverse}
 .chibi.act-walk .tqx-head,.chibi.act-run .tqx-head{animation:tqx-nod .26s ease-in-out infinite alternate}
 .chibi.act-idle .tqx-body{animation:tqx-breathe 2.4s ease-in-out infinite}
+.tqc-sprite.chibi .tqx-eyes{transform-box:fill-box;transform-origin:50% 55%;animation:tqx-blink 4.6s infinite}
+.tqc-sprite.chibi .tqx-head{transform-box:fill-box;transform-origin:50% 90%}
+.chibi.act-idle .tqx-head{animation:tqx-tilt 6s ease-in-out infinite}
+.chibi.act-celebrate .tqx-armR{animation:tqx-wave .34s ease-in-out infinite alternate}
+@keyframes tqx-blink{0%,93%,100%{transform:scaleY(1)}95.5%{transform:scaleY(.1)}}
+@keyframes tqx-tilt{0%,100%{transform:rotate(0)}30%{transform:rotate(-3deg)}60%{transform:rotate(2deg)}}
+@keyframes tqx-wave{from{transform:rotate(-14deg)}to{transform:rotate(18deg)}}
 .chibi.act-jump .tqx-body,.chibi.act-celebrate .tqx-body{animation:tqx-hop .5s ease-in-out infinite alternate}
 @keyframes tqx-swing{0%{transform:rotate(16deg)}100%{transform:rotate(-16deg)}}
 @keyframes tqx-nod{to{transform:translateY(-2px)}}
 @keyframes tqx-breathe{50%{transform:scaleY(.975)}}
 @keyframes tqx-hop{to{transform:translateY(-9px)}}
-.tqc-me{position:absolute;left:50%;top:-10px;transform:translateX(-50%);font:11px/1 Jua,-apple-system,system-ui,sans-serif;
- color:#fff;background:#FF766D;border:2px solid #fff;border-radius:9px;padding:2px 6px;white-space:nowrap;
- box-shadow:0 2px 4px rgba(0,0,0,.18)}
-.tqc-me:after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-4px;border:4px solid transparent;border-top-color:#FF766D}
-@media (prefers-reduced-motion: reduce){.chibi .tqx-legL,.chibi .tqx-legR,.chibi .tqx-armL,.chibi .tqx-armR,.chibi .tqx-head,.chibi .tqx-body{animation:none!important}}
+.tqc-me{position:absolute;left:50%;top:-12px;transform:translateX(-50%);font:800 11px/1 Pretendard,-apple-system,system-ui,sans-serif;
+ color:#fff;background:#397D67;border:2px solid #fff;border-radius:9px;padding:3px 7px;white-space:nowrap;
+ box-shadow:0 2px 5px rgba(0,0,0,.2)}
+.tqc-me:after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-4px;border:4px solid transparent;border-top-color:#397D67}
+@media (prefers-reduced-motion: reduce){.chibi .tqx-legL,.chibi .tqx-legR,.chibi .tqx-armL,.chibi .tqx-armR,.chibi .tqx-head,.chibi .tqx-body,.chibi .tqx-eyes{animation:none!important}}
 @media (prefers-reduced-motion: reduce){.aux-bob,.aux-bob-fast,.aux-float,.aux-breathe,.tq-glow i,.tqc-fx{animation:none!important}}
 ${[1, 2, 3, 4, 5, 6, 8].map(n => `@keyframes tqc-steps-${n}{from{background-position-x:0}to{background-position-x:-${n * CELL}px}}`).join('\n')}
 `;

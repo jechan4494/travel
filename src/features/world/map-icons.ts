@@ -7,7 +7,9 @@ import { categories } from './places';
 import type { Category } from '@/types/adventure';
 
 const RATIO = 2;
-const INK = '#292B35';
+const INK = '#25332E';
+const GREEN = '#397D67';
+const BUTTER = '#FFD978';
 
 function canvas(w: number, h: number) {
   const c = document.createElement('canvas');
@@ -44,7 +46,7 @@ function pin(cat: Category, done: boolean) {
   const { c, ctx } = canvas(44, 52);
   ctx.fillStyle = 'rgba(60,40,30,0.18)';
   ctx.beginPath(); ctx.ellipse(22, 48, 8, 2.6, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = done ? '#FFC857' : categories[cat].color;
+  ctx.fillStyle = done ? '#B9C2BD' : categories[cat].color;
   ctx.strokeStyle = '#FFFFFF';
   ctx.lineWidth = 2.5;
   ctx.beginPath();
@@ -53,9 +55,9 @@ function pin(cat: Category, done: boolean) {
   ctx.arc(22, 20, 17, Math.PI, 0);
   ctx.bezierCurveTo(39, 26, 35, 32, 22, 46);
   ctx.closePath(); ctx.fill(); ctx.stroke();
-  glyph(ctx, categories[cat].icon, 22, 20, 18, done ? INK : '#FFFFFF');
+  glyph(ctx, categories[cat].icon, 22, 20, 18, '#FFFFFF');
   if (done) {
-    ctx.fillStyle = '#58BCA9'; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
+    ctx.fillStyle = GREEN; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(35, 8, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(31.5, 8); ctx.lineTo(34, 10.5); ctx.lineTo(38.5, 5.5); ctx.stroke();
@@ -65,19 +67,19 @@ function pin(cat: Category, done: boolean) {
 
 function questMark() {
   const { c, ctx } = canvas(24, 28);
-  ctx.fillStyle = '#FFC857'; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
+  ctx.fillStyle = BUTTER; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.roundRect(2, 2, 20, 18, 7);
   ctx.moveTo(9, 20); ctx.lineTo(12, 26); ctx.lineTo(15, 20);
   ctx.fill(); ctx.stroke();
-  ctx.fillStyle = INK; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = INK; ctx.font = '800 14px Pretendard, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('!', 12, 12);
   return c;
 }
 
 function questDone() {
   const { c, ctx } = canvas(24, 28);
-  ctx.fillStyle = '#58BCA9'; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
+  ctx.fillStyle = GREEN; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.roundRect(2, 2, 20, 18, 7);
   ctx.moveTo(9, 20); ctx.lineTo(12, 26); ctx.lineTo(15, 20);
@@ -89,9 +91,9 @@ function questDone() {
 
 function searchPin() {
   const { c, ctx } = canvas(30, 30);
-  ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = '#FF766D'; ctx.lineWidth = 3;
+  ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = GREEN; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(15, 15, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  glyph(ctx, 'search', 15, 15, 13, '#C7443B');
+  glyph(ctx, 'search', 15, 15, 13, GREEN);
   return c;
 }
 
@@ -153,35 +155,38 @@ async function drawPicturePin(id: string) {
   const src = art ? (art in extras ? Asset.fromModule(extras[art as Extra]).uri : null) : source;
   let picture: HTMLImageElement | null = null;
   try { picture = src ? await loadImage(src) : null; } catch { picture = null; }
-  const { c, ctx } = canvas(52, 62);
-  const ring = done ? '#FFC857' : categories[cat].color;
-  ctx.fillStyle = 'rgba(60,40,30,0.2)';
-  ctx.beginPath(); ctx.ellipse(26, 59, 8, 2.6, 0, 0, Math.PI * 2); ctx.fill();
-  // stem
+  const { c, ctx } = canvas(54, 64);
+  const ring = done ? '#FFFFFF' : categories[cat].color;
+  // soft ground shadow, then the tail and a rounded-square frame: cards on the map, never confused with characters
+  ctx.fillStyle = 'rgba(40,50,45,0.22)';
+  ctx.beginPath(); ctx.ellipse(27, 61, 9, 2.6, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = ring;
-  ctx.beginPath(); ctx.moveTo(19, 44); ctx.lineTo(26, 58); ctx.lineTo(33, 44); ctx.closePath(); ctx.fill();
-  // frame
-  ctx.beginPath(); ctx.arc(26, 25, 23, 0, Math.PI * 2); ctx.fillStyle = ring; ctx.fill();
-  ctx.beginPath(); ctx.arc(26, 25, 19.5, 0, Math.PI * 2); ctx.fillStyle = '#FFFDF8'; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(20, 46); ctx.lineTo(27, 58); ctx.lineTo(34, 46); ctx.closePath(); ctx.fill();
   ctx.save();
-  ctx.beginPath(); ctx.arc(26, 25, 19.5, 0, Math.PI * 2); ctx.clip();
+  ctx.shadowColor = 'rgba(40,50,45,0.28)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+  ctx.beginPath(); ctx.roundRect(3, 3, 48, 46, 15); ctx.fillStyle = ring; ctx.fill();
+  ctx.restore();
+  ctx.beginPath(); ctx.roundRect(6.5, 6.5, 41, 39, 12); ctx.fillStyle = done ? '#F1F3F1' : '#FFFDF8'; ctx.fill();
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(6.5, 6.5, 41, 39, 12); ctx.clip();
+  if (done) ctx.filter = 'saturate(0.35) brightness(1.05)';
   if (picture && art) {
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(picture, 26 - 16, 25 - 16, 32, 32);
+    ctx.drawImage(picture, 27 - 16, 26 - 16, 32, 32);
   } else if (picture) {
-    // cover-crop the photo into the circle
+    // cover-crop the photo into the frame
     const s = Math.min(picture.naturalWidth, picture.naturalHeight);
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(picture, (picture.naturalWidth - s) / 2, (picture.naturalHeight - s) / 2, s, s, 6.5, 5.5, 39, 39);
+    ctx.drawImage(picture, (picture.naturalWidth - s) / 2, (picture.naturalHeight - s) / 2, s, s, 6.5, 6.5, 41, 41);
   } else {
-    glyph(ctx, categories[cat].icon, 26, 25, 20, categories[cat].color);
+    glyph(ctx, categories[cat].icon, 27, 26, 20, done ? '#9AA3A0' : categories[cat].color);
   }
   ctx.restore();
   if (done) {
-    ctx.fillStyle = '#58BCA9'; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(43, 8, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(39.5, 8); ctx.lineTo(42, 10.5); ctx.lineTo(46.5, 5.5); ctx.stroke();
+    ctx.fillStyle = GREEN; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(45, 9, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(41.5, 9); ctx.lineTo(44, 11.5); ctx.lineTo(48.5, 6.5); ctx.stroke();
   }
   return c;
 }
