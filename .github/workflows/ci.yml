@@ -63,10 +63,12 @@ jobs:
         run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/upgrade/after_social.sql
       - name: Roll back 202612240001
         run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/rollback/202612240001_social_down.sql
-      - name: Re-apply it and run its tests
+      - name: Re-apply it; the existing data is still there and converted the same way
+        # (supabase/tests/social.sql seeds its own fixed accounts, which clash with before_social.sql's; the
+        # database-security job runs it on a fresh database.)
         run: |
           docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/202612240001_social.sql
-          docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/social.sql
+          docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/upgrade/after_social.sql
   dependency-audit:
     # Its own job so a known advisory does not stop the other checks; it still fails while high/critical remain.
     runs-on: ubuntu-latest
