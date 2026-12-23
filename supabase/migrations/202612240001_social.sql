@@ -443,11 +443,12 @@ begin
  if target=me then raise sqlstate 'PT422' using message='self'; end if;
  if not exists(select from auth.users where id=target) or public.blocked_between(me,target) then
    raise sqlstate 'PT404' using message='not found'; end if;
- if exists(select from public.friendships where user_id=me and friend_id=target) then
-   raise sqlstate 'PT409' using message='already friends'; end if;
  perform public.take_rate('friend_request',30,interval '1 hour');
  -- Two people asking each other at the same moment: serialise on the pair, so the second one accepts the first.
  perform pg_advisory_xact_lock(hashtextextended(least(me,target)::text||greatest(me,target)::text,0));
+ -- Checked after the lock: a request racing the one that just made us friends must see that friendship.
+ if exists(select from public.friendships where user_id=me and friend_id=target) then
+   raise sqlstate 'PT409' using message='already friends'; end if;
  -- They already asked me: asking back accepts.
  select id into reverse_id from public.friend_requests where from_user=target and to_user=me and status='pending' for update;
  if reverse_id is not null then
