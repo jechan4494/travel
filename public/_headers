@@ -1,0 +1,8 @@
+# Security headers for the web build (Cloudflare Workers static assets read this file from dist/).
+# The page cannot be framed (clickjacking), plugins and <base> rewrites are off, and only this site may ask for GPS.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: geolocation=(self), camera=(self), microphone=(), payment=()
+  Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'

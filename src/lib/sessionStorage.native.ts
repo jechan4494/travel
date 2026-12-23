@@ -9,3 +9,7 @@ export const sessionStorage = {
   setItem: (key: string, value: string) => SecureStore.setItemAsync(key, value, options),
   removeItem: (key: string) => SecureStore.deleteItemAsync(key, options),
 };
+
+/** On a phone the session always stays in the Keychain / Keystore of this device ("로그인 상태 유지" is the web's choice). */
+export function rememberLogin(_on: boolean) {}
+export const remembersLogin = () => true;
