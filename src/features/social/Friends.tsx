@@ -95,7 +95,7 @@ export function AddFriend({ initial }: { initial?: string }) {
       <TextInput value={code} onChangeText={t => { setCode(t); setFound(null); }} autoCapitalize="characters" autoCorrect={false}
         maxLength={60} placeholder="CHAN-7K29" placeholderTextColor={color.faint} accessibilityLabel="친구 코드"
         onSubmitEditing={() => void look()} returnKeyType="search"
-        style={{ flex: 1, minHeight: touch, borderRadius: radius.md, borderWidth: 1, borderColor: color.lineStrong, paddingHorizontal: 12,
+        style={{ flex: 1, minWidth: 0, minHeight: touch, borderRadius: radius.md, borderWidth: 1, borderColor: color.lineStrong, paddingHorizontal: 12,
           fontSize: 17, letterSpacing: 1, color: color.text, backgroundColor: color.bg }} />
       {busy ? <ActivityIndicator color={color.primary} /> : <Small label="찾기" tone="pink" onPress={() => void look()} />}
       <Pressable accessibilityRole="button" accessibilityLabel="QR 스캔" onPress={() => openScanner('friend')}
