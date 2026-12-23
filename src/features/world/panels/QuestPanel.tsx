@@ -101,7 +101,8 @@ export function QuestPanel() {
         <Text style={{ color: 'rgba(255,255,255,0.8)', ...type.eyebrow }}>{todays.length ? '오늘의 모험' : '이번 여행의 모험'}</Text>
         <Text style={{ color: '#FFFFFF', fontSize: 18, fontWeight: '800', letterSpacing: -0.3 }}>
           {left.length ? `${left.length}개 남았어요` : '모두 해냈어요!'}</Text>
-        {reward > 0 && <Text style={{ color: 'rgba(255,255,255,0.86)', ...type.caption }}>다 끝내면 +{reward} XP</Text>}
+        <Text style={{ color: 'rgba(255,255,255,0.86)', ...type.caption }}>
+          {`${progress.done}/${progress.total} 완료`}{reward > 0 ? ` · 다 끝내면 +${reward} XP` : ''}</Text>
       </View>
       <Crew ids={members} done={[]} />
     </View>}

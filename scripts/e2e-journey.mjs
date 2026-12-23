@@ -28,8 +28,10 @@ const fixture = new URL('../assets/characters/boy.png', import.meta.url);
 const png = readFileSync(fixture);
 
 // ---- fake backend state ----
+// Under way on any day the suite runs (yesterday to three days ahead in Tokyo), so the trip never expires into "완료".
+const tokyoDay = offset => new Date(Date.now() + 9 * 3600000 + offset * 86400000).toISOString().slice(0, 10);
 const trip = { id: TRIP, owner_id: ME, revision: 1, name: '우리의 오사카', country: '일본', city: '오사카',
-  start_date: '2026-12-19', end_date: '2026-12-23', timezone: 'Asia/Tokyo' };
+  start_date: tokyoDay(-1), end_date: tokyoDay(3), timezone: 'Asia/Tokyo' };
 const S = {
   members: [{ user_id: ME, nickname: '하루', avatar: { body: '#5B8DEF', accent: '#FFC857', hat: 'none', model: 'boy' }, xp: 0 },
     { user_id: YOU, nickname: '봄', avatar: { body: '#FF766D', accent: '#58BCA9', hat: 'ribbon', model: 'girl' }, xp: 0 }],
