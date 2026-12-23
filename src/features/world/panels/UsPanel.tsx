@@ -1,9 +1,11 @@
 import { router } from 'expo-router';
-import { Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { level } from '@/features/gamification/rules';
-import { color, radius, spacing, type } from '@/theme/tokens';
-import { member, type Category } from '@/types/adventure';
+import { tripToday } from '@/features/trips/model';
+import { color, radius, shadow, spacing, type } from '@/theme/tokens';
+import { member, placeName, type Category } from '@/types/adventure';
 import { CharacterSprite } from '../CharacterSprite';
 import { challenges } from '../challenges';
 import { avatarOf } from '../characters';
@@ -38,10 +40,9 @@ export function UsPanel(props: Parameters<typeof LocationCard>[0]) {
   return <>
     <TripHeader />
     <JoinRequests />
+    <TodayPlan />
     <Members />
     {data.members.length < 2 && <InviteCard lead />}
-    <LocationCard {...props} />
-    <WhereCard />
 
     <Section title="함께 계획하기">
       <Row>
@@ -68,8 +69,13 @@ export function UsPanel(props: Parameters<typeof LocationCard>[0]) {
         <Meter value={lv.fraction} color={color.primary} height={10} />
         <Text style={{ color: color.primaryInk, ...type.label }}>{500 - lv.points} XP 남음</Text>
       </Row>
-      <P soft>퀘스트를 완료하고 실제로 방문하면 모두의 경험치가 함께 쌓여요. 경험치는 서버에서 확인하고, 같은 완료는 한 번만 계산돼요.</P>
+      <P soft>퀘스트 완료와 실제 방문이 모두의 경험치로 쌓여요.</P>
     </View>
+
+    <Section title="위치와 함께하기">
+      <WhereCard />
+      <LocationCard {...props} />
+    </Section>
 
     <View style={{ flexDirection: 'row', gap: spacing.sm }}>
       <Stat label="달성률" value={Math.round(progress.fraction * 100) + '%'} />
@@ -126,6 +132,36 @@ export function UsPanel(props: Parameters<typeof LocationCard>[0]) {
       <Btn small tone="plain" icon="plus" label="새 여행" onPress={() => router.push('/trip/edit')} />
     </Row>
   </>;
+}
+
+/** Today's stops from the shared itinerary, in order, with a way into the full timeline. */
+function TodayPlan() {
+  const game = useGame();
+  const { data, trip } = game.ready!;
+  const today = tripToday(trip);
+  const day = today >= trip.start_date && today <= trip.end_date ? today : trip.start_date;
+  const items = data.items.filter(i => i.day === day);
+  const label = day === today ? '오늘 일정' : '첫날 일정';
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${label} 일정표 열기`} onPress={() => router.push('/itinerary')}
+    style={{ backgroundColor: color.surface, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.md, ...shadow.card }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Text style={{ color: color.text, fontSize: 17, fontWeight: '800', letterSpacing: -0.3 }}>{label}
+        <Text style={{ color: color.muted, fontWeight: '600' }}>  {day.slice(5).replace('-', '.')}</Text></Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+        <Text style={{ color: color.primaryInk, ...type.label }}>일정표</Text>
+        <Icon name="chevron" size={16} color={color.primaryInk} />
+      </View>
+    </View>
+    {!items.length ? <Text style={{ color: color.muted, ...type.body }}>아직 정한 일정이 없어요. 눌러서 시간을 정해요.</Text>
+      : items.slice(0, 4).map((item, i) => <View key={item.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+        <Text style={{ width: 44, color: item.done ? color.faint : color.text, fontSize: 14, fontWeight: '800' }}>{item.starts.slice(0, 5)}</Text>
+        <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: item.done ? color.primary : i === items.findIndex(x => !x.done)
+          ? color.secondary : color.lineStrong }} />
+        <Text numberOfLines={1} style={{ flex: 1, color: item.done ? color.muted : color.text, ...type.body, fontWeight: '600',
+          textDecorationLine: item.done ? 'line-through' : 'none' }}>{placeName(data, item.saved_id)}</Text>
+      </View>)}
+    {items.length > 4 && <Text style={{ color: color.muted, ...type.caption }}>외 {items.length - 4}곳</Text>}
+  </Pressable>;
 }
 
 function Stat({ label, value }: { label: string; value: string }) {

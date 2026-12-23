@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Image, Linking, Platform, Pressable, Text, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Icon } from '@/components/Icon';
 import { uploadPhoto } from '@/features/collection/Photos';
@@ -102,13 +103,19 @@ export function Members() {
       {data.members.map(m => {
         const look = avatarOf(m);
         const live = game.partners.includes(m.user_id) || (m.user_id === game.me && game.sharing);
-        return <Pressable key={m.user_id} accessibilityRole="button" accessibilityLabel={member(data, m.user_id)}
+        return <Pressable key={m.user_id} accessibilityRole="button"
+          accessibilityLabel={member(data, m.user_id) + (live ? ', 위치 공유 중' : '')}
           onPress={() => game.open({ type: 'person', id: m.user_id }, 'half')} style={{ alignItems: 'center', width: 70, gap: 2 }}>
-          <Face person={{ look: look.look, photo: m.photo }} size={52} />
-          <Text numberOfLines={1} style={{ color: color.text, fontWeight: '800', fontSize: 12 }}>
+          <View>
+            <Face person={{ look: look.look, photo: m.photo }} size={52} />
+            {/* Sharing their location: a small live dot on the face instead of a line of text. */}
+            {live && <View style={{ position: 'absolute', right: 1, bottom: 1, width: 14, height: 14, borderRadius: 7,
+              backgroundColor: '#3CC48A', borderWidth: 2.5, borderColor: color.surface }} />}
+          </View>
+          <Text numberOfLines={1} style={{ color: color.text, fontWeight: '700', fontSize: 12 }}>
             {m.user_id === game.me ? '나' : member(data, m.user_id)}</Text>
-          <Text style={{ color: live ? color.secondaryInk : color.muted, fontSize: 10, fontWeight: '800' }}>
-            {m.user_id === trip.owner_id ? '여행장' : '멤버'}{live ? ' · 위치 공유' : ''}</Text>
+          <Text numberOfLines={1} style={{ color: color.muted, fontSize: 11, fontWeight: '600' }}>
+            {m.user_id === trip.owner_id ? '여행장' : '멤버'}</Text>
         </Pressable>;
       })}
     </View>
@@ -323,7 +330,7 @@ export function NicknameCard() {
 /** The trip's cover photo (private bucket, members only). */
 function TripCover({ path }: { path: string }) {
   const url = useSignedUrl('trip-photos', path);
-  return <View style={{ borderRadius: radius.lg, overflow: 'hidden', backgroundColor: '#F1E7DA', aspectRatio: 2 }}>
+  return <View style={{ borderRadius: radius.lg, overflow: 'hidden', backgroundColor: color.sunken, aspectRatio: 2 }}>
     {url.data && <Image source={{ uri: url.data }} style={{ width: '100%', height: '100%' }} accessibilityLabel="여행 커버 사진" />}
   </View>;
 }
