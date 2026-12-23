@@ -2,7 +2,7 @@
 // travel preview controls and the four-tab bar.
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, Pressable, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Text, TextInput } from '@/components/Text';
 import { Icon } from '@/components/Icon';
@@ -21,11 +21,16 @@ import { connectionMessage, useConnection } from '@/stores/connection';
 export type Hero = { id: string; name: string; model: Model; look?: Look | null; accent: string; me: boolean; live: boolean };
 export const TAB_HEIGHT = 60;
 const shortDate = (iso: string) => `${+iso.slice(5, 7)}.${+iso.slice(8, 10)}`;
+/** 12.24–27 within one month, 12.30–1.2 across months: short enough for the top bar of a 375-point phone. */
+const dateRange = (start: string, end: string) => start.slice(0, 7) === end.slice(0, 7)
+  ? `${shortDate(start)}–${+end.slice(8, 10)}` : `${shortDate(start)}–${shortDate(end)}`;
 
 export function TopBar({ top, trip, heroes, level, unread }: { top: number; trip: Trip | undefined; heroes: Hero[];
   level: { rank: number; fraction: number } | null; unread: number }) {
   const phase = trip ? phaseOf(trip) : null;
   const game = useGame();
+  // Below 390 points the trip name needs the room: the party button shows two faces and no level.
+  const compact = useWindowDimensions().width < 390;
   const day = trip ? tripDay(trip) : '';
   const dayNumber = /^Day (\d+)/.exec(day)?.[1];
   const badge = !trip ? null : phase === 'PLANNING' || phase === 'ACTIVE'
@@ -50,17 +55,17 @@ export function TopBar({ top, trip, heroes, level, unread }: { top: number; trip
             <Text numberOfLines={1} style={{ color: color.text, fontSize: 16, fontWeight: '800', lineHeight: 21, letterSpacing: -0.3 }}>
               {trip ? trip.name : game.me ? '여행을 골라 주세요' : 'TripQuest'}</Text>
             {trip && <Text numberOfLines={1} style={{ color: color.muted, fontSize: 12, fontWeight: '600', lineHeight: 16 }}>
-              {trip.city} · {shortDate(trip.start_date)}–{shortDate(trip.end_date)}{phase === 'PLANNING' ? ' · 계획 중' : ''}</Text>}
+              {trip.city} · {dateRange(trip.start_date, trip.end_date)}{phase === 'PLANNING' ? ' · 계획 중' : ''}</Text>}
           </View>
           <Icon name="down" size={16} color={color.faint} />
         </Press>
         <View style={{ flex: 1 }} />
         <Press label={`참여자 ${heroes.length}명 · 레벨 ${level?.rank ?? 1}. 전체 보기`} onPress={() => game.focusAll()} scaleTo={0.94}
           style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: color.surface, borderRadius: radius.lg,
-            paddingLeft: 5, paddingRight: 10, height: 52, gap: 6, ...shadow.float }}>
+            paddingLeft: 5, paddingRight: compact ? 5 : 10, height: 52, gap: 6, ...shadow.float }}>
           <View style={{ flexDirection: 'row' }}>
-            {heroes.slice(0, 3).map((h, i) => (
-              <View key={h.id} style={{ width: 36, height: 36, borderRadius: 13, marginLeft: i ? -12 : 0, borderWidth: 2,
+            {heroes.slice(0, compact ? 2 : 3).map((h, i) => (
+              <View key={h.id} style={{ width: 36, height: 36, borderRadius: 13, marginLeft: i ? (compact ? -16 : -12) : 0, borderWidth: 2,
                 borderColor: color.surface, backgroundColor: h.me ? color.accentSoft : color.secondarySoft, overflow: 'hidden',
                 alignItems: 'center', justifyContent: 'center' }}>
                 <Portrait model={h.model} look={h.look} mood={h.live ? 'happy' : 'basic'} size={34} />
@@ -69,11 +74,12 @@ export function TopBar({ top, trip, heroes, level, unread }: { top: number; trip
               </View>
             ))}
           </View>
-          {heroes.length > 3 && <Text style={{ color: color.muted, fontSize: 12, fontWeight: '800' }}>+{heroes.length - 3}</Text>}
-          <Text style={{ color: color.primaryInk, fontSize: 12, fontWeight: '800' }}>Lv.{level?.rank ?? 1}</Text>
+          {heroes.length > (compact ? 2 : 3) && <Text style={{ color: color.muted, fontSize: 12, fontWeight: '800' }}>
+            +{heroes.length - (compact ? 2 : 3)}</Text>}
+          {!compact && <Text style={{ color: color.primaryInk, fontSize: 12, fontWeight: '800' }}>Lv.{level?.rank ?? 1}</Text>}
         </Press>
         <Press label={`알림${unread ? ` 읽지 않음 ${unread}개` : ''}`} onPress={() => router.push('/notifications')} scaleTo={0.9}
-          style={{ width: 52, height: 52, borderRadius: radius.lg, backgroundColor: color.surface,
+          style={{ width: compact ? 48 : 52, height: 52, borderRadius: radius.lg, backgroundColor: color.surface,
             alignItems: 'center', justifyContent: 'center', ...shadow.float }}>
           <Icon name="bell" size={22} color={color.text} active={unread > 0} />
           {unread > 0 && <View style={{ position: 'absolute', top: 8, right: 8, minWidth: 18, height: 18, borderRadius: 9,
