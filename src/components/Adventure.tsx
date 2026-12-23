@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '@/components/Text';
 import type { ReactNode } from 'react';
 import { useColors } from '@/stores/appearance';
 import type { Adventure, Ready } from '@/features/trips/useAdventure';

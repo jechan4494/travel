@@ -1,4 +1,5 @@
-import { Pressable, Text } from 'react-native';
+import { Pressable } from 'react-native';
+import { Text } from '@/components/Text';
 import { Screen } from '@/components/Screen';
 import { Account } from '@/features/auth/Account';
 import { Icon } from '@/components/Icon';

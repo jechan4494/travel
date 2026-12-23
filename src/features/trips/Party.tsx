@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Text } from 'react-native';
+import { Text } from '@/components/Text';
 import { confirmAction, notify } from '@/lib/dialog';
 import { useQueryClient } from '@tanstack/react-query';
 import { Card, Copy, Row } from '@/components/Adventure';

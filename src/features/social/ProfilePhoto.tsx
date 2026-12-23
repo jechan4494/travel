@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { useUser } from '@/features/auth/user';
 import { confirmAction, notify } from '@/lib/dialog';

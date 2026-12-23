@@ -1,7 +1,8 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text, TextInput } from '@/components/Text';
 import { Paper } from '@/components/Paper';
 import { Screen } from '@/components/Screen';
 import { FRIEND_CODE, TRIP_CODE, normalizeCode } from '@/features/social/api';

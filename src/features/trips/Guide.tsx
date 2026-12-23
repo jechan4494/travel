@@ -1,4 +1,5 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Screen } from '@/components/Screen';
 import { useColors } from '@/stores/appearance';
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { confirmAction, notify } from '@/lib/dialog';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Screen } from '@/components/Screen';

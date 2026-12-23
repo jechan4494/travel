@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Switch, Text, View } from 'react-native';
+import { Pressable, Switch, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { useUser } from '@/features/auth/user';
 import { Preview } from '@/features/character/Builder';
 import { ProfilePhoto } from '@/features/social/ProfilePhoto';

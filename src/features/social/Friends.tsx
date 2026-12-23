@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
+import { Text, TextInput } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { ChibiFace } from '@/features/character/ChibiView';
 import { Portrait } from '@/features/world/panels/AvatarView';
