@@ -71,8 +71,14 @@ begin
  r:=public.trip_action(t,gen_random_uuid(),'quest_status',jsonb_build_object('id',q_photo,'revision',rev,'status','COMPLETED'));
  if (r->>'delta')::int<>100 then raise exception 'photo quest xp: %', r; end if;
 
- -- Quests without a place complete as before.
+ -- A quest without a place is proven by a record of it (202612250001): not by the button alone.
  select (x->>'revision')::int into rev from jsonb_array_elements(public.trip_snapshot(t)->'quests') x where x->>'id'=q_free::text;
+ begin
+   perform public.trip_action(t,gen_random_uuid(),'quest_status',jsonb_build_object('id',q_free,'revision',rev,'status','COMPLETED'));
+   raise exception 'free quest completed without a record';
+ exception when sqlstate 'PT422' then null;
+ end;
+ perform public.trip_action(t,gen_random_uuid(),'record',jsonb_build_object('kind','other','together',true,'quest_id',q_free,'manual',true));
  r:=public.trip_action(t,gen_random_uuid(),'quest_status',jsonb_build_object('id',q_free,'revision',rev,'status','COMPLETED'));
  if (r->>'delta')::int<>50 then raise exception 'free quest xp: %', r; end if;
  if (public.trip_snapshot(t)->>'xp')::int<>30+100+30+100+50 then raise exception 'total xp: %', public.trip_snapshot(t)->>'xp'; end if;

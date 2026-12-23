@@ -18,14 +18,14 @@ export const phases: Record<Phase, { label: string; tone: 'muted' | 'secondary' 
 export const questTypes: Record<QuestType, { label: string; icon: string; hint: string }> = {
   visit: { label: '방문하기', icon: 'flag', hint: '예: 오사카성 천수각 올라가기' },
   food: { label: '음식 먹기', icon: 'food', hint: '예: 장어덮밥 먹고 별점 남기기' },
-  photo: { label: '사진 찍기', icon: 'camera', hint: '예: 글리코상 앞에서 커플 사진 찍기' },
+  photo: { label: '사진 찍기', icon: 'camera', hint: '예: 글리코상 앞에서 단체 사진 찍기' },
   shop: { label: '쇼핑하기', icon: 'bag', hint: '예: 서로 기념품 하나씩 골라주기' },
   experience: { label: '체험하기', icon: 'ticket', hint: '예: 야경 보면서 사진 찍기' },
   free: { label: '자유 입력', icon: 'sparkle', hint: '예: 강가 벤치에서 쉬어가기' },
 };
 export const questTypeOrder: QuestType[] = ['visit', 'food', 'photo', 'shop', 'experience', 'free'];
 
-const fromCategory: Record<Category, QuestType> = { food: 'food', cafe: 'food', sight: 'visit', shop: 'shop', other: 'free' };
+const fromCategory: Record<Category, QuestType> = { food: 'food', cafe: 'food', sight: 'visit', shop: 'shop', stay: 'visit', transport: 'free', other: 'free' };
 
 /** Stored type, or a sensible guess from the place for quests made before types existed. */
 export function typeOf(quest: Pick<Quest, 'category'>, place?: Pick<Saved, 'category'>): QuestType {
@@ -138,20 +138,55 @@ export function questArt(id: string, kind: QuestType) {
 /** A check-in the database verified against GPS (not a manual stamp, not a preview arrival). */
 export const verified = (v: Pick<Visits[number], 'manual' | 'simulated'>) => !v.manual && !v.simulated;
 
-export type Need = 'arrival' | 'photo' | null;
+export type Need = 'arrival' | 'photo' | 'record' | null;
 type Proof = Pick<Snapshot, 'visits' | 'experiences' | 'photos' | 'places'>;
 /**
- * What a quest still needs before it can be completed (same rules as the database, 202612210001):
- * a quest at a mapped place needs someone's GPS-verified arrival; photo and food quests need a
- * photo on a record of the quest. Place-free quests of other kinds need nothing.
+ * What a quest still needs before it can be completed. Mirrors public.proven (202612250001): every quest
+ * has a proof. A quest at a mapped place ('auto' or 'gps') needs a GPS-verified arrival; a photo quest
+ * (and an 'auto' food quest) needs a photo on its record; any other quest needs a written record.
+ * A together quest is proven per person: my own arrival, photo or record.
  */
-export function needOf(quest: Pick<Quest, 'id' | 'saved_id' | 'category'>, data: Proof): Need {
+export function needOf(quest: Pick<Quest, 'id' | 'saved_id' | 'category' | 'proof' | 'together'>, data: Proof, me?: string): Need {
+  const proof = quest.proof === 'manual' ? 'record' : quest.proof ?? 'auto';
+  const mine = (user: string | undefined) => !quest.together || !me || user === me;
   const place = data.places.find(p => p.id === quest.saved_id);
-  if (place && located(place) && !data.visits.some(v => v.saved_id === place.id && verified(v))) return 'arrival';
   const kind = typeOf(quest, place);
-  if (kind === 'photo' || kind === 'food') {
-    const records = new Set(data.experiences.filter(e => e.quest_id === quest.id).map(e => e.id));
-    if (!data.photos.some(p => p.experience_id && records.has(p.experience_id))) return 'photo';
+  const byArrival = (proof === 'gps' || proof === 'auto') && located(place);
+  const byPhoto = proof === 'photo' || kind === 'photo' || (proof === 'auto' && kind === 'food');
+  if (byArrival && !data.visits.some(v => v.saved_id === place!.id && verified(v) && mine(v.user_id))) return 'arrival';
+  const records = data.experiences.filter(e => e.quest_id === quest.id);
+  if (byPhoto) {
+    const ids = new Set(records.map(e => e.id));
+    if (!data.photos.some(p => p.experience_id && ids.has(p.experience_id) && mine(p.user_id))) return 'photo';
   }
+  if (!byArrival && !byPhoto && !records.some(e => mine(e.user_id))) return 'record';
   return null;
+}
+
+/** What proves a quest, as the creator can pick it. Every choice needs something real: there is no "just press done". */
+export const proofs: { id: Exclude<NonNullable<Quest['proof']>, 'manual'>; label: string; hint: string }[] = [
+  { id: 'auto', label: '자동', hint: '장소가 있으면 도착, 사진·음식 퀘스트는 사진, 그 밖에는 기록을 남겨야 완료돼요' },
+  { id: 'gps', label: 'GPS 도착', hint: '그 장소에 실제로 도착해야 해요 (장소를 골라야 해요)' },
+  { id: 'photo', label: '사진 인증', hint: '퀘스트 기록에 사진을 올려야 해요' },
+  { id: 'record', label: '기록 작성', hint: '퀘스트 기록을 남겨야 해요' },
+];
+
+/** One line on what finishes this quest, for the quest card. */
+export function proofLabel(quest: Pick<Quest, 'saved_id' | 'category' | 'proof'>, places: Proof['places']): string {
+  const proof = quest.proof === 'manual' ? 'record' : quest.proof ?? 'auto';
+  const place = places.find(p => p.id === quest.saved_id);
+  const kind = typeOf(quest, place);
+  const parts: string[] = [];
+  if ((proof === 'gps' || proof === 'auto') && located(place)) parts.push('도착');
+  if (proof === 'photo' || kind === 'photo' || (proof === 'auto' && kind === 'food')) parts.push('사진');
+  if (!parts.length) parts.push('기록');
+  return parts.join(' + ') + ' 인증';
+}
+
+/** Who a quest is for, in the order the server resolves it (quest_crew). */
+export function crewOf(quest: Pick<Quest, 'audience' | 'assignees' | 'created_by' | 'crew'>, members: string[]): string[] {
+  if (quest.crew?.length) return quest.crew;
+  if (quest.audience === 'me' && quest.created_by) return [quest.created_by];
+  if (quest.audience === 'members' && quest.assignees?.length) return quest.assignees;
+  return members;
 }

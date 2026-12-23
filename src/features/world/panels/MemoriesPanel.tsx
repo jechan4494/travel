@@ -147,7 +147,7 @@ function Replay() {
     if (!stopped.current) stage.cheer(ids);
   }
 
-  if (stops.length < 2) return <Empty text="방문하거나 기록한 장소가 2곳 이상 생기면 둘이 걸은 길을 다시 걸어볼 수 있어요." />;
+  if (stops.length < 2) return <Empty text="방문하거나 기록한 장소가 2곳 이상 생기면 함께 걸은 길을 다시 걸어볼 수 있어요." />;
   return <>
     <Card tone="butter">
       <P bold>{stops.length}곳 · {stops[0]!.at.slice(5, 10).replace('-', '/')} ~ {stops.at(-1)!.at.slice(5, 10).replace('-', '/')}</P>

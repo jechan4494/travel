@@ -1,0 +1,7 @@
+{
+  "name": "tripquest-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Local multi-user E2E: a Supabase stand-in on a throwaway Postgres, FastAPI, Metro web, and one browser context per person.",
+  "dependencies": { "jose": "^6.0.0", "pg": "^8.13.0", "puppeteer-core": "^23.11.1", "ws": "^8.18.0" }
+}

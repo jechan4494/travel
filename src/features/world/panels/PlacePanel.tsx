@@ -6,13 +6,14 @@ import { PhotoView } from '@/features/collection/Photos';
 import { confirmAction as confirm } from '@/lib/dialog';
 import { remember } from '@/services/offline';
 import { color, radius, spacing, type } from '@/theme/tokens';
-import { member, type Category, type QuestType, type Saved } from '@/types/adventure';
+import { validDate } from '@/features/trips/model';
+import { member, type Category, type PlaceStatus, type QuestType, type Saved } from '@/types/adventure';
 import { useGame } from '../game';
 import { metres } from '../motion';
 import { directionsUrl, reverseAddress } from '../network';
 import { photoKey, placeInfo, suggestions, type PlaceInfo } from '../place-info';
 import { categories, type Picked } from '../places';
-import { distanceLabel, questKey, questTypes } from '../quests';
+import { distanceLabel, duplicateOf, questKey, questTypes } from '../quests';
 import { Btn, Card, Chip, Input, P, Row, Section } from '../ui';
 import { QuestLine } from './HomePanel';
 import { RecordCard } from './RecordForm';
@@ -24,7 +25,7 @@ export function PlacePanel({ saved, picked, arrived, simulated }: { saved?: stri
   const place = game.savedPlace(saved);
   if (place) return <SavedPlace key={place.id} place={place} arrived={arrived} simulated={simulated} />;
   if (picked) return <NewPlace key={picked.lat + ',' + picked.lng} picked={picked} />;
-  return <P soft>장소를 찾을 수 없어요. 파트너가 삭제했을 수 있어요.</P>;
+  return <P soft>장소를 찾을 수 없어요. 다른 메이트가 삭제했을 수 있어요.</P>;
 }
 
 /** Address from the search result, or looked up once when the sheet opens. */
@@ -122,6 +123,8 @@ function QuickQuests({ category, info, taken, busy, onPick }: { category: Catego
   </View>;
 }
 
+const CHECK_IN = '묵을곳 체크인하기';
+
 /** Create a quest at a saved place straight from a suggestion. */
 async function quickQuest(game: ReturnType<typeof useGame>, saved: string, name: string, kind: QuestType) {
   const result = await game.ready?.act('quest_create', { name, description: '', kind: 'SUB', priority: 3, reward: 100,
@@ -148,12 +151,14 @@ function NewPlace({ picked }: { picked: Pick }) {
     try {
       const id = await game.saveSpot(draft);
       if (!id) return;
+      // A place to stay comes with its own quest: checking in there (proven by a real arrival).
+      if (category === 'stay' && !duplicateOf(game.ready?.data.quests ?? [], CHECK_IN, id)) await quickQuest(game, id, CHECK_IN, 'visit');
       if (then) then(id); else { game.toast('여행 지도에 추가했어요'); game.open({ type: 'place', saved: id }); }
     } finally { setBusy(false); }
   }
   return <>
     {custom ? <>
-      <Input label="장소 이름" value={name} maxLength={80} placeholder="예: 강가 벤치, 숙소 앞 골목" onChangeText={setName} autoFocus />
+      <Input label="장소 이름" value={name} maxLength={80} placeholder="예: 강가 벤치, 묵을곳 앞 골목" onChangeText={setName} autoFocus />
       <Row>{(Object.keys(categories) as Category[]).map(c => (
         <Chip key={c} icon={categories[c].icon} label={categories[c].label} active={category === c} onPress={() => setCategory(c)} />
       ))}</Row>
@@ -238,6 +243,7 @@ function SavedPlace({ place, arrived, simulated }: { place: Saved; arrived?: boo
       <QuickQuests category={place.category} info={info.data} taken={quests.map(q => q.name)} busy={busy || adding}
         onPick={async (name, kind) => { setAdding(true); try { await quickQuest(game, place.id, name, kind); } finally { setAdding(false); } }} />
     </Section>
+    {(data.schema ?? 0) >= 4 && <PlanCard key={place.id + ':' + (place.revision ?? 0)} place={place} />}
     {records.length > 0 && <Section title={`남긴 기록 ${records.length}`}>
       {records.map(r => <RecordCard key={r.id} record={r} />)}
     </Section>}
@@ -261,4 +267,75 @@ function SavedPlace({ place, arrived, simulated }: { place: Saved; arrived?: boo
       }} />
     </Card>}
   </>;
+}
+
+const placeStates: { id: PlaceStatus; label: string }[] = [
+  { id: 'wish', label: '가고 싶은 곳' }, { id: 'planned', label: '방문 예정' }, { id: 'moving', label: '이동 중' },
+  { id: 'visited', label: '방문 완료' }, { id: 'held', label: '보류' },
+];
+
+/** Shared plan for a place: status, why, when, cost and memo, with votes and comments. Any member edits; stale edits conflict. */
+function PlanCard({ place }: { place: Saved }) {
+  const game = useGame();
+  const { data, trip, busy, act } = game.ready!;
+  const [reason, setReason] = useState(place.reason ?? '');
+  const [memo, setMemo] = useState(place.memo ?? '');
+  const [day, setDay] = useState(place.planned_day ?? '');
+  const [time, setTime] = useState(place.planned_time?.slice(0, 5) ?? '');
+  const [cost, setCost] = useState(place.cost != null ? String(place.cost) : '');
+  const [currency, setCurrency] = useState(place.cost_currency ?? 'KRW');
+  const [comment, setComment] = useState('');
+  const votes = place.votes ?? [];
+  const voted = votes.includes(game.me);
+  const comments = (data.place_comments ?? []).filter(c => c.saved_id === place.id);
+  const dayOk = !day || (validDate(day) && day >= trip.start_date && day <= trip.end_date);
+  const timeOk = !time || /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
+  const costOk = !cost.trim() || (/^\d+(\.\d{1,3})?$/.test(cost.trim()) && +cost >= 0);
+  const changed = reason !== (place.reason ?? '') || memo !== (place.memo ?? '') || day !== (place.planned_day ?? '')
+    || time !== (place.planned_time?.slice(0, 5) ?? '') || cost !== (place.cost != null ? String(place.cost) : '')
+    || (!!cost && currency !== (place.cost_currency ?? 'KRW'));
+  const plan = (changes: Record<string, unknown>) => act('place_plan', { id: place.id, revision: place.revision ?? 1, ...changes });
+  return <Section title="함께 계획하기">
+    <Row>{placeStates.map(s => <Chip key={s.id} label={s.label} active={(place.status ?? 'wish') === s.id}
+      onPress={() => void plan({ status: s.id })} />)}</Row>
+    <Row>
+      <Btn small tone={voted ? 'pink' : 'plain'} icon="thumb" label={`가고 싶어요 ${votes.length}`} disabled={busy}
+        onPress={() => void act('vote', { saved_id: place.id, on: !voted })} />
+      {votes.length > 0 && <P soft>{votes.map(id => id === game.me ? '나' : member(data, id)).join(', ')}</P>}
+    </Row>
+    <Input label="가고 싶은 이유" value={reason} maxLength={300} onChangeText={setReason} placeholder="예: 야경이 예쁘대요" />
+    <Row style={{ flexWrap: 'nowrap' }}>
+      <View style={{ flex: 1 }}><Input label="방문 날짜" value={day} placeholder={trip.start_date} maxLength={10} onChangeText={setDay} /></View>
+      <View style={{ width: 96 }}><Input label="시간" value={time} placeholder="18:30" maxLength={5} onChangeText={setTime} /></View>
+    </Row>
+    <Row style={{ flexWrap: 'nowrap', alignItems: 'flex-end' }}>
+      <View style={{ flex: 1 }}><Input label="예상 비용" value={cost} keyboardType="decimal-pad" placeholder="0" onChangeText={setCost} /></View>
+      <Row style={{ flexWrap: 'nowrap', paddingBottom: 4 }}>
+        {['KRW', 'JPY'].map(c => <Chip key={c} label={c === 'JPY' ? '엔' : '원'} active={currency === c} onPress={() => setCurrency(c)} />)}
+      </Row>
+    </Row>
+    <Input label="메모" value={memo} maxLength={1000} multiline onChangeText={setMemo} />
+    {!dayOk && <P soft>날짜는 여행 기간 안의 YYYY-MM-DD로 적어요.</P>}
+    {!timeOk && <P soft>시간은 18:30처럼 적어요.</P>}
+    <Btn small label="계획 저장" icon="check" disabled={busy || !changed || !dayOk || !timeOk || !costOk}
+      onPress={() => void plan({ reason, memo, planned_day: day || null, planned_time: time || null,
+        cost: cost.trim() ? cost.trim() : null, cost_currency: cost.trim() ? currency : null })} />
+    <P soft>{(place.created_by ? `${place.created_by === game.me ? '내가' : member(data, place.created_by) + '님이'} 추가` : '')
+      + (place.updated_by && place.updated_at ? ` · ${place.updated_by === game.me ? '내가' : member(data, place.updated_by) + '님이'} `
+        + `${new Date(place.updated_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}에 수정` : '')}</P>
+
+    <P bold>댓글 {comments.length}</P>
+    {comments.map(c => <Row key={c.id} style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+      <Text style={{ flex: 1, color: color.text, ...type.body }}>
+        <Text style={{ fontWeight: '900' }}>{c.user_id === game.me ? '나' : member(data, c.user_id)} </Text>{c.body}</Text>
+      {(c.user_id === game.me || trip.owner_id === game.me) && <Btn small tone="plain" icon="trash" label="삭제" disabled={busy}
+        onPress={() => void act('place_comment_delete', { id: c.id })} />}
+    </Row>)}
+    <Row style={{ flexWrap: 'nowrap', alignItems: 'flex-end' }}>
+      <View style={{ flex: 1 }}><Input label="댓글" value={comment} maxLength={500} onChangeText={setComment} placeholder="의견을 남겨요" /></View>
+      <Btn small label="등록" disabled={busy || !comment.trim()} onPress={async () => {
+        if (await act('place_comment', { saved_id: place.id, body: comment.trim() })) setComment('');
+      }} />
+    </Row>
+  </Section>;
 }

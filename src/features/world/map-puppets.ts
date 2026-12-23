@@ -3,6 +3,7 @@
 // itself never re-renders for animation. Only changed properties touch the DOM.
 import { Asset } from 'expo-asset';
 import { Marker, type Map as MapLibre } from 'maplibre-gl';
+import { characterSvg, type Pose } from '@/features/character/svg';
 import { clip, facingFor, rowOf, type Clip } from './character-anim';
 import { extras, sheets } from './sprite-assets';
 import { BASELINE, CELL, atlas } from './sprite-frames';
@@ -51,6 +52,26 @@ const CSS = `
 .tq-glow b{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border-radius:50%;background:#FFC857;
  box-shadow:0 0 12px 4px rgba(255,209,102,.9)}
 @keyframes tq-ring{to{transform:scale(1.25);opacity:0}}
+.tqc-sprite.chibi{background:none!important;animation:none!important}
+.tqc-sprite.chibi svg{width:${CELL}px;height:${CELL}px;overflow:visible}
+.tqc-sprite.chibi .tqx-legL,.tqc-sprite.chibi .tqx-legR,.tqc-sprite.chibi .tqx-armL,.tqc-sprite.chibi .tqx-armR{transform-box:fill-box;transform-origin:50% 8%}
+.tqc-sprite.chibi .tqx-body{transform-box:fill-box;transform-origin:50% 100%}
+.chibi.act-walk .tqx-legL,.chibi.act-walk .tqx-armR{animation:tqx-swing .52s ease-in-out infinite}
+.chibi.act-walk .tqx-legR,.chibi.act-walk .tqx-armL{animation:tqx-swing .52s ease-in-out infinite reverse}
+.chibi.act-run .tqx-legL,.chibi.act-run .tqx-armR{animation:tqx-swing .32s ease-in-out infinite}
+.chibi.act-run .tqx-legR,.chibi.act-run .tqx-armL{animation:tqx-swing .32s ease-in-out infinite reverse}
+.chibi.act-walk .tqx-head,.chibi.act-run .tqx-head{animation:tqx-nod .26s ease-in-out infinite alternate}
+.chibi.act-idle .tqx-body{animation:tqx-breathe 2.4s ease-in-out infinite}
+.chibi.act-jump .tqx-body,.chibi.act-celebrate .tqx-body{animation:tqx-hop .5s ease-in-out infinite alternate}
+@keyframes tqx-swing{0%{transform:rotate(16deg)}100%{transform:rotate(-16deg)}}
+@keyframes tqx-nod{to{transform:translateY(-2px)}}
+@keyframes tqx-breathe{50%{transform:scaleY(.975)}}
+@keyframes tqx-hop{to{transform:translateY(-9px)}}
+.tqc-me{position:absolute;left:50%;top:-10px;transform:translateX(-50%);font:11px/1 Jua,-apple-system,system-ui,sans-serif;
+ color:#fff;background:#FF766D;border:2px solid #fff;border-radius:9px;padding:2px 6px;white-space:nowrap;
+ box-shadow:0 2px 4px rgba(0,0,0,.18)}
+.tqc-me:after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-4px;border:4px solid transparent;border-top-color:#FF766D}
+@media (prefers-reduced-motion: reduce){.chibi .tqx-legL,.chibi .tqx-legR,.chibi .tqx-armL,.chibi .tqx-armR,.chibi .tqx-head,.chibi .tqx-body{animation:none!important}}
 @media (prefers-reduced-motion: reduce){.aux-bob,.aux-bob-fast,.aux-float,.aux-breathe,.tq-glow i,.tqc-fx{animation:none!important}}
 ${[1, 2, 3, 4, 5, 6, 8].map(n => `@keyframes tqc-steps-${n}{from{background-position-x:0}to{background-position-x:-${n * CELL}px}}`).join('\n')}
 `;
@@ -81,6 +102,7 @@ export class Puppet {
   private label = '';
   private spoken = '';
   private popped = '';
+  private meTag: HTMLDivElement | null = null;
 
   constructor(map: MapLibre, actor: Actor, onTap: (id: string) => void) {
     this.root = document.createElement('div');
@@ -102,8 +124,34 @@ export class Puppet {
   update(actor: Actor, mapBearing: number) {
     const facing = facingFor(actor.heading, mapBearing);
     const c: Clip = clip(actor.who, actor.action, facing);
+    const look = actor.avatar.look?.base === 'chibi' ? actor.avatar.look : null;
+    if (look) {
+      // Layered character: one SVG per pose; limbs and breathing are CSS animations on its groups.
+      const pose: Pose = actor.action === 'jump' ? 'jump' : actor.action === 'celebrate' || actor.action === 'love' ? 'cheer' : 'stand';
+      const act = actor.action === 'walk' || actor.action === 'run' || actor.action === 'jump' || actor.action === 'celebrate' ? actor.action : 'idle';
+      const key = 'chibi' + JSON.stringify(look) + pose + act + c.fx + (facing === 'left');
+      if (key !== this.key) {
+        this.key = key;
+        const s = this.sprite.style;
+        s.backgroundImage = 'none';
+        s.animation = 'none';
+        this.sprite.className = 'tqc-sprite chibi act-' + act;
+        this.sprite.innerHTML = characterSvg(look, { pose, classes: true, shadow: false });
+        this.flip.className = 'tqc-flip' + (facing === 'left' ? ' flip' : '');
+        this.aux.className = 'tqc-aux';
+        this.fx.forEach(img => {
+          img.style.display = c.fx === 'none' ? 'none' : '';
+          if (c.fx !== 'none') img.src = url(fxIcon[c.fx]);
+        });
+      }
+    } else if (this.sprite.classList.contains('chibi')) {
+      this.sprite.className = 'tqc-sprite';
+      this.sprite.innerHTML = '';
+      this.key = '';
+    }
+    this.mark(actor.me);
     const key = actor.who + c.row + c.flip + c.aux + c.fx;
-    if (key !== this.key) {
+    if (!look && key !== this.key) {
       this.key = key;
       const [width, height] = atlas[actor.who]._size;
       const { row } = rowOf(actor.who, c.row);
@@ -135,6 +183,16 @@ export class Puppet {
     if (this.root.style.opacity !== faded) this.root.style.opacity = faded;
     this.speech(actor.speech?.text ?? '');
     this.pop(actor.float?.text ?? '');
+  }
+
+  /** "나" over my own character, so I always find myself among several travellers. */
+  private mark(me: boolean) {
+    if (me === !!this.meTag) return;
+    if (!me) { this.meTag?.remove(); this.meTag = null; return; }
+    this.meTag = document.createElement('div');
+    this.meTag.className = 'tqc-me';
+    this.meTag.textContent = '나';
+    this.root.querySelector('.tqc-scale')!.append(this.meTag);
   }
 
   private speech(text: string) {

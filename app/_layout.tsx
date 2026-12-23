@@ -2,6 +2,8 @@ import { Jua_400Regular } from '@expo-google-fonts/jua';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { DataProvider } from '@/features/auth/DataProvider';
+// Registers the background location task at launch, so iOS can wake the app with new positions.
+import '@/features/world/background';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { LogBox } from 'react-native';
@@ -30,6 +32,11 @@ export default function Root() {
         <Stack.Screen name="settings/index" options={{ presentation: 'modal' }} />
         <Stack.Screen name="account/signup" options={{ presentation: 'modal' }} />
         <Stack.Screen name="trip/index" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
+        <Stack.Screen name="notifications" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="invite" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="scan" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="character" options={{ presentation: 'modal' }} />
       </Stack>
       </DataProvider>
     </GestureHandlerRootView>

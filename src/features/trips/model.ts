@@ -5,8 +5,22 @@ export type Draft = {
   start_date: string;
   end_date: string;
   timezone: string;
+  /** Who the trip is with and a short description (202612240001); optional for older servers. */
+  relation?: TripRelation | null;
+  description?: string | null;
 };
-export type Trip = Draft & { id: string; owner_id: string; revision: number };
+export type TripRelation = 'couple' | 'friends' | 'family' | 'solo' | 'other';
+export type TripStatus = 'PLANNING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+export type Trip = Draft & { id: string; owner_id: string; revision: number; status?: TripStatus; cover_path?: string | null };
+
+/** What the trip is now, the same rule as public.trip_phase: ended or cancelled stays; dates move the rest. */
+export function phaseOf(trip: Pick<Trip, 'status' | 'start_date' | 'end_date' | 'timezone'>, today = tripToday(trip)): TripStatus {
+  if (trip.status === 'COMPLETED' || trip.status === 'CANCELLED') return trip.status;
+  if (today > trip.end_date) return 'COMPLETED';
+  if (trip.status === 'ACTIVE' || today >= trip.start_date) return 'ACTIVE';
+  return 'PLANNING';
+}
+export const phaseLabels: Record<TripStatus, string> = { PLANNING: '계획 중', ACTIVE: '여행 중', COMPLETED: '완료', CANCELLED: '취소됨' };
 
 export function validDate(value: string) {
   if (!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return false;
@@ -27,6 +41,7 @@ export function validate(draft: Draft, today = localDate(), startedOn?: string) 
   if (!validDate(draft.start_date) || !validDate(draft.end_date)) return '실제 날짜를 YYYY-MM-DD로 입력하세요.';
   if (draft.start_date < today && draft.start_date !== startedOn) return '여행 시작일은 오늘 또는 이후 날짜로 선택하세요.';
   if (draft.start_date > draft.end_date) return '종료일은 시작일보다 빠를 수 없어요.';
+  if (draft.description && draft.description.length > 500) return '설명은 500자까지 쓸 수 있어요.';
   try {
     if (!/^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)*$/.test(draft.timezone)) throw Error();
     new Intl.DateTimeFormat('en', { timeZone: draft.timezone });

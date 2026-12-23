@@ -37,7 +37,7 @@ export function WishNews() {
   const who = member(game.ready.data, fresh[0]!.created_by!);
   const first = fresh[0]!.label || fresh[0]!.name || '새 장소';
   return <Card tone="pink">
-    <P bold>💗 {iga(who)} 가고 싶은 곳을 추가했어요</P>
+    <P bold>{iga(who)} 가고 싶은 곳을 추가했어요</P>
     <P soft>{fresh.length > 1 ? `「${first}」 외 ${fresh.length - 1}곳` : `「${first}」`}</P>
     <Btn small tone="pink" icon="heart" label="가고 싶은 곳 보러 가기" onPress={() => game.open({ type: 'wishes' }, 'full')} />
   </Card>;
@@ -87,7 +87,7 @@ export function WishPanel() {
     setWorking(false);
     setFound(null);
     setText('');
-    game.toast(added ? `가고 싶은 곳 ${added}곳을 추가했어요. 파트너 지도에도 알림이 가요` : '추가하지 못했어요');
+    game.toast(added ? `가고 싶은 곳 ${added}곳을 추가했어요. 메이트들에게도 알림이 가요` : '추가하지 못했어요');
   }
 
   function show(place: Saved) {
@@ -98,7 +98,7 @@ export function WishPanel() {
   return <>
     <Card>
       <P bold>목록으로 한 번에 추가</P>
-      <P soft>가고 싶은 곳을 한 줄에 하나씩 적어요. 한국어로 써도 여행지에서 찾아 줘요. 추가하면 파트너에게 알림이 가요.</P>
+      <P soft>가고 싶은 곳을 한 줄에 하나씩 적어요. 한국어로 써도 여행지에서 찾아 줘요. 추가하면 메이트들에게 알림이 가요.</P>
       <Input label="가고 싶은 곳 목록" value={text} onChangeText={setText} multiline numberOfLines={5}
         placeholder={'도톤보리\n오사카성\n구로몬 시장'} style={{ minHeight: 120, textAlignVertical: 'top' }} />
       <Btn icon="search" label={working && !found?.length ? '찾는 중…' : `${lines.length || ''}곳 찾아보기`.trim()}

@@ -5,21 +5,24 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { Icon } from '@/components/Icon';
 import { tripDay } from '@/features/trips/model';
-import type { Trip } from '@/features/trips/model';
+import { phaseLabels, phaseOf, type Trip } from '@/features/trips/model';
 import { color, radius, shadow, spacing, touch, type } from '@/theme/tokens';
+import type { Look } from '@/features/character/look';
 import type { Model } from './characters';
 import { tabs, useGame, type Tab } from './game';
 import type { GpsState } from './live';
 import { Portrait } from './panels/AvatarView';
 import type { Stage } from './stage';
 import { MapButton } from './ui';
+import { connectionMessage, useConnection } from '@/stores/connection';
 
-export type Hero = { id: string; name: string; model: Model; accent: string; me: boolean; live: boolean };
+export type Hero = { id: string; name: string; model: Model; look?: Look | null; accent: string; me: boolean; live: boolean };
 export const TAB_HEIGHT = 58;
 const shortDate = (iso: string) => `${+iso.slice(5, 7)}.${+iso.slice(8, 10)}`;
 
-export function TopBar({ top, trip, heroes, level }: { top: number; trip: Trip | undefined; heroes: Hero[];
-  level: { rank: number; fraction: number } | null }) {
+export function TopBar({ top, trip, heroes, level, unread }: { top: number; trip: Trip | undefined; heroes: Hero[];
+  level: { rank: number; fraction: number } | null; unread: number }) {
+  const phase = trip ? phaseOf(trip) : null;
   const game = useGame();
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', top: top + 8, left: 12, right: 12, gap: 8,
@@ -32,34 +35,48 @@ export function TopBar({ top, trip, heroes, level }: { top: number; trip: Trip |
             ...shadow.float })}>
           <View style={{ backgroundColor: color.primary, borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 5, minWidth: 34,
             alignItems: 'center' }}>
-            <Text style={{ color: color.text, fontSize: 12, fontWeight: '900' }}>{trip ? tripDay(trip).replace(/\/\d+$/, '') : '여행'}</Text>
+            <Text style={{ color: color.text, fontSize: 12, fontWeight: '900' }}>{!trip ? '여행' : phase === 'PLANNING' || phase === 'ACTIVE'
+              ? tripDay(trip).replace(/\/\d+$/, '') : phaseLabels[phase!]}</Text>
           </View>
           <View style={{ flexShrink: 1, paddingVertical: 4 }}>
             <Text numberOfLines={1} style={{ color: color.text, ...type.heading, lineHeight: 20 }}>
               {trip ? trip.name : game.me ? '여행을 골라 주세요' : 'TripQuest'}</Text>
             {trip && <Text numberOfLines={1} style={{ color: color.muted, fontSize: 12, fontWeight: '700', lineHeight: 16 }}>
-              {trip.city} · {shortDate(trip.start_date)}–{shortDate(trip.end_date)}</Text>}
+              {trip.city} · {shortDate(trip.start_date)}–{shortDate(trip.end_date)}{phase === 'PLANNING' ? ' · 계획 중' : ''}</Text>}
           </View>
           <Icon name="down" size={16} color={color.muted} />
         </Pressable>
         <View style={{ flex: 1 }} />
-        <Pressable accessibilityRole="button" accessibilityLabel={`우리 · 커플 레벨 ${level?.rank ?? 1}`}
-          onPress={() => game.setTab('us')}
+        <Pressable accessibilityRole="button" accessibilityLabel={`참여자 ${heroes.length}명 · 레벨 ${level?.rank ?? 1}. 전체 보기`}
+          onPress={() => game.focusAll()}
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', backgroundColor: color.surface, borderRadius: radius.pill,
             paddingLeft: 4, paddingRight: 10, minHeight: touch, gap: 6, opacity: pressed ? 0.85 : 1, ...shadow.float })}>
           <View style={{ flexDirection: 'row' }}>
-            {heroes.slice(0, 2).map((h, i) => (
+            {heroes.slice(0, 4).map((h, i) => (
               <View key={h.id} style={{ width: 34, height: 34, borderRadius: 17, marginLeft: i ? -10 : 0, borderWidth: 2,
                 borderColor: h.accent, backgroundColor: h.me ? color.accentSoft : color.primarySoft, overflow: 'hidden',
                 alignItems: 'center', justifyContent: 'center' }}>
-                <Portrait model={h.model} mood={h.live ? 'happy' : 'basic'} size={32} />
+                <Portrait model={h.model} look={h.look} mood={h.live ? 'happy' : 'basic'} size={32} />
               </View>
             ))}
           </View>
+          {heroes.length > 4 && <Text style={{ color: color.muted, fontSize: 12, fontWeight: '900' }}>+{heroes.length - 4}</Text>}
           <Text style={{ color: color.text, fontSize: 12, fontWeight: '900' }}>Lv.{level?.rank ?? 1}</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={`알림${unread ? ` 읽지 않음 ${unread}개` : ''}`}
+          onPress={() => router.push('/notifications')}
+          style={({ pressed }) => ({ width: touch, height: touch, borderRadius: touch / 2, backgroundColor: color.surface,
+            alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.85 : 1, ...shadow.float })}>
+          <Icon name="bell" size={22} color={color.text} active={unread > 0} />
+          {unread > 0 && <View style={{ position: 'absolute', top: 4, right: 4, minWidth: 18, height: 18, borderRadius: 9,
+            backgroundColor: color.primaryInk, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4,
+            borderWidth: 2, borderColor: color.surface }}>
+            <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '900' }}>{unread > 99 ? '99+' : unread}</Text>
+          </View>}
         </Pressable>
       </View>
       <SearchField />
+      <ConnectionBanner queued={game.ready?.queue?.length ?? 0} />
     </View>
   );
 }
@@ -95,11 +112,12 @@ function SearchField() {
   );
 }
 
-export function MapControls({ bottom, follow, gps, accuracy, onFollow, onGps }: { bottom: number; follow: boolean;
-  gps: GpsState; accuracy: number | null; onFollow: () => void; onGps: () => void }) {
+export function MapControls({ bottom, follow, gps, accuracy, onFollow, onGps, onAll }: { bottom: number; follow: boolean;
+  gps: GpsState; accuracy: number | null; onFollow: () => void; onGps: () => void; onAll?: () => void }) {
   const on = gps !== 'off' && gps !== 'denied' && gps !== 'insecure' && gps !== 'unavailable' && gps !== 'unsupported';
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', right: 14, bottom, gap: 10 }}>
+      {onAll && <MapButton icon="users" label="참여자 모두 보기" onPress={onAll} />}
       <MapButton icon="follow" label={follow ? '캐릭터 따라가기 끄기' : '캐릭터 따라가기'} active={follow} onPress={onFollow} />
       <MapButton icon="locate" label={on ? '현재 위치 끄기' : '현재 위치 켜기 (실제 여행 모드)'} active={on} onPress={onGps}
         badge={gps === 'on' && accuracy != null ? '±' + Math.round(accuracy) + 'm' : gps === 'asking' || gps === 'weak' ? '…' : undefined} />
@@ -160,4 +178,18 @@ export function TabBar({ tab, onTab, bottom, badge }: { tab: Tab; onTab: (tab: T
       })}
     </View>
   );
+}
+
+/** Offline, server waking up, or unreachable: say so instead of an endless spinner. Hidden when all is well. */
+export function ConnectionBanner({ queued }: { queued: number }) {
+  const offline = useConnection(s => s.offline);
+  const server = useConnection(s => s.server);
+  const text = connectionMessage({ offline, server }, queued);
+  if (!text) return null;
+  return <View accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8,
+    borderRadius: 14, backgroundColor: offline ? '#4A4A52' : server === 'waking' ? '#FFF1C9' : '#FFE1DE', ...shadow.float }}>
+    {server === 'waking' && !offline ? <ActivityIndicator size="small" color={color.text} />
+      : <Icon name={offline ? 'eyeOff' : 'bell'} size={16} color={offline ? '#FFFFFF' : color.text} />}
+    <Text style={{ flex: 1, color: offline ? '#FFFFFF' : color.text, fontSize: 12, fontWeight: '800', lineHeight: 17 }}>{text}</Text>
+  </View>;
 }

@@ -7,13 +7,61 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "plugins": [
-      "expo-router"
+      "expo-router",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "함께 여행 중인 메이트에게 내 캐릭터 위치를 보여 주고, 장소 도착을 확인하는 데 위치를 사용해요. 여행이 진행 중이고 공유에 동의했을 때만 공유돼요.",
+          "locationAlwaysAndWhenInUsePermission": "‘앱을 닫아도 공유’를 켠 여행 중에는 화면이 잠기거나 다른 앱을 쓰는 동안에도 같은 여행 메이트에게 내 위치를 보여 줘요. 여행이 끝나거나 끄면 바로 멈춰요.",
+          "locationAlwaysPermission": "‘앱을 닫아도 공유’를 켠 여행 중에만 백그라운드에서 같은 여행 메이트에게 내 위치를 보여 줘요.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "친구 코드와 여행 초대 QR을 스캔하는 데 카메라를 사용해요.",
+          "recordAudioAndroid": false,
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "프로필 사진, 여행 커버, 여행 기록에 넣을 사진을 고르는 데 사용해요.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#FF766D"
+        }
+      ],
+      "expo-secure-store"
     ],
     "ios": {
       "supportsTablet": false,
+      "bundleIdentifier": "com.jeongchan.osakatravel",
       "infoPlist": {
-        "CFBundleDevelopmentRegion": "ko"
+        "CFBundleDevelopmentRegion": "ko",
+        "ITSAppUsesNonExemptEncryption": false
       }
+    },
+    "android": {
+      "package": "com.jeongchan.osakatravel",
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION",
+        "CAMERA",
+        "POST_NOTIFICATIONS"
+      ]
     }
   }
 }

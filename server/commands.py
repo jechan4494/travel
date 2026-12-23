@@ -5,7 +5,9 @@ from uuid import UUID
 import math
 import re
 
-CATEGORIES = ("food", "cafe", "sight", "shop", "other")
+CATEGORIES = ("food", "cafe", "sight", "shop", "stay", "transport", "other")
+PLACE_STATES = ("wish", "planned", "moving", "visited", "held")
+PROOFS = ("auto", "gps", "photo", "record")  # "manual" is gone (202612250001): every quest needs a proof
 HATS = ("none", "cap", "ribbon", "flower", "beanie", "crown")
 QUEST_TYPES = ("visit", "food", "photo", "shop", "experience", "free")
 
@@ -42,16 +44,17 @@ def validate_action(operation, payload):
     try:
         if operation in ("remove_member", "quest_edit", "quest_delete", "quest_status",
                          "item_done", "item_delete", "expense_delete", "note_delete", "place",
-                         "spot_delete", "record_edit", "record_delete"):
+                         "spot_delete", "record_edit", "record_delete", "place_plan", "place_comment_delete",
+                         "item_edit", "quest_done"):
             uid(payload.get("id"))
-        if operation in ("visit", "schedule") or payload.get("saved_id") is not None:
+        if operation in ("visit", "schedule", "vote", "place_comment") or payload.get("saved_id") is not None:
             uid(payload.get("saved_id"))
         if payload.get("quest_id") is not None:
             uid(payload.get("quest_id"))
         if operation in ("schedule", "reorder") or payload.get("day") is not None:
             day = payload.get("day")
             check(isinstance(day, str) and date.fromisoformat(day).isoformat() == day)
-        if operation in ("quest_edit", "quest_delete", "quest_status"):
+        if operation in ("quest_edit", "quest_delete", "quest_status", "place_plan", "item_edit"):
             integer("revision", 1, 2147483647)
         if operation in ("quest_edit", "quest_create"):
             text("name", 80)
@@ -66,6 +69,16 @@ def validate_action(operation, payload):
             integer("reward", 1, 10000)
             check(payload.get("kind") in ("MAIN", "SUB", "HIDDEN"))
             check(payload.get("category") is None or payload["category"] in QUEST_TYPES)
+            # Who does it and how it is proven (202612240001).
+            check(payload.get("target") in (None, "me", "members", "all"))
+            check(payload.get("proof") is None or payload["proof"] in PROOFS)
+            check(payload.get("together") is None or type(payload["together"]) is bool)
+            people = payload.get("assignees")
+            if people is not None:
+                check(isinstance(people, list) and len(people) <= 50 and len(set(people)) == len(people))
+                for person in people:
+                    uid(person)
+            check((payload.get("target") == "members") == bool(people))
         if operation == "quest_status":
             check(payload.get("status") in ("NOT_STARTED", "IN_PROGRESS", "COMPLETED", "SKIPPED"))
         if operation in ("reorder", "quest_reorder"):
@@ -108,8 +121,42 @@ def validate_action(operation, payload):
                 check(type(value) in (int, float) and math.isfinite(value) and -limit <= value <= limit)
             ref = payload.get("osm_ref")
             check(ref is None or (isinstance(ref, str) and re.fullmatch(r"[A-Za-z0-9:._,-]{1,96}", ref)))
-        if operation == "place" and "category" in payload:
+        if operation in ("place", "place_plan") and "category" in payload:
             check(payload["category"] in CATEGORIES)
+        if operation == "spot" and payload.get("reason") is not None:
+            check(isinstance(payload["reason"], str) and len(payload["reason"]) <= 300)
+        if operation == "spot" and payload.get("favorite") is not None:
+            check(type(payload["favorite"]) is bool)
+        if operation == "place_plan":
+            check(len(payload) >= 3)
+            for key, size in (("reason", 300), ("memo", 1000), ("label", 80)):
+                if payload.get(key) is not None:
+                    check(isinstance(payload[key], str) and len(payload[key]) <= size)
+            if payload.get("planned_day") is not None:
+                day = payload["planned_day"]
+                check(isinstance(day, str) and date.fromisoformat(day).isoformat() == day)
+            if payload.get("planned_time") is not None:
+                text("planned_time", 5)
+                check(time.fromisoformat(payload["planned_time"]).strftime("%H:%M") == payload["planned_time"])
+            if payload.get("cost") is not None or payload.get("cost_currency") is not None:
+                decimal("cost", 3)
+                check(isinstance(payload.get("cost_currency"), str) and re.fullmatch("[A-Z]{3}", payload["cost_currency"]))
+            elif "cost" in payload:
+                check(payload.get("cost_currency") is None)
+            check(payload.get("status") is None or payload["status"] in PLACE_STATES)
+        if operation == "cover_clear":
+            check(not payload)
+        if operation == "vote":
+            check(type(payload.get("on")) is bool and len(payload) == 2)
+        if operation == "place_comment":
+            text("body", 500)
+            check(len(payload) == 2)
+        if operation == "item_edit":
+            if payload.get("starts") is not None:
+                text("starts", 5)
+                check(time.fromisoformat(payload["starts"]).strftime("%H:%M") == payload["starts"])
+            if payload.get("minutes") is not None:
+                integer("minutes", 1, 1440)
         if operation in ("record", "record_edit"):
             check(payload.get("kind") in ("food", "sight", "shop", "other"))
             check(type(payload.get("together")) is bool)
@@ -164,7 +211,7 @@ def validate_action(operation, payload):
             if operation == action:
                 check(type(payload.get(field)) is bool)
         for key in ("memo", "description", "label"):
-            if key in payload:
+            if key in payload and not (operation == "place_plan" and payload[key] is None):
                 check(isinstance(payload[key], str) and len(payload[key]) <= (80 if key == "label" else 2000))
         check(not ({"user_id", "owner_id", "trip_id", "delta", "xp", "participants", "created_by"}
                    & payload.keys()))

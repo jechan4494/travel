@@ -1,0 +1,8 @@
+node_modules/
+shots/
+objects/
+face.jpg
+pgdata/
+*.log
+*.out
+*.err

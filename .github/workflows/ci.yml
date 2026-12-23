@@ -23,6 +23,22 @@ jobs:
         run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/world.sql
       - name: Quest types, quest order, record extras and retry-safe XP
         run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/journey.sql
+      - name: Join requests, last location and verified arrival
+        run: |
+          for t in join_requests last_location verified_arrival; do
+            docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/$t.sql
+          done
+      - name: Friends, invitations, notifications, location consent, photos and shared plans
+        run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/social.sql
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Auth, Storage, Realtime and API grants on the real Supabase services
+        run: |
+          eval "$(supabase status -o env | grep -E '^(API_URL|ANON_KEY)=')"
+          SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" node tests/official/services.mjs
       - name: Create local-only quota load-test users
         run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < tests/load/fixtures.sql
       - uses: grafana/setup-k6-action@v1
@@ -30,6 +46,46 @@ jobs:
         run: |
           LOCAL_SERVICE_ROLE_KEY="$(supabase status -o env | sed -n 's/^SERVICE_ROLE_KEY="\(.*\)"/\1/p')"
           SUPABASE_REST_URL=http://127.0.0.1:54321/rest/v1 SUPABASE_SERVICE_ROLE_KEY="$LOCAL_SERVICE_ROLE_KEY" k6 run tests/load/places-quota.js
+  database-upgrade:
+    # 202612240001 over a database that already has trips, then its rollback and re-apply, on the official stack.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v3
+      - run: supabase start
+      - name: Migrations up to the one before social
+        run: supabase db reset --version 202612230001
+      - name: Existing data (trips, members, quests, records, last locations)
+        run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/upgrade/before_social.sql
+      - name: Apply the remaining migrations
+        run: supabase migration up --local
+      - name: Existing data survives and is converted
+        run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/upgrade/after_social.sql
+      - name: Roll back 202612240001
+        run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/rollback/202612240001_social_down.sql
+      - name: Re-apply it; the existing data is still there and converted the same way
+        # (supabase/tests/social.sql seeds its own fixed accounts, which clash with before_social.sql's; the
+        # database-security job runs it on a fresh database.)
+        run: |
+          docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/202612240001_social.sql
+          docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/upgrade/after_social.sql
+  dependency-audit:
+    # Its own job so a known advisory does not stop the other checks; it still fails while high/critical remain.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node scripts/audit-dependencies.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-report
+          path: .checks/npm-audit.json
+          if-no-files-found: ignore
   verify:
     runs-on: ubuntu-latest
     steps:
@@ -45,10 +101,9 @@ jobs:
       - run: npm run check
       - run: npx expo export --platform web --output-dir .checks/web
       - run: npx expo-doctor
-      - run: node scripts/audit-dependencies.mjs
       - run: node scripts/check-secrets.mjs
       - run: python -m pip install -r server/requirements-test.txt
-      - run: python -m unittest server.test_services server.test_places_quota server.test_commands server.test_contract server.test_routes
+      - run: python -m unittest server.test_services server.test_places_quota server.test_commands server.test_contract server.test_routes server.test_social
       - run: docker build -f server/Dockerfile -t tripquest-api:ci .
       - name: Start container and verify health
         run: |
@@ -68,9 +123,3 @@ jobs:
           PY
       - if: always()
         run: docker rm -f tripquest-api-ci || true
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: npm-audit-report
-          path: .checks/npm-audit.json
-          if-no-files-found: ignore

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cloud } from '@/lib/cloud';
+import { useResubscribe } from '@/lib/realtime';
 import { watchLocation, type Fix, type GeoProblem, type Watcher } from '@/services/geo';
+import { plausible, shouldSend, STALE_AFTER, type Sample } from './gps-policy';
 import type { LngLat } from './motion';
 import type { Stage } from './stage';
 
@@ -72,12 +74,20 @@ const valid = (p: unknown): p is Payload => {
  */
 export function useLiveShare(trip: string | undefined, me: string, sharing: boolean, stage: Stage,
   /** The partner asked to see each other's location (they are apart). */
-  onAsk?: (user: string) => void) {
+  onAsk?: (user: string) => void,
+  /** Current members; broadcasts from anyone else are ignored. */
+  members?: string[]) {
+  const allowed = useRef<Set<string> | null>(null);
+  useEffect(() => { allowed.current = members ? new Set(members) : null; }, [members]);
   const askRef = useRef(onAsk);
   useEffect(() => { askRef.current = onAsk; });
   const channelRef = useRef<ReturnType<NonNullable<typeof cloud>['channel']> | null>(null);
-  const lastSent = useRef(0);
+  const lastSent = useRef<Sample | null>(null);
+  const trusted = useRef<Sample | null>(null);
   const [partners, setPartners] = useState<string[]>([]);
+  const { generation, onStatus } = useResubscribe();
+  const sharingRef = useRef(sharing);
+  useEffect(() => { sharingRef.current = sharing; }, [sharing]);
   useEffect(() => {
     if (!cloud || !trip || !me) return;
     const db = cloud;
@@ -88,6 +98,8 @@ export function useLiveShare(trip: string | undefined, me: string, sharing: bool
       const user = (payload as { user?: unknown }).user;
       if (typeof user !== 'string' || user === me || !valid((payload as { pos?: unknown }).pos)) return;
       const pos = (payload as { pos: Payload }).pos;
+      // Only people on this trip's member list move on my map (the topic is members-only too).
+      if (allowed.current && !allowed.current.has(user)) return;
       seen.set(user, Date.now());
       setPartners([...seen.keys()]);
       stage.gps(user, [pos.lng, pos.lat]);
@@ -101,31 +113,42 @@ export function useLiveShare(trip: string | undefined, me: string, sharing: bool
       setPartners([...seen.keys()]);
       stage.release(user);
     });
-    void db.realtime.setAuth().then(() => { if (!closed) channel.subscribe(); });
+    void db.realtime.setAuth().then(() => { if (!closed) channel.subscribe(status => { if (!closed) onStatus(status); }); });
     channelRef.current = channel;
     // A partner who stops sending (app closed, signal lost) stops being "live" after two minutes.
     const sweep = setInterval(() => {
-      for (const [user, at] of seen) if (Date.now() - at > 120000) { seen.delete(user); stage.lost(user); }
+      for (const [user, at] of seen) if (Date.now() - at > STALE_AFTER) { seen.delete(user); stage.lost(user); }
       setPartners([...seen.keys()]);
     }, 30000);
     return () => {
       closed = true;
       clearInterval(sweep);
       channelRef.current = null;
+      // Leaving this trip's map (switching trips, signing out) while sharing: tell the others at once, so my
+      // character does not stand there "live" and frozen until it goes stale.
+      // Sent before the leave on the same socket, so it goes out first; removal is not delayed (a quick
+      // resubscribe on the same topic must not get this channel back).
+      if (sharingRef.current && channel.state === 'joined')
+        void channel.send({ type: 'broadcast', event: 'stop', payload: { user: me } }).catch(() => {});
       void db.removeChannel(channel);
     };
-  }, [trip, me, stage]);
+  }, [trip, me, stage, generation, onStatus]);
 
   useEffect(() => {
     if (!sharing && channelRef.current) void channelRef.current.send({ type: 'broadcast', event: 'stop', payload: { user: me } });
+    if (!sharing) lastSent.current = null;
   }, [sharing, me]);
 
+  /** Sends my position when it is believable and worth sending (moving: ~5 s / 8 m; still: every 30 s). */
   function publish(point: LngLat, accuracy: number | null) {
     const channel = channelRef.current;
-    if (!sharing || !channel || Date.now() - lastSent.current < 4000) return;
-    lastSent.current = Date.now();
+    const sample: Sample = { lng: point[0], lat: point[1], accuracy, at: Date.now() };
+    if (!plausible(trusted.current, sample)) return;
+    trusted.current = sample;
+    if (!sharing || !channel || !shouldSend(lastSent.current, sample)) return;
+    lastSent.current = sample;
     void channel.send({ type: 'broadcast', event: 'pos',
-      payload: { user: me, pos: { lng: point[0], lat: point[1], acc: accuracy, at: Date.now() } } });
+      payload: { user: me, pos: { lng: point[0], lat: point[1], acc: accuracy, at: sample.at } } });
   }
   /** Ask the partner to share their location too (sent whether or not I am sharing). */
   function ask() {

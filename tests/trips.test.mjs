@@ -41,3 +41,10 @@ test('여행지 현지 날짜 양끝 포함', () => {
   assert.equal(status(draft, new Date('2028-03-01T23:59Z')), '진행 중');
   assert.equal(status(draft, new Date('2028-03-02T00:00Z')), '종료');
 });
+
+test('혼자인 여행은 처음 10분만 자주 확인하고 이후엔 천천히', async () => {
+  const { waitingInterval, FAST_FOR } = await import('../src/features/trips/polling.ts');
+  assert.equal(waitingInterval(0, 1000), 4000);
+  assert.equal(waitingInterval(0, FAST_FOR - 1), 4000);
+  assert.equal(waitingInterval(0, FAST_FOR), 30000);
+});

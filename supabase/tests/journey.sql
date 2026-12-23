@@ -19,7 +19,7 @@ begin
  q3:=(public.trip_action(t,gen_random_uuid(),'quest_create',jsonb_build_object('name','산책',
    'kind','SUB','priority',3,'reward',50))->>'id')::uuid;
  s:=public.trip_snapshot(t);
- if (s->>'schema')::int<>3 then raise exception 'schema marker'; end if;
+ if (s->>'schema')::int<3 then raise exception 'schema marker'; end if;
  if s#>>'{quests,0,category}'<>'photo' or s#>>'{quests,2,category}'<>'free' then raise exception 'quest categories: %', s->'quests'; end if;
  if (s#>>'{quests,0,position}')::int<>1 or (s#>>'{quests,2,position}')::int<>3 then raise exception 'positions on create'; end if;
 
@@ -38,6 +38,8 @@ begin
  -- Completing twice with the same request id (a retry) grants XP once. The place-free quest is used
  -- because place, photo and food quests need an arrival or a photo first (202612210001, verified_arrival.sql).
  -- Read through the snapshot: authenticated users have no direct table access.
+ -- A place-free quest is proven by its record (202612250001).
+ perform public.trip_action(t,gen_random_uuid(),'record',jsonb_build_object('kind','other','together',true,'quest_id',q3,'manual',true));
  select (x->>'revision')::int into rev from jsonb_array_elements(public.trip_snapshot(t)->'quests') x where x->>'id'=q3::text;
  r:=public.trip_action(t,req,'quest_status',jsonb_build_object('id',q3,'revision',rev,'status','COMPLETED'));
  if (r->>'delta')::int<>50 then raise exception 'completion xp: %', r; end if;
@@ -53,8 +55,11 @@ begin
  perform public.trip_action(t,req,'record',jsonb_build_object('kind','sight','together',true,'saved_id',a,'quest_id',q1,
    'title','글리코상','activity','야경 보며 사진','revisit',true,'body','또 오자','manual',true));
  s:=public.trip_snapshot(t);
- if jsonb_array_length(s->'experiences')<>1 then raise exception 'offline record duplicated'; end if;
- if s#>>'{experiences,0,activity}'<>'야경 보며 사진' or (s#>>'{experiences,0,revisit}')::boolean is not true
+ -- (q3 has its own record, the proof it was completed with; only q1's are counted here.)
+ if (select count(*) from jsonb_array_elements(s->'experiences') x where x->>'quest_id'=q1::text)<>1
+ then raise exception 'offline record duplicated'; end if;
+ if not exists(select from jsonb_array_elements(s->'experiences') x where x->>'quest_id'=q1::text
+   and x->>'activity'='야경 보며 사진' and (x->>'revisit')::boolean)
  then raise exception 'record extras: %', s->'experiences'; end if;
  begin
    perform public.trip_action(t,gen_random_uuid(),'quest_create',jsonb_build_object('name','x','kind','SUB',

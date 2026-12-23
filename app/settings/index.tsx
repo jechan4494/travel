@@ -1,6 +1,4 @@
-import { router } from 'expo-router';
 import { Pressable, Text } from 'react-native';
-import { Action } from '@/components/Controls';
 import { Screen } from '@/components/Screen';
 import { Account } from '@/features/auth/Account';
 import { Icon } from '@/components/Icon';
@@ -25,7 +23,6 @@ export default function Settings() {
         </Pressable>
       ))}
       <Text style={{ color: c.muted }}>앱을 다시 시작하면 기기 설정을 따릅니다.</Text>
-      <Action secondary title="🧪 캐릭터 애니메이션 테스트" onPress={() => router.push('/dev/characters')} />
     </Screen>
   );
 }

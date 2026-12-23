@@ -71,7 +71,7 @@ export default function TripList() {
               select(id, t.id);
               router.dismissTo('/');
             }} />
-            {id === t.owner_id && <Action secondary title="💌 파트너 초대 · 참여 요청 보기" onPress={() => {
+            {id === t.owner_id && <Action secondary title="메이트 초대 · 참여 요청 보기" onPress={() => {
               select(id, t.id);
               router.dismissTo({ pathname: '/', params: { tab: 'us', at: String(Date.now()) } });
             }} />}

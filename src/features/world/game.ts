@@ -6,15 +6,19 @@ import type { LngLat } from './motion';
 import type { Picked } from './places';
 import type { Stage } from './stage';
 import type { Snap } from './ui';
+import type { BackgroundState } from './background-policy';
 import type { Spot } from './locations';
 
-export type Tab = 'map' | 'quests' | 'memories' | 'us';
-export const tabs: { id: Tab; label: string; icon: 'map' | 'flag' | 'memory' | 'heart' }[] = [
+export type Tab = 'map' | 'trip' | 'quests' | 'friends' | 'me';
+export const tabs: { id: Tab; label: string; icon: 'map' | 'itinerary' | 'flag' | 'friends' | 'user' }[] = [
   { id: 'map', label: '지도', icon: 'map' },
+  { id: 'trip', label: '여행 일정', icon: 'itinerary' },
   { id: 'quests', label: '퀘스트', icon: 'flag' },
-  { id: 'memories', label: '추억', icon: 'memory' },
-  { id: 'us', label: '우리', icon: 'heart' },
+  { id: 'friends', label: '친구', icon: 'friends' },
+  { id: 'me', label: '마이', icon: 'user' },
 ];
+/** Older links (?tab=us, ?tab=memories) open the tab that holds those screens now. */
+export const tabAlias: Record<string, Tab> = { us: 'trip', memories: 'trip' };
 
 export type Panel =
   | { type: 'home' }
@@ -24,18 +28,23 @@ export type Panel =
   | { type: 'quest-edit'; quest?: Quest; saved?: string | null }
   | { type: 'record'; saved?: string | null; quest?: Quest | null; kind?: RecordKind; existing?: Experience; simulated?: boolean;
       /** Photo or food quest: the record must carry a photo, and saving it completes the quest. */
-      proof?: boolean }
+      proof?: 'photo' | 'record' }
   | { type: 'memories' }
   | { type: 'us' }
   | { type: 'dex' }
-  | { type: 'wishes' };
+  | { type: 'wishes' }
+  | { type: 'trip' }
+  | { type: 'friends' }
+  | { type: 'me' }
+  /** Someone's character was tapped on the map. */
+  | { type: 'person'; id: string };
 
 /** The tab a panel belongs to (detail panels keep the tab they were opened from). */
 export const rootOf: Record<Tab, Panel> = {
-  map: { type: 'home' }, quests: { type: 'quests' }, memories: { type: 'memories' }, us: { type: 'us' },
+  map: { type: 'home' }, trip: { type: 'trip' }, quests: { type: 'quests' }, friends: { type: 'friends' }, me: { type: 'me' },
 };
 
-export const tabSnap: Record<Tab, Snap> = { map: 'peek', quests: 'half', memories: 'full', us: 'full' };
+export const tabSnap: Record<Tab, Snap> = { map: 'peek', trip: 'full', quests: 'half', friends: 'full', me: 'full' };
 
 export type Reward = { title: string; lines: string[]; xp?: number; levelUp?: boolean; kind?: 'quest' | 'arrive' | 'level' | 'badge' };
 
@@ -55,8 +64,17 @@ export type Game = {
   /** Where the couple is now: together (partner walks beside me), apart (each shares), or not said. */
   where: Where | null;
   chooseWhere: (where: Where) => void;
-  /** My location is shared with the partner. */
+  /** My location is shared with this trip's members (server-checked: ACTIVE trip, my consent, not hidden). */
   sharing: boolean;
+  /** Turn my sharing on (asks for consent first) or off; hide for a while. */
+  setSharing: (on: boolean) => void;
+  hide: (minutes: number) => void;
+  /** Background sharing on this phone (null on the web or before it is known). */
+  background: BackgroundState | null;
+  setBackground: (on: boolean) => void;
+  setSaver: (on: boolean) => void;
+  /** PLANNING / ACTIVE / COMPLETED / CANCELLED, as the server sees it now. */
+  phase: string;
   /** Partners whose live location I am receiving. */
   partners: string[];
   /** Partners' last shared locations while we are apart. */
@@ -64,6 +82,8 @@ export type Game = {
   open: (panel: Panel, snap?: Snap) => void;
   setTab: (tab: Tab) => void;
   focus: (point: LngLat, zoom?: number) => void;
+  /** Fit everyone on the trip into view. */
+  focusAll: () => void;
   search: (text: string) => Promise<void>;
   results: (Picked & { address?: string })[];
   showResults: (results: (Picked & { address?: string })[]) => void;

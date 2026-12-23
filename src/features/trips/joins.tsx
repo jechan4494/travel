@@ -5,6 +5,7 @@ import { notify } from '@/lib/dialog';
 import { ApiError, api, configured } from '@/services/api';
 import { useSelection } from '@/stores/selection';
 import type { Trip } from './model';
+import { useOpenedAt, waitingInterval } from './polling';
 
 /** A trip I asked to join and the owner has not answered yet. */
 export type MyRequest = { trip_id: string; name: string; created_at: string };
@@ -29,7 +30,7 @@ export async function requestJoin(code: string, user: string, client: ReturnType
   if (typeof result === 'string') {
     select(user, result);
     await client.invalidateQueries({ queryKey: ['trips', user] });
-    notify('여행에 참여했어요', '이제 둘이 같은 지도와 퀘스트를 함께 써요.');
+    notify('여행에 참여했어요', '이제 같은 지도와 퀘스트를 함께 써요.');
     return result;
   }
   await client.invalidateQueries({ queryKey: ['join-requests', user] });
@@ -40,7 +41,7 @@ export async function requestJoin(code: string, user: string, client: ReturnType
 /** Why an invite could not be used, in words. */
 export function inviteProblem(error: unknown) {
   if (error instanceof ApiError && error.status === 409) return ['이미 이 여행에 참여 중이에요',
-    '이 계정은 이미 이 여행의 멤버예요. 초대한 본인이 열어 본 거라면 괜찮아요. 링크는 그대로 살아 있으니 파트너에게 보내 주세요.'];
+    '이 계정은 이미 이 여행의 멤버예요. 초대한 본인이 열어 본 거라면 괜찮아요. 링크는 그대로 살아 있으니 함께 갈 사람에게 보내 주세요.'];
   if (error instanceof ApiError && error.status === 429) return ['참여 요청이 너무 많아요',
     '이 여행에 대기 중인 요청이 많아요. 초대한 사람에게 요청을 정리하고 새 링크를 보내 달라고 해 주세요.'];
   return ['초대 링크를 쓸 수 없어요',
@@ -86,10 +87,11 @@ export function JoinWatcher() {
 
 /** Owner only: who is waiting to join this trip. Checked often while I have no partner yet. */
 export function useJoinRequests(trip: string | undefined, owner: boolean, alone: boolean) {
+  const opened = useOpenedAt(trip);
   return useQuery({
     queryKey: ['requests', trip], enabled: !!trip && owner && configured,
     queryFn: ({ signal }) => api<JoinRequest[]>('/trips/' + trip + '/requests', { signal }),
-    refetchInterval: alone ? 4000 : 20000,
+    refetchInterval: () => (alone ? waitingInterval(opened()) : 30000),
   });
 }
 

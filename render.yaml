@@ -26,3 +26,7 @@ services:
         value: "500"
       - key: PLACES_GLOBAL_MONTHLY_LIMIT
         value: "12000"
+      - key: EXPO_PUSH_ENABLED
+        value: "1"
+      - key: EXPO_ACCESS_TOKEN
+        sync: false

@@ -196,5 +196,13 @@ test('완료 기준: 장소 퀘스트는 GPS 도착, 사진·음식 퀘스트는
   const record = { id: 'e1', quest_id: 'p' };
   assert.equal(needOf(photoQuest, { ...base, visits: [gps], experiences: [record], photos: [{ id: 'f', experience_id: 'e1' }] }), null);
   assert.equal(needOf(quest('f', null, 'NOT_STARTED', { category: 'food' }), base), 'photo', '장소 없는 음식 퀘스트도 사진');
-  assert.equal(needOf(quest('w', null, 'NOT_STARTED', { category: 'free' }), base), null, '장소 없는 자유 퀘스트는 그대로');
+  // Every quest needs a proof: a place-free free quest needs a record, not just a press of the button.
+  const free = quest('w', null, 'NOT_STARTED', { category: 'free' });
+  assert.equal(needOf(free, base), 'record', '장소 없는 자유 퀘스트는 기록이 있어야 한다');
+  assert.equal(needOf(free, { ...base, experiences: [{ ...record, id: 'e2', quest_id: 'w' }] }), null, '기록을 남기면 완료');
+  assert.equal(needOf({ ...free, proof: 'manual' }, base), 'record', '예전 직접 완료 퀘스트도 기록이 필요하다');
+  assert.equal(needOf({ ...free, proof: 'gps' }, base), 'record', '장소 없는 GPS 퀘스트는 기록으로');
+  // A photo quest needs a photo whatever proof was picked.
+  assert.equal(needOf({ ...photoQuest, proof: 'gps' }, { ...base, visits: [gps] }), 'photo', '사진 퀘스트는 GPS로 골라도 사진이 필요하다');
+  assert.equal(needOf({ ...photoQuest, proof: 'record' }, { ...base, experiences: [record] }), 'photo', '사진 퀘스트는 기록만으로 끝나지 않는다');
 });

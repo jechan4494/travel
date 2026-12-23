@@ -7,6 +7,8 @@ export const categories: Record<Category, { label: string; emoji: string; icon: 
   cafe: { label: '카페', emoji: '☕', icon: 'cup', color: '#E39B5B', record: 'food' },
   sight: { label: '관광지', emoji: '🏯', icon: 'flag', color: '#45AE9A', record: 'sight' },
   shop: { label: '쇼핑', emoji: '🛍️', icon: 'bag', color: '#A783D6', record: 'shop' },
+  stay: { label: '묵을곳', emoji: '🏨', icon: 'bed', color: '#6E9BD8', record: 'other' },
+  transport: { label: '교통', emoji: '🚉', icon: 'bus', color: '#5FA8A0', record: 'other' },
   other: { label: '기타', emoji: '📍', icon: 'pin', color: '#7F88A0', record: 'other' },
 };
 
@@ -35,7 +37,10 @@ export function fromOsm(key: string, value: string): Category {
     if (['cafe', 'ice_cream'].includes(value)) return 'cafe';
     if (['theatre', 'arts_centre', 'place_of_worship'].includes(value)) return 'sight';
   }
-  if (key === 'tourism' || key === 'historic') return value === 'hotel' || value === 'hostel' ? 'other' : 'sight';
+  if (key === 'tourism' && ['hotel', 'hostel', 'guest_house', 'motel', 'apartment'].includes(value)) return 'stay';
+  if (key === 'railway' || key === 'public_transport' || (key === 'amenity' && ['bus_station', 'ferry_terminal'].includes(value))
+    || (key === 'aeroway' && value === 'aerodrome')) return 'transport';
+  if (key === 'tourism' || key === 'historic') return 'sight';
   if (key === 'leisure' && ['park', 'garden'].includes(value)) return 'sight';
   if (key === 'shop') return value === 'bakery' ? 'cafe' : 'shop';
   return 'other';

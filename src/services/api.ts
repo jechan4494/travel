@@ -1,4 +1,5 @@
 import { cloud } from '@/lib/cloud';
+import { useConnection } from '@/stores/connection';
 
 /** status 0 means the request never got an HTTP answer (offline, timeout, CORS). */
 export class ApiError extends Error {
@@ -26,6 +27,7 @@ export async function api<T>(path: string, options: {
   // Render Free may need roughly a minute to wake from idle. Wait for the
   // response on writes too, but never retry them automatically.
   const timer = setTimeout(abort, 75000);
+  const finished = useConnection.getState().started();
   try {
     const response = await fetch(base + '/v1' + path, {
       method: options.method ?? 'GET',
@@ -36,6 +38,8 @@ export async function api<T>(path: string, options: {
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       signal: controller.signal,
     });
+    // Any HTTP answer means the server is up (even a refusal); 502-504 mean it is still starting.
+    useConnection.getState().answered(![502, 503, 504].includes(response.status));
     if (!response.ok) {
       const payload = await response.json().catch(() => null) as { message?: unknown } | null;
       const message = typeof payload?.message === 'string' ? payload.message
@@ -48,11 +52,25 @@ export async function api<T>(path: string, options: {
   } catch (error) {
     if (options.signal?.aborted) throw error;
     if (controller.signal.aborted || error instanceof TypeError) {
+      useConnection.getState().answered(false);
       throw new ApiError('서버에 연결하지 못했어요. 잠시 기다린 뒤 다시 시도해 주세요.', 0);
     }
     throw error;
   } finally {
     clearTimeout(timer);
+    finished();
     options.signal?.removeEventListener('abort', abort);
   }
 }
+
+/**
+ * Retry policy for reads: refusals (4xx) are final; no answer, or a server that is starting (5xx), is tried
+ * again up to 3 times with growing waits (2 s, 4 s, 8 s), so a sleeping server or a roaming hiccup recovers
+ * without a reload and without an endless spinner.
+ */
+export function retryRead(count: number, error: unknown) {
+  if (error instanceof ApiError && error.status > 0 && error.status < 500) return false;
+  if (error instanceof ApiError && error.status === -1) return false;
+  return count < 3;
+}
+export const retryDelay = (attempt: number) => Math.min(10_000, 2000 * 2 ** attempt);

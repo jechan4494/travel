@@ -43,8 +43,8 @@ let requested = false;
 // Last shared locations (202612230001): 혜지 shared from Gumi three hours ago.
 const spots = new Map([[YOU, { user_id: YOU, lat: 36.1195, lng: 128.3446, accuracy: 20,
   at: new Date(Date.now() - 3 * 3600_000).toISOString() }]]);
-// With --invite she is not a member until she redeems the link.
-const partner = flags.includes('--invite') ? S.members.pop() : null;
+// (--invite moved to tests/e2e/steps/invite.mjs; the mock below still answers the old join calls harmlessly.)
+const partner = null;
 // ...and I have been somewhere (Osaka Castle), so "beside me" and "where she starts" differ.
 if (partner) {
   S.places.push({ id: '44444444-4444-4444-8444-444444444444', label: null, favorite: false, google_id: null, name: '오사카성',
@@ -322,7 +322,7 @@ if (flow) {
     await btn('글리코 사인').click();
     await page.getByText('관광', { exact: false }).first().waitFor();
     await page.getByText('오사카 도톤보리의 대형 광고판').waitFor({ timeout: 15000 });
-    await btn('퀘스트 등록: 앞에서 커플 사진 찍기').waitFor();
+    await btn('퀘스트 등록: 앞에서 함께 사진 찍기').waitFor();
   });
   await shot('03-place');
   await audit('place');
@@ -414,7 +414,8 @@ if (flow) {
   await page.waitForTimeout(1500);
   await shot('12-record-saved');
   await step('10 memories tab shows it', async () => {
-    await page.getByRole('tab', { name: '추억' }).click();
+    await page.getByRole('tab', { name: '여행 일정' }).click();
+    await btn('추억').click();
     await page.getByText('밤에 보니까 더 반짝였다', { exact: false }).first().waitFor({ timeout: 10000 });
   });
   await page.waitForTimeout(1200);
@@ -422,8 +423,9 @@ if (flow) {
   await audit('memories');
   await step('11 reload keeps everything', async () => {
     await page.reload({ waitUntil: 'load' });
-    await page.getByRole('tab', { name: '추억' }).waitFor({ timeout: 60000 });
-    await page.getByRole('tab', { name: '추억' }).click();
+    await page.getByRole('tab', { name: '여행 일정' }).waitFor({ timeout: 60000 });
+    await page.getByRole('tab', { name: '여행 일정' }).click();
+    await btn('추억').click();
     await page.getByText('밤에 보니까 더 반짝였다', { exact: false }).first().waitFor({ timeout: 15000 });
   });
   await shot('14-after-reload');
@@ -431,7 +433,7 @@ if (flow) {
     await page.getByRole('tab', { name: '퀘스트' }).click();
     await page.getByText('1/1 완료').waitFor({ timeout: 8000 });
     await shot('15-quests');
-    await page.getByRole('tab', { name: '우리' }).click();
+    await page.getByRole('tab', { name: '여행 일정' }).click();
     await page.getByText('도전 과제', { exact: false }).first().waitFor({ timeout: 8000 });
   });
   await shot('16-us');
@@ -444,15 +446,15 @@ if (flow) {
   await shot('17-trips');
   await page.getByRole('button', { name: /지도로 돌아가기/ }).click();
   await step('14 rename the trip while it is under way', async () => {
-    await page.getByRole('tab', { name: '우리' }).click();
-    await btn('여행 이름 바꾸기').click();
+    await page.getByRole('tab', { name: '여행 일정' }).click();
+    await btn('여행 정보 수정').click();
     const name = page.getByRole('textbox', { name: '여행 이름', exact: true });
     await name.waitFor({ timeout: 15000 });
     if (await name.inputValue() !== '우리의 오사카') throw Error('current name not filled in');
-    await btn('찬이♥혜지 오사카').click();
+    await btn('함께 가는 오사카').click();
     await btn('저장').click();
-    await page.getByRole('button', { name: /여행 찬이♥혜지 오사카/ }).waitFor({ timeout: 15000 });
-    if (trip.name !== '찬이♥혜지 오사카') throw Error('name not saved: ' + trip.name);
+    await page.getByRole('button', { name: /여행 함께 가는 오사카/ }).waitFor({ timeout: 15000 });
+    if (trip.name !== '함께 가는 오사카') throw Error('name not saved: ' + trip.name);
   });
   await shot('18-renamed');
   console.log('xp', S.xp, 'operations', log.join(','));
@@ -542,7 +544,7 @@ if (flags.includes('--places-gps')) {
     const asked = [];
     const onDialog = d => { asked.push(d.message()); void d.accept(); };
     page.on('dialog', onDialog);
-    await page.getByRole('tab', { name: '우리' }).click();
+    await page.getByRole('tab', { name: '여행 일정' }).click();
     await page.getByText('지금 우리는').first().waitFor({ timeout: 10000 });
     await btn('같이 있어요').first().click();
     await context.setGeolocation({ latitude: 34.66868, longitude: 135.50215, accuracy: 12 });
@@ -552,8 +554,8 @@ if (flags.includes('--places-gps')) {
     await btn('따로 있어요').first().click();
     for (let i = 0; i < 20 && !asked.length; i++) await page.waitForTimeout(250);
     page.off('dialog', onDialog);
-    if (!asked.some(m => m.includes('위치 공유에 동의할까요?'))) throw Error('no sharing consent: ' + JSON.stringify(asked));
-    await btn('위치 공유 중지').waitFor({ timeout: 5000 });
+    if (!asked.some(m => m.includes('이 여행에서 내 위치를 공유할까요?'))) throw Error('no sharing consent: ' + JSON.stringify(asked));
+    await btn('위치 공유 끄기').waitFor({ timeout: 5000 });
     // She is drawn at her last shared location (Gumi, three hours old: faded), and the map goes there.
     await page.getByText('위치(3시간 전)로 지도를 옮겼어요', { exact: false }).first().waitFor({ timeout: 15000 });
     const apart = await partnerPair();
@@ -564,8 +566,8 @@ if (flags.includes('--places-gps')) {
     // My own location was stored for her (sharing is on), and stopping sharing deletes it.
     for (let i = 0; i < 20 && !spots.has(ME); i++) await page.waitForTimeout(250);
     if (!spots.has(ME)) throw Error('my location not stored while sharing');
-    await page.getByRole('tab', { name: '우리' }).click();
-    await btn('위치 공유 중지').click();
+    await page.getByRole('tab', { name: '여행 일정' }).click();
+    await btn('위치 공유 끄기').click();
     for (let i = 0; i < 20 && spots.has(ME); i++) await page.waitForTimeout(250);
     if (spots.has(ME)) throw Error('my location kept after stopping');
     await page.getByRole('tab', { name: '지도' }).click();
@@ -587,117 +589,11 @@ if (flags.includes('--places-gps')) {
 }
 
 if (flags.includes('--invite')) {
-  const dialogs = [];
-  page.on('dialog', d => { dialogs.push(d.message()); void d.accept(); });
-  await context.grantPermissions(['geolocation', 'clipboard-read', 'clipboard-write']);
-  let link = '';
-  await step('I1 I make an invite link', async () => {
-    await page.getByRole('tab', { name: '우리' }).click();
-    await btn('초대 링크 만들기').click();
-    const text = page.getByText('/join?code=', { exact: false }).first();
-    await text.waitFor({ timeout: 15000 });
-    link = (await text.textContent()).trim();
-    if (!invite || !link.endsWith(invite)) throw Error('link does not carry the code: ' + link);
-    console.log('  share fallback dialogs', JSON.stringify(dialogs));
-  });
-  await shot('I1-invite-link');
-  await step('I1b opening my own link says I am already in, and keeps the link alive', async () => {
-    await page.goto(link.replace(/^https?:\/\/[^/]+/, base), { waitUntil: 'load', timeout: 120000 });
-    for (let i = 0; i < 60 && !dialogs.some(m => m.includes('이미 이 여행에 참여 중이에요')); i++) await page.waitForTimeout(250);
-    if (!dialogs.some(m => m.includes('이미 이 여행에 참여 중이에요'))) throw Error('no already-member message: ' + JSON.stringify(dialogs));
-    if (!invite) throw Error('invite was consumed');
-  });
-  // Girlfriend: her own phone, logged out at first.
-  const her = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: width < 800, locale: 'ko-KR',
-    timezoneId: 'Asia/Tokyo' });
-  await her.addInitScript(s => {
-    const get = Storage.prototype.getItem;
-    Storage.prototype.getItem = function (key) {
-      if (/^sb-.*-auth-token$/.test(key)) return get.call(this, 'e2e-mode') === 'in' ? s : null;
-      return get.call(this, key);
-    };
-  }, JSON.stringify(sessionFor(YOU)));
-  await her.route('**/*', handler);
-  const gf = await her.newPage();
-  const herDialogs = [];
-  gf.on('dialog', d => { herDialogs.push(d.message()); void d.accept(); });
-  await step('I2 she opens the link logged out and is told what to do', async () => {
-    await gf.goto(link.replace(/^https?:\/\/[^/]+/, base), { waitUntil: 'load', timeout: 120000 });
-    await gf.getByText('여행에 초대받았어요').first().waitFor({ timeout: 60000 });
-    await gf.getByLabel('이메일').waitFor({ timeout: 10000 });
-    if (!gf.url().replace(/\/$/, '').endsWith(new URL(base).host) && new URL(gf.url()).pathname !== '/') throw Error('not redirected: ' + gf.url());
-  });
-  await gf.waitForTimeout(800);
-  await gf.screenshot({ path: join(out, `${size}-I2-invited.png`) });
-  await step('I3 she logs in: a join request goes out, the trip stays closed', async () => {
-    await gf.evaluate(() => localStorage.setItem('e2e-mode', 'in'));
-    await gf.reload({ waitUntil: 'load' });
-    for (let i = 0; i < 80 && !herDialogs.some(m => m.includes('참여 요청을 보냈어요')); i++) await gf.waitForTimeout(250);
-    if (!herDialogs.some(m => m.includes('참여 요청을 보냈어요'))) throw Error('no request message: ' + JSON.stringify(herDialogs));
-    if (!requested || joined) throw Error('should be a pending request');
-    await gf.getByText('참여 승인을 기다리는 중이에요').first().waitFor({ timeout: 20000 })
-      .catch(async e => { await gf.screenshot({ path: join(out, `${size}-I3-her-failed.png`) }); throw e; });
-  });
-  await gf.screenshot({ path: join(out, `${size}-I3-waiting.png`) });
-  await step('I3a I see who is asking and approve', async () => {
-    await page.getByText('bom@example.test님이 여행 참여를 요청했어요', { exact: false }).first().waitFor({ timeout: 20000 });
-    await page.getByRole('tab', { name: '우리' }).click();
-    await page.getByText('참여 요청 1건').first().waitFor({ timeout: 10000 });
-    await page.getByText('bom@example.test', { exact: true }).first().waitFor({ timeout: 5000 });
-    await shot('I3a-request');
-    await btn('승인').click();
-    for (let i = 0; i < 20 && !joined; i++) await page.waitForTimeout(250);
-    if (!joined) throw Error('approve not sent');
-  });
-  await step('I3b she is let in at once, and my screen shows her without a reload', async () => {
-    for (let i = 0; i < 80 && !herDialogs.some(m => m.includes('참여가 승인됐어요')); i++) await gf.waitForTimeout(250);
-    if (!herDialogs.some(m => m.includes('참여가 승인됐어요'))) throw Error('no approved message: ' + JSON.stringify(herDialogs));
-    await gf.getByRole('button', { name: /여행 우리의 오사카/ }).waitFor({ timeout: 30000 });
-    // My screen: either toast may be the one showing (approval and her arrival land together); what
-    // matters is that she is in the party without a reload.
-    await page.getByText(/승인했어요|봄: 여행에 참여했어요/).first().waitFor({ timeout: 20000 });
-    await page.getByText('봄', { exact: true }).first().waitFor({ timeout: 20000 });
-    for (let i = 0; i < 40 && await page.getByText('초대 대기', { exact: true }).count(); i++) await page.waitForTimeout(250);
-    if (await page.getByText('초대 대기', { exact: true }).count()) throw Error('still waiting for the invite');
-    if (await page.getByText('참여 요청 1건').count()) throw Error('request card stayed');
-    // She joined while my map was open: her character starts at her own place, not beside mine.
-    const pair = await partnerPair();
-    console.log('  partner after join', JSON.stringify(pair));
-    if (pair.apart < 500) throw Error('new partner drawn beside me: ' + JSON.stringify(pair));
-  });
-  await gf.waitForTimeout(1500);
-  await gf.screenshot({ path: join(out, `${size}-I3-joined.png`) });
-  await shot('I3b-partner-joined');
-  await step('I5 she adds a list of places she wants to go; I am told and can open them', async () => {
-    await gf.getByRole('tab', { name: '지도' }).click();
-    await gf.getByRole('button', { name: /가고 싶은 곳 \d/ }).first().click();
-    await gf.getByLabel('가고 싶은 곳 목록').fill('도톤보리 타코야키');
-    await gf.getByRole('button', { name: /곳 찾아보기/ }).click();
-    await gf.getByRole('button', { name: /1곳 추가하고 알리기/ }).waitFor({ timeout: 20000 });
-    await gf.screenshot({ path: join(out, `${size}-I5-her-wishlist.png`) });
-    await gf.getByRole('button', { name: /1곳 추가하고 알리기/ }).click();
-    for (let i = 0; i < 40 && !S.places.some(p => p.favorite && p.created_by === YOU); i++) await gf.waitForTimeout(250);
-    const wish = S.places.find(p => p.favorite && p.created_by === YOU);
-    if (!wish) throw Error('wish not saved as hers: ' + JSON.stringify(S.places));
-    // My open map: a toast, then the home banner opens the list with her place marked new.
-    await page.getByRole('tab', { name: '지도' }).click();
-    await page.getByText('봄이 가고 싶은 곳을 추가했어요', { exact: false }).first().waitFor({ timeout: 25000 });
-    await shot('I5-my-wish-news');
-    await btn('가고 싶은 곳 보러 가기').click();
-    await page.getByText('NEW', { exact: true }).first().waitFor({ timeout: 10000 });
-    await shot('I5-my-wishes');
-    await page.getByRole('button', { name: '가고 싶은 곳 ' + wish.name }).click();
-    await btn('가고 싶은 곳에서 빼기').waitFor({ timeout: 10000 });
-  });
-  await step('I4 the same link cannot be used twice', async () => {
-    const again = await her.newPage();
-    const msgs = [];
-    again.on('dialog', d => { msgs.push(d.message()); void d.accept(); });
-    await again.goto(link.replace(/^https?:\/\/[^/]+/, base), { waitUntil: 'load' });
-    for (let i = 0; i < 40 && !msgs.length; i++) await again.waitForTimeout(250);
-    if (!msgs.some(m => m.includes('초대 링크를 쓸 수 없어요'))) throw Error('reuse not explained: ' + JSON.stringify(msgs));
-  });
-  await her.close();
+  // Invites now go through trip codes (make_trip_code / join_trip_code) with owner approval; the mocked /v1/join
+  // flow this section drove was removed. The invite journey runs against the real stack in tests/e2e/steps/invite.mjs
+  // (4 accounts: approve, decline, join at once, replaced and turned-off codes).
+  console.error('--invite moved to tests/e2e/steps/invite.mjs (run: .\\run-tests.ps1 -E2E)');
+  process.exitCode = 2;
 }
 console.log('blocked', [...blocked]);
 console.log('errors', errors.filter(e => !/WebSocket|realtime|Failed to load resource/.test(e)).slice(0, 8));
