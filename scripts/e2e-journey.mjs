@@ -322,7 +322,7 @@ if (flow) {
     await btn('글리코 사인').click();
     await page.getByText('관광', { exact: false }).first().waitFor();
     await page.getByText('오사카 도톤보리의 대형 광고판').waitFor({ timeout: 15000 });
-    await btn('퀘스트 등록: 앞에서 커플 사진 찍기').waitFor();
+    await btn('퀘스트 등록: 앞에서 함께 사진 찍기').waitFor();
   });
   await shot('03-place');
   await audit('place');
@@ -414,7 +414,8 @@ if (flow) {
   await page.waitForTimeout(1500);
   await shot('12-record-saved');
   await step('10 memories tab shows it', async () => {
-    await page.getByRole('tab', { name: '추억' }).click();
+    await page.getByRole('tab', { name: '여행 일정' }).click();
+    await btn('추억').click();
     await page.getByText('밤에 보니까 더 반짝였다', { exact: false }).first().waitFor({ timeout: 10000 });
   });
   await page.waitForTimeout(1200);
@@ -422,8 +423,9 @@ if (flow) {
   await audit('memories');
   await step('11 reload keeps everything', async () => {
     await page.reload({ waitUntil: 'load' });
-    await page.getByRole('tab', { name: '추억' }).waitFor({ timeout: 60000 });
-    await page.getByRole('tab', { name: '추억' }).click();
+    await page.getByRole('tab', { name: '여행 일정' }).waitFor({ timeout: 60000 });
+    await page.getByRole('tab', { name: '여행 일정' }).click();
+    await btn('추억').click();
     await page.getByText('밤에 보니까 더 반짝였다', { exact: false }).first().waitFor({ timeout: 15000 });
   });
   await shot('14-after-reload');
@@ -431,7 +433,7 @@ if (flow) {
     await page.getByRole('tab', { name: '퀘스트' }).click();
     await page.getByText('1/1 완료').waitFor({ timeout: 8000 });
     await shot('15-quests');
-    await page.getByRole('tab', { name: '우리' }).click();
+    await page.getByRole('tab', { name: '여행 일정' }).click();
     await page.getByText('도전 과제', { exact: false }).first().waitFor({ timeout: 8000 });
   });
   await shot('16-us');
@@ -444,15 +446,15 @@ if (flow) {
   await shot('17-trips');
   await page.getByRole('button', { name: /지도로 돌아가기/ }).click();
   await step('14 rename the trip while it is under way', async () => {
-    await page.getByRole('tab', { name: '우리' }).click();
-    await btn('여행 이름 바꾸기').click();
+    await page.getByRole('tab', { name: '여행 일정' }).click();
+    await btn('여행 정보 수정').click();
     const name = page.getByRole('textbox', { name: '여행 이름', exact: true });
     await name.waitFor({ timeout: 15000 });
     if (await name.inputValue() !== '우리의 오사카') throw Error('current name not filled in');
-    await btn('찬이♥혜지 오사카').click();
+    await btn('함께 가는 오사카').click();
     await btn('저장').click();
-    await page.getByRole('button', { name: /여행 찬이♥혜지 오사카/ }).waitFor({ timeout: 15000 });
-    if (trip.name !== '찬이♥혜지 오사카') throw Error('name not saved: ' + trip.name);
+    await page.getByRole('button', { name: /여행 함께 가는 오사카/ }).waitFor({ timeout: 15000 });
+    if (trip.name !== '함께 가는 오사카') throw Error('name not saved: ' + trip.name);
   });
   await shot('18-renamed');
   console.log('xp', S.xp, 'operations', log.join(','));
@@ -542,7 +544,7 @@ if (flags.includes('--places-gps')) {
     const asked = [];
     const onDialog = d => { asked.push(d.message()); void d.accept(); };
     page.on('dialog', onDialog);
-    await page.getByRole('tab', { name: '우리' }).click();
+    await page.getByRole('tab', { name: '여행 일정' }).click();
     await page.getByText('지금 우리는').first().waitFor({ timeout: 10000 });
     await btn('같이 있어요').first().click();
     await context.setGeolocation({ latitude: 34.66868, longitude: 135.50215, accuracy: 12 });
@@ -552,8 +554,8 @@ if (flags.includes('--places-gps')) {
     await btn('따로 있어요').first().click();
     for (let i = 0; i < 20 && !asked.length; i++) await page.waitForTimeout(250);
     page.off('dialog', onDialog);
-    if (!asked.some(m => m.includes('위치 공유에 동의할까요?'))) throw Error('no sharing consent: ' + JSON.stringify(asked));
-    await btn('위치 공유 중지').waitFor({ timeout: 5000 });
+    if (!asked.some(m => m.includes('이 여행에서 내 위치를 공유할까요?'))) throw Error('no sharing consent: ' + JSON.stringify(asked));
+    await btn('위치 공유 끄기').waitFor({ timeout: 5000 });
     // She is drawn at her last shared location (Gumi, three hours old: faded), and the map goes there.
     await page.getByText('위치(3시간 전)로 지도를 옮겼어요', { exact: false }).first().waitFor({ timeout: 15000 });
     const apart = await partnerPair();
@@ -564,8 +566,8 @@ if (flags.includes('--places-gps')) {
     // My own location was stored for her (sharing is on), and stopping sharing deletes it.
     for (let i = 0; i < 20 && !spots.has(ME); i++) await page.waitForTimeout(250);
     if (!spots.has(ME)) throw Error('my location not stored while sharing');
-    await page.getByRole('tab', { name: '우리' }).click();
-    await btn('위치 공유 중지').click();
+    await page.getByRole('tab', { name: '여행 일정' }).click();
+    await btn('위치 공유 끄기').click();
     for (let i = 0; i < 20 && spots.has(ME); i++) await page.waitForTimeout(250);
     if (spots.has(ME)) throw Error('my location kept after stopping');
     await page.getByRole('tab', { name: '지도' }).click();
@@ -592,7 +594,7 @@ if (flags.includes('--invite')) {
   await context.grantPermissions(['geolocation', 'clipboard-read', 'clipboard-write']);
   let link = '';
   await step('I1 I make an invite link', async () => {
-    await page.getByRole('tab', { name: '우리' }).click();
+    await page.getByRole('tab', { name: '여행 일정' }).click();
     await btn('초대 링크 만들기').click();
     const text = page.getByText('/join?code=', { exact: false }).first();
     await text.waitFor({ timeout: 15000 });
@@ -641,7 +643,7 @@ if (flags.includes('--invite')) {
   await gf.screenshot({ path: join(out, `${size}-I3-waiting.png`) });
   await step('I3a I see who is asking and approve', async () => {
     await page.getByText('bom@example.test님이 여행 참여를 요청했어요', { exact: false }).first().waitFor({ timeout: 20000 });
-    await page.getByRole('tab', { name: '우리' }).click();
+    await page.getByRole('tab', { name: '여행 일정' }).click();
     await page.getByText('참여 요청 1건').first().waitFor({ timeout: 10000 });
     await page.getByText('bom@example.test', { exact: true }).first().waitFor({ timeout: 5000 });
     await shot('I3a-request');
