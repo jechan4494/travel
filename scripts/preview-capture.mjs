@@ -135,8 +135,8 @@ await a.waitForTimeout(3000);
 // A quest (not tied to a place: a place's quests open only after a real GPS arrival there)
 await click(a, '퀘스트');
 await click(a, '새 퀘스트', false);
-await fill(a, '퀘스트 이름', '강가에서 같이 사진 찍기');
-await click(a, '직접 완료', false).catch(() => {});
+await fill(a, '퀘스트 이름', '강가 벤치에서 쉬어가기');
+await click(a, '기록 작성', false).catch(() => {});
 await click(a, '장소 없음', false).catch(() => {});
 await shot(a, '15-quest-form', '퀘스트 만들기');
 await click(a, '퀘스트 만들기');
@@ -144,7 +144,12 @@ await a.waitForTimeout(2000);
 await click(a, '퀘스트');
 await click(a, '진행').catch(() => {});
 await shot(a, '16-quests', '퀘스트 목록');
-await a.getByRole('button', { name: '완료', exact: true }).last().click({ timeout: 20000 });
+// The quest asks for a record: pressing it opens the record form, saving the record finishes the quest.
+await a.getByRole('button', { name: '기록하고 완료', exact: true }).last().click({ timeout: 20000 });
+await a.waitForTimeout(1500);
+await fill(a, '한 줄 감상', '바람이 좋았다');
+await shot(a, '16b-quest-proof', '퀘스트 인증 (기록 남기기)');
+await click(a, '기록하고 퀘스트 완료');
 await a.waitForTimeout(1500);
 await shot(a, '17-quest-complete', '퀘스트 완료 (보상)');
 await a.waitForTimeout(4000);

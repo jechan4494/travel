@@ -28,7 +28,7 @@ export type Panel =
   | { type: 'quest-edit'; quest?: Quest; saved?: string | null }
   | { type: 'record'; saved?: string | null; quest?: Quest | null; kind?: RecordKind; existing?: Experience; simulated?: boolean;
       /** Photo or food quest: the record must carry a photo, and saving it completes the quest. */
-      proof?: boolean }
+      proof?: 'photo' | 'record' }
   | { type: 'memories' }
   | { type: 'us' }
   | { type: 'dex' }

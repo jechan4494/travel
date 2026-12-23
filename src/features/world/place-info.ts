@@ -167,6 +167,8 @@ export function suggestions(category: Category, kind: string | null): { name: st
       { name: '기념품이나 스탬프 찾기', type: 'shop' }];
     case 'shop': return [{ name: '서로 기념품 골라주기', type: 'shop' }, { name: '맞춤 아이템 하나 사기', type: 'shop' },
       { name: '구경하고 찜 목록 만들기', type: 'visit' }];
+    case 'stay': return [{ name: '방에서 바깥 풍경 사진 찍기', type: 'photo' }, { name: '근처 편의점 야식 사 오기', type: 'shop' },
+      { name: '묵을곳 주변 산책하기', type: 'experience' }];
     default: return [{ name: '들러보기', type: 'visit' }, { name: '함께 사진 한 장 남기기', type: 'photo' }];
   }
 }

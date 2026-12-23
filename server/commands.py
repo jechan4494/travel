@@ -7,7 +7,7 @@ import re
 
 CATEGORIES = ("food", "cafe", "sight", "shop", "stay", "transport", "other")
 PLACE_STATES = ("wish", "planned", "moving", "visited", "held")
-PROOFS = ("auto", "manual", "gps", "photo", "record")
+PROOFS = ("auto", "gps", "photo", "record")  # "manual" is gone (202612250001): every quest needs a proof
 HATS = ("none", "cap", "ribbon", "flower", "beanie", "crown")
 QUEST_TYPES = ("visit", "food", "photo", "shop", "experience", "free")
 

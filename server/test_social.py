@@ -109,6 +109,8 @@ class Actions(TestCase):
             ("place_comment", {"saved_id": place, "body": " "}),
             ("quest_create", {"name": "q", "kind": "SUB", "priority": 3, "reward": 10, "target": "members"}),
             ("quest_create", {"name": "q", "kind": "SUB", "priority": 3, "reward": 10, "proof": "dance"}),
+            # No quest finishes on a bare button press any more (202612250001).
+            ("quest_create", {"name": "q", "kind": "SUB", "priority": 3, "reward": 10, "proof": "manual"}),
             ("quest_done", {"id": place, "xp": 100}),
         ):
             with self.subTest(operation=operation, payload=payload), self.assertRaises(ValueError):

@@ -147,6 +147,9 @@ await scenario('concurrent requests', async () => {
   // Both complete the same quest at the same revision with different request ids: XP is granted once.
   const quest = (await as(A, `select (public.trip_action($1,gen_random_uuid(),'quest_create',
     jsonb_build_object('name','산책','kind','SUB','priority',3,'reward',50))->>'id') as id`, [trip])).row.id;
+  // Every quest needs a proof (202612250001): this place-free one is proven by a record.
+  await as(A, `select public.trip_action($1,gen_random_uuid(),'record',jsonb_build_object('kind','other','together',true,
+    'quest_id',$2::uuid,'manual',true))`, [trip, quest]);
   const rev = (await as(A, `select (x->>'revision')::int as rev from jsonb_array_elements(public.trip_snapshot($1)->'quests') x
     where x->>'id'=$2`, [trip, quest])).row.rev;
   const done = await Promise.all([A, B, A, B].map(u => as(u, `select public.trip_action($1,gen_random_uuid(),'quest_status',

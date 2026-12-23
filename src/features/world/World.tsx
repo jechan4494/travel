@@ -582,7 +582,7 @@ export default function World() {
       }
       if (need === 'record') {
         const place = quest.saved_id ? now.places.find(p => p.id === quest.saved_id) : undefined;
-        open({ type: 'record', saved: quest.saved_id, quest, proof: true,
+        open({ type: 'record', saved: quest.saved_id, quest, proof: 'record',
           kind: place ? categories[place.category].record : 'other' }, 'full');
         toast('기록을 남기면 퀘스트를 완료할 수 있어요');
         return;
@@ -591,7 +591,7 @@ export default function World() {
         // Add the photo to the quest's record if there already is one; otherwise write one with it.
         const written = now.experiences.find(e => e.quest_id === quest.id);
         const place = quest.saved_id ? now.places.find(p => p.id === quest.saved_id) : undefined;
-        open(written ? { type: 'record', existing: written, proof: true } : { type: 'record', saved: quest.saved_id, quest, proof: true,
+        open(written ? { type: 'record', existing: written, proof: 'photo' } : { type: 'record', saved: quest.saved_id, quest, proof: 'photo',
           kind: place ? categories[place.category].record : typeOf(quest) === 'food' ? 'food' : 'other' }, 'full');
         toast('사진을 올리면 퀘스트가 완료돼요');
         return;

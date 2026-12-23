@@ -97,7 +97,7 @@ export default async d => {
   await d.wait(1000);
   await d.type(a, '퀘스트 이름', '벤치에서 사진 찍기');
   await d.click(a, 'Day 1 · ');
-  await d.click(a, '직접 완료', { exact: true });
+  await d.click(a, '기록 작성', { exact: true });
   await d.shot(a, '08-A-quest-form');
   console.log('quest form', await d.state(a));
   await d.click(a, '퀘스트 만들기', { exact: true });
@@ -113,7 +113,14 @@ export default async d => {
   await d.shot(b, '09-B-quests');
   console.log('B quests', (await d.text(b)).slice(0, 700).replace(/\n/g, ' | '));
   console.log('B quest buttons', await d.state(b));
-  await d.click(b, '완료', { exact: true, nth: 1 });
+  // Every quest has a proof (202612250001): this one shows it, and B finishes it by writing a record.
+  await d.see(b, '완료 조건 · 기록 인증', 10000);
+  expect(true, 'the quest card says what finishes it');
+  await d.click(b, '기록하고 완료', { exact: true });
+  await d.see(b, '무엇을 했는지 기록을 남기면 퀘스트가 완료돼요', 10000);
+  expect(true, 'pressing it opens the record form instead of finishing the quest');
+  await d.type(b, '한 줄 감상', '벤치에서 쉬었다');
+  await d.click(b, '기록하고 퀘스트 완료', { exact: true });
   await d.wait(2500);
   await d.shot(b, '09-B-quest-done');
   console.log('B after complete', (await d.text(b)).slice(0, 500).replace(/\n/g, ' | '));

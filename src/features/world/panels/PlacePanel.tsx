@@ -13,7 +13,7 @@ import { metres } from '../motion';
 import { directionsUrl, reverseAddress } from '../network';
 import { photoKey, placeInfo, suggestions, type PlaceInfo } from '../place-info';
 import { categories, type Picked } from '../places';
-import { distanceLabel, questKey, questTypes } from '../quests';
+import { distanceLabel, duplicateOf, questKey, questTypes } from '../quests';
 import { Btn, Card, Chip, Input, P, Row, Section } from '../ui';
 import { QuestLine } from './HomePanel';
 import { RecordCard } from './RecordForm';
@@ -123,6 +123,8 @@ function QuickQuests({ category, info, taken, busy, onPick }: { category: Catego
   </View>;
 }
 
+const CHECK_IN = '묵을곳 체크인하기';
+
 /** Create a quest at a saved place straight from a suggestion. */
 async function quickQuest(game: ReturnType<typeof useGame>, saved: string, name: string, kind: QuestType) {
   const result = await game.ready?.act('quest_create', { name, description: '', kind: 'SUB', priority: 3, reward: 100,
@@ -149,12 +151,14 @@ function NewPlace({ picked }: { picked: Pick }) {
     try {
       const id = await game.saveSpot(draft);
       if (!id) return;
+      // A place to stay comes with its own quest: checking in there (proven by a real arrival).
+      if (category === 'stay' && !duplicateOf(game.ready?.data.quests ?? [], CHECK_IN, id)) await quickQuest(game, id, CHECK_IN, 'visit');
       if (then) then(id); else { game.toast('여행 지도에 추가했어요'); game.open({ type: 'place', saved: id }); }
     } finally { setBusy(false); }
   }
   return <>
     {custom ? <>
-      <Input label="장소 이름" value={name} maxLength={80} placeholder="예: 강가 벤치, 숙소 앞 골목" onChangeText={setName} autoFocus />
+      <Input label="장소 이름" value={name} maxLength={80} placeholder="예: 강가 벤치, 묵을곳 앞 골목" onChangeText={setName} autoFocus />
       <Row>{(Object.keys(categories) as Category[]).map(c => (
         <Chip key={c} icon={categories[c].icon} label={categories[c].label} active={category === c} onPress={() => setCategory(c)} />
       ))}</Row>

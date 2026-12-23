@@ -14,6 +14,8 @@ begin
  perform public.trip_action(t,gen_random_uuid(),'quest_create',
    '{"name":"A","priority":1,"reward":500,"kind":"MAIN"}');
  q:=(public.trip_snapshot(t)#>>'{quests,0,id}')::uuid;
+ -- Every quest needs a proof (202612250001); a place-free one is proven by its record.
+ perform public.trip_action(t,gen_random_uuid(),'record',jsonb_build_object('kind','other','together',true,'quest_id',q,'manual',true));
  payload:=jsonb_build_object('id',q,'revision',1,'status','COMPLETED');
  perform public.trip_action(t,req,'quest_status',payload);
  perform public.trip_action(t,req,'quest_status',payload);

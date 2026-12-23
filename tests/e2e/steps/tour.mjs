@@ -97,13 +97,13 @@ export default async d => {
   await d.wait(1000);
   await d.type(a, '퀘스트 이름', '벤치에서 사진 찍기');
   await d.click(a, 'Day 1 · ');
-  await d.click(a, '직접 완료', { exact: true });
+  await d.click(a, '기록 작성', { exact: true });
   await shoot(a, '13-quest-form', { dark: false });
   await d.click(a, '퀘스트 만들기', { exact: true });
   await d.wait(2000);
   await tab(a, '퀘스트');
   await shoot(a, '14-quests');
-  await d.click(a, '완료', { exact: true, nth: 1 }).catch(() => {});
+  await d.click(a, '기록하고 완료', { exact: true }).catch(() => {});
   await d.wait(2500);
   await shoot(a, '15-record-photo');
   await d.click(a, '나중에 쓰기', { exact: true }).catch(() => {});

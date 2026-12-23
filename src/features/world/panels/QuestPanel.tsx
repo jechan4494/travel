@@ -9,7 +9,7 @@ import { color, radius, spacing, type } from '@/theme/tokens';
 import { member, placeName, type Audience, type Proof, type Quest, type QuestType } from '@/types/adventure';
 import { useGame } from '../game';
 import { categories } from '../places';
-import { crewOf, duplicateOf, isOpen, needOf, phaseOf, phases, progressOf, proofs, questTypeOrder, questTypes, swapped, typeOf, type Phase } from '../quests';
+import { crewOf, duplicateOf, isOpen, needOf, phaseOf, phases, progressOf, proofLabel, proofs, questTypeOrder, questTypes, swapped, typeOf, type Phase } from '../quests';
 import { Btn, Card, Chip, Input, Meter, P, Row, Section, Segments } from '../ui';
 import { QuestLine } from './HomePanel';
 
@@ -92,13 +92,14 @@ function QuestCard({ quest: q, phase, ordering, first, last }: { quest: Quest; p
   const remove = () => confirmAction('퀘스트를 삭제할까요?', q.name, () => void act('quest_delete', { id: q.id, revision: q.revision }), '삭제');
   return <View style={{ gap: 6 }}>
     <QuestLine quest={q} />
+    {isOpen(phase) && <Text style={{ color: color.muted, ...type.caption, paddingLeft: 4 }}>{`완료 조건 · ${proofLabel(q, data.places)}`}</Text>}
     {(q.together || q.audience === 'me' || q.audience === 'members') && <Row style={{ paddingLeft: 4 }}>
       <Icon name="users" size={14} color={color.muted} />
       <Text style={{ color: color.muted, ...type.caption, flex: 1 }}>
         {q.audience === 'me' ? `${q.created_by === game.me ? '나' : member(data, q.created_by ?? '')}만의 퀘스트`
           : crew.map(id => (id === game.me ? '나' : member(data, id)) + (q.together && done.includes(id) ? ' ✓' : '')).join(', ')}
         {q.together ? ` · 함께 완료 ${done.filter(id => crew.includes(id)).length}/${crew.length}` : ''}
-        {q.proof && q.proof !== 'auto' ? ` · ${proofs.find(p => p.id === q.proof)?.label}` : ''}</Text>
+</Text>
     </Row>}
     <Row style={{ paddingLeft: 4 }}>
       {waiting && <Text style={{ color: color.accentInk, ...type.caption }}>연결 대기 중</Text>}
@@ -163,7 +164,7 @@ export function QuestEditor({ quest, saved }: { quest?: Quest; saved?: string | 
   const [more, setMore] = useState(!!(quest?.description || quest?.menu || quest?.budget));
   const [audience, setAudience] = useState<Audience>(quest?.audience ?? 'all');
   const [assignees, setAssignees] = useState<string[]>(quest?.assignees ?? []);
-  const [proof, setProof] = useState<Proof>(quest?.proof ?? 'auto');
+  const [proof, setProof] = useState<Proof>(quest?.proof === 'manual' ? 'record' : quest?.proof ?? 'auto');
   const [together, setTogether] = useState(quest?.together ?? false);
   if (!ready) return <P soft>여행을 선택하면 퀘스트를 만들 수 있어요.</P>;
   const { data, busy, act, trip } = ready;
@@ -173,7 +174,9 @@ export function QuestEditor({ quest, saved }: { quest?: Quest; saved?: string | 
   // One quest per name and place: the same mission twice would split progress and double the reward.
   const duplicate = duplicateOf(data.quests, name, place, quest?.id);
   const peopleOk = audience !== 'members' || assignees.length > 0;
-  const valid = name.trim().length > 0 && name.trim().length <= 80 && dayOk && budgetOk && !duplicate && peopleOk;
+  // GPS proof needs a place on the map to arrive at.
+  const proofOk = proof !== 'gps' || game.savedPlace(place)?.lat != null;
+  const valid = name.trim().length > 0 && name.trim().length <= 80 && dayOk && budgetOk && !duplicate && peopleOk && proofOk;
   const shared = (data.schema ?? 0) >= 4;
   const back = () => game.open(place ? { type: 'place', saved: place } : { type: 'quests' }, 'half');
   async function save() {
@@ -251,6 +254,7 @@ export function QuestEditor({ quest, saved }: { quest?: Quest; saved?: string | 
     {shared && <Section title="완료 조건">
       <Row>{proofs.map(p => <Chip key={p.id} label={p.label} active={proof === p.id} onPress={() => setProof(p.id)} />)}</Row>
       <P soft>{proofs.find(p => p.id === proof)?.hint}</P>
+      {!proofOk && <P bold>GPS 도착으로 확인하려면 ③에서 지도에 있는 장소를 골라 주세요.</P>}
     </Section>}
 
     <Pressable accessibilityRole="button" onPress={() => setMore(!more)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36 }}>

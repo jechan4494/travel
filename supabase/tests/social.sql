@@ -236,8 +236,12 @@ do $$
 declare t uuid:=(select v::uuid from ctx where k='trip'); q uuid; r jsonb; again uuid:=gen_random_uuid();
 begin
  q:=(public.trip_action(t,gen_random_uuid(),'quest_create','{"name":"타코야키 먹기","kind":"SUB","priority":3,"reward":40,
-   "proof":"manual","together":true}')->>'id')::uuid;
+   "proof":"record","together":true}')->>'id')::uuid;
  insert into ctx values('quest',q);
+ -- Nobody finishes a quest on a bare button press: each part needs that person's own record of it.
+ begin perform public.trip_action(t,gen_random_uuid(),'quest_done',jsonb_build_object('id',q)); raise exception 'part without a record';
+ exception when sqlstate 'PT422' then null; end;
+ perform public.trip_action(t,gen_random_uuid(),'record',jsonb_build_object('kind','food','together',false,'quest_id',q,'body','바삭','manual',true));
  begin perform public.trip_action(t,gen_random_uuid(),'quest_status',jsonb_build_object('id',q,'revision',1,'status','COMPLETED'));
    raise exception 'together quest completed by one';
  exception when sqlstate 'PT422' then null; end;
@@ -248,12 +252,16 @@ begin
  exception when sqlstate 'PT409' then null; end;
 end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-0000000000b2',true);
+select public.trip_action((select v::uuid from ctx where k='trip'),gen_random_uuid(),'record',
+ jsonb_build_object('kind','food','together',false,'quest_id',(select v from ctx where k='quest'),'manual',true));
 select public.trip_action((select v::uuid from ctx where k='trip'),gen_random_uuid(),'quest_done',
  jsonb_build_object('id',(select v from ctx where k='quest')));
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-0000000000d4',true);
 do $$
 declare t uuid:=(select v::uuid from ctx where k='trip'); r jsonb; s jsonb;
 begin
+ perform public.trip_action(t,gen_random_uuid(),'record',jsonb_build_object('kind','food','together',false,
+   'quest_id',(select v from ctx where k='quest'),'manual',true));
  r:=public.trip_action(t,gen_random_uuid(),'quest_done',jsonb_build_object('id',(select v from ctx where k='quest')));
  if not (r->>'completed')::boolean then raise exception 'joint completion %',r; end if;
  s:=public.trip_snapshot(t);
@@ -267,8 +275,27 @@ do $$
 declare t uuid:=(select v::uuid from ctx where k='trip'); q uuid;
 begin
  q:=(public.trip_action(t,gen_random_uuid(),'quest_create','{"name":"시계 구경","kind":"SUB","priority":2,"reward":10,
-   "proof":"manual","target":"me"}')->>'id')::uuid;
+   "proof":"record","target":"me"}')->>'id')::uuid;
  insert into ctx values('mine',q);
+ -- "직접 완료" no longer exists: a quest has to be proven by something.
+ begin perform public.trip_action(t,gen_random_uuid(),'quest_create','{"name":"그냥 완료","kind":"SUB","priority":2,"reward":10,
+   "proof":"manual"}'); raise exception 'manual proof accepted';
+ exception when check_violation then null; end;
+ -- A quest with no place and no photo needs a record: pressing done alone is refused, done after a record is fine.
+ q:=(public.trip_action(t,gen_random_uuid(),'quest_create','{"name":"강가 벤치에서 쉬기","kind":"SUB","priority":2,"reward":10,
+   "category":"free"}')->>'id')::uuid;
+ begin perform public.trip_action(t,gen_random_uuid(),'quest_status',jsonb_build_object('id',q,'revision',1,'status','COMPLETED'));
+   raise exception 'quest completed without any proof';
+ exception when sqlstate 'PT422' then null; end;
+ perform public.trip_action(t,gen_random_uuid(),'record',jsonb_build_object('kind','other','together',false,'quest_id',q,'body','바람 좋다','manual',true));
+ perform public.trip_action(t,gen_random_uuid(),'quest_status',jsonb_build_object('id',q,'revision',1,'status','COMPLETED'));
+ -- A photo quest needs a photo even when its creator picked another proof: a record alone does not do it.
+ q:=(public.trip_action(t,gen_random_uuid(),'quest_create','{"name":"강가 사진","kind":"SUB","priority":2,"reward":10,
+   "category":"photo","proof":"record"}')->>'id')::uuid;
+ perform public.trip_action(t,gen_random_uuid(),'record',jsonb_build_object('kind','other','together',false,'quest_id',q,'manual',true));
+ begin perform public.trip_action(t,gen_random_uuid(),'quest_status',jsonb_build_object('id',q,'revision',1,'status','COMPLETED'));
+   raise exception 'photo quest completed without a photo';
+ exception when sqlstate 'PT422' then null; end;
 end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-0000000000b2',true);
 do $$
