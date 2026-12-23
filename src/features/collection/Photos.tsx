@@ -11,6 +11,7 @@ import type { Photo } from '@/types/adventure';
 import { Action } from '@/components/Controls';
 import { Copy } from '@/components/Adventure';
 import type { Adventure } from '@/features/trips/useAdventure';
+import { color } from '@/theme/tokens';
 
 /**
  * Pick one or more photos, recompress each to JPEG (max 1600px), upload to the private
@@ -67,8 +68,8 @@ export function PhotoView({ photo, thumb, square }: { photo?: Photo; thumb?: boo
   });
   const style = square ? { width: square, height: square, borderRadius: 12 }
     : thumb ? { width: 150, height: 110, borderRadius: 14 } : { width: '100%' as const, aspectRatio: 1.6, borderRadius: 0 };
-  if (query.isError) return <View style={[style, { backgroundColor: '#F1E7DA', alignItems: 'center', justifyContent: 'center' }]}>
+  if (query.isError) return <View style={[style, { backgroundColor: color.sunken, alignItems: 'center', justifyContent: 'center' }]}>
     <Copy>사진을 불러오지 못했어요</Copy></View>;
   return query.data ? <Image source={{ uri: query.data }} accessibilityLabel="여행 사진" style={style} />
-    : <View style={[style, { backgroundColor: '#F1E7DA' }]} />;
+    : <View style={[style, { backgroundColor: color.sunken }]} />;
 }

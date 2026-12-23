@@ -46,7 +46,7 @@ function options(saver: boolean): Location.LocationTaskOptions {
     foregroundService: {
       notificationTitle: 'TripQuest 위치 공유 중',
       notificationBody: '여행 메이트에게 내 위치를 보여 주고 있어요. 앱의 여행 일정 탭에서 끌 수 있어요.',
-      notificationColor: '#FF766D',
+      notificationColor: '#397D67',
       killServiceOnDestroy: false,
     },
   };

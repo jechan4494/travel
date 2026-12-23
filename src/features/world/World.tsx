@@ -3,7 +3,8 @@ import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams } from 'expo-router';
 import { useJoinRequests } from '@/features/trips/joins';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Linking, Platform, Text, View } from 'react-native';
+import { AppState, Linking, Platform, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { level } from '@/features/gamification/rules';
@@ -734,7 +735,7 @@ function Toast({ top, extra }: { top: number; extra: string }) {
   if (!text) return null;
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top, left: 16, right: 16, alignItems: 'center' }}>
-      <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ backgroundColor: 'rgba(41,43,53,0.9)',
+      <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ backgroundColor: 'rgba(37,51,46,0.94)',
         color: '#FFFFFF', ...type.label, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.md, overflow: 'hidden',
         maxWidth: 520, textAlign: 'center', ...shadow.float }}>
         {text}</Text>
