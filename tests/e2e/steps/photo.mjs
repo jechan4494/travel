@@ -1,4 +1,4 @@
-import { signup, people } from './lib.mjs';
+import { signup, people, expect } from './lib.mjs';
 export default async d => {
   const jpg = new URL('../face.jpg', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1');
   const a = await signup(d, 'A');
@@ -12,6 +12,7 @@ export default async d => {
     const t = JSON.parse(localStorage.getItem('sb-127-auth-token')).access_token;
     return (await fetch('http://127.0.0.1:8100/v1/me', { headers: { Authorization: 'Bearer ' + t } })).json();
   });
+  expect(!!me.photo_path, 'A\'s profile photo is saved', me.photo_path);
   console.log('A photo_path', me.photo_path, 'screen:', (await d.text(a)).match(/프로필 사진[\s\S]{0,60}/)?.[0].replace(/\n/g, ' | '));
   const sign = (p, path) => p.evaluate(async path => {
     const t = JSON.parse(localStorage.getItem('sb-127-auth-token')).access_token;
@@ -20,7 +21,8 @@ export default async d => {
     return r.status;
   }, path);
   const c = await signup(d, 'C');
-  console.log('stranger C can sign A photo:', await sign(c, me.photo_path));
+  const cSign = await sign(c, me.photo_path);
+  expect(cSign >= 400, 'a stranger cannot open A\'s photo', cSign);
   // C tries to upload into A's folder
   const up = await c.evaluate(async path => {
     const t = JSON.parse(localStorage.getItem('sb-127-auth-token')).access_token;
@@ -28,7 +30,7 @@ export default async d => {
       headers: { Authorization: 'Bearer ' + t, apikey: 'sb_publishable_local_e2e', 'content-type': 'image/jpeg' }, body: new Uint8Array([1, 2, 3]) });
     return r.status;
   }, me.photo_path.split('/')[0] + '/evil.jpg');
-  console.log('C upload into A folder:', up);
+  expect(up >= 400, 'a stranger cannot upload into A\'s folder', up);
   // remove photo
   await d.click(a, '삭제', { exact: true });
   await d.wait(2500);
@@ -36,6 +38,8 @@ export default async d => {
     const t = JSON.parse(localStorage.getItem('sb-127-auth-token')).access_token;
     return (await fetch('http://127.0.0.1:8100/v1/me', { headers: { Authorization: 'Bearer ' + t } })).json();
   });
-  console.log('after delete photo_path', after.photo_path, 'A can still sign old file:', await sign(a, me.photo_path));
+  expect(!after.photo_path, 'the photo is removed from the profile', after.photo_path);
+  const oldSign = await sign(a, me.photo_path);
+  expect(oldSign >= 400, 'the deleted file can no longer be opened', oldSign);
   await d.shot(a, '14-A-photo-removed');
 };

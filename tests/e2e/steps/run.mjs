@@ -1,4 +1,4 @@
-import { signup, onboard } from './lib.mjs';
+import { signup, onboard, expect, json, until } from './lib.mjs';
 export default async d => {
   const codes = {};
   for (const who of ['A', 'B', 'C']) {
@@ -8,6 +8,7 @@ export default async d => {
     await d.click(await d.user(who), '지도로 가기', { exact: true });
   }
   console.log('codes', codes);
+  expect(Object.values(codes).every(Boolean) && new Set(Object.values(codes)).size === 3, 'each account has its own friend code', JSON.stringify(codes));
   // ---- friends: A finds B by code and sends a request; B accepts
   const a = await d.user('A'), b = await d.user('B'), c = await d.user('C');
   await d.click(a, '친구', { exact: true });
@@ -69,7 +70,7 @@ export default async d => {
   await d.go(c, '/');
   await d.wait(3000);
   const ct = await d.text(c);
-  console.log('C sees trip name?', ct.includes('오사카 E2E 여행'), 'C sees 혜지/찬이?', ct.includes('혜지'), ct.includes('찬이'));
+  expect(!ct.includes('오사카 E2E 여행'), 'the outsider does not see the trip');
   await d.shot(c, '06-C-home');
   // ---- A adds a custom place by right-clicking the map; B sees it
   await d.go(a, '/');
@@ -87,8 +88,8 @@ export default async d => {
   await d.go(b, '/');
   await d.click(b, '퀘스트', { exact: true });
   await d.click(b, '새 퀘스트');
-  await d.see(b, '강가 벤치 E2E', 30000).then(() => console.log('B sees A place in its quest form after', Date.now() - t0, 'ms'))
-    .catch(e => console.log('B place missing', e.message.slice(0, 300)));
+  await d.see(b, '강가 벤치 E2E', 30000);
+  expect(true, `B sees the place A added (${Date.now() - t0} ms)`);
   await d.click(b, '취소', { exact: true });
   await d.click(b, '지도', { exact: true });
   // ---- A creates a quest at that place for today; B sees the schedule change live (no reload)
@@ -103,8 +104,8 @@ export default async d => {
   await d.wait(2000);
   await d.shot(a, '08-A-quest-made');
   const t1 = Date.now();
-  await d.see(b, '벤치에서 사진 찍기', 40000).then(() => console.log('B saw new quest live after', Date.now() - t1, 'ms'))
-    .catch(e => console.log('B quest missing', e.message.slice(0, 400)));
+  await d.see(b, '벤치에서 사진 찍기', 40000);
+  expect(true, `B sees A's new quest without reloading (${Date.now() - t1} ms)`);
   await d.shot(b, '08-B-sees-quest');
   // ---- B completes the quest; A sees it
   await d.click(b, '퀘스트', { exact: true });
@@ -117,7 +118,8 @@ export default async d => {
   await d.shot(b, '09-B-quest-done');
   console.log('B after complete', (await d.text(b)).slice(0, 500).replace(/\n/g, ' | '));
   await d.click(a, '퀘스트', { exact: true });
-  await d.wait(3000);
+  await d.see(a, '1/1 완료', 30000);
+  expect(true, 'A sees the quest B completed');
   await d.shot(a, '09-A-quests');
   console.log('A quests', (await d.text(a)).slice(0, 600).replace(/\n/g, ' | '));
   // ---- location: both turn on GPS (mock positions in Osaka), A shares, B chooses "apart" and sees A
@@ -136,6 +138,9 @@ export default async d => {
   }, path, method);
   const trips = JSON.parse((await api(a, '/trips')).body);
   const trip = trips[0].id;
+  const idOf = async p => json(await api(p, '/me'))?.user_id ?? json(await api(p, '/me'))?.id;
+  const aId = await idOf(a), bId = await idOf(b);
+  expect(!!aId && !!bId, 'both accounts have ids');
   console.log('trip id', trip);
   // A: consent + GPS
   await d.click(a, '동의하고 공유 켜기', { exact: true });
@@ -153,6 +158,7 @@ export default async d => {
   await d.shot(b, '10-B-apart');
   let locs = await api(b, `/trips/${trip}/locations`);
   console.log('B reads locations', locs.status, locs.body.slice(0, 300));
+  expect(locs.status === 200 && locs.body.includes(aId), 'B reads A\'s shared location', locs.status + ' ' + locs.body.slice(0, 200));
   // A moves ~300 m; B's live channel should carry the new position within seconds
   const WebSocket0 = (await import('ws')).default;
   const heard = [];
@@ -167,6 +173,7 @@ export default async d => {
   await d.geo(a, 34.6713, 135.5013);
   await d.wait(9000);
   const pos = heard.filter(h => h.event === 'pos');
+  expect(pos.length > 0, 'B hears A move on the live channel', pos.length);
   console.log('live pos events heard by B while A moved:', pos.length, pos.length ? `first after ${pos[0].at - moved} ms: ${JSON.stringify(pos[pos.length - 1].payload).slice(0, 160)}` : '');
   ear.close();
   locs = await api(b, `/trips/${trip}/locations`);
@@ -177,7 +184,7 @@ export default async d => {
   // ---- C outsider: no access to this trip's data or live channel
   for (const path of [`/trips/${trip}/snapshot`, `/trips/${trip}/locations`, `/trips/${trip}/route`, `/trips/${trip}/code`]) {
     const r = await api(c, path);
-    console.log('C', path.replace(trip, ':trip'), r.status, r.body.slice(0, 120));
+    expect(r.status === 403 || r.status === 404, `the outsider is refused ${path.replace(trip, ':trip')}`, r.status);
   }
   const cToken = await token(c);
   const WebSocket = (await import('ws')).default;
@@ -187,13 +194,14 @@ export default async d => {
       payload: { config: { private: true, broadcast: { self: false } }, access_token: tok } })));
     ws.on('message', m => { const x = JSON.parse(m.toString()); if (x.event === 'phx_reply') { res(x.payload.status + ' ' + (x.payload.response?.reason ?? '')); ws.close(); } });
   });
-  console.log('C joins live channel:', await joinAs(cToken));
-  console.log('B joins live channel:', await joinAs(await token(b)));
+  const cJoin = await joinAs(cToken), bJoin = await joinAs(await token(b));
+  expect(cJoin.startsWith('error'), 'the outsider cannot join the trip\'s live channel', cJoin);
+  expect(bJoin.startsWith('ok'), 'a member can join the trip\'s live channel', bJoin);
   // ---- A stops sharing: B no longer gets A's location
   await d.click(a, '위치 공유 끄기', { exact: true });
   await d.wait(3000);
-  locs = await api(b, `/trips/${trip}/locations`);
-  console.log('after A stopped, B reads', locs.status, locs.body.slice(0, 300));
+  locs = await until(async () => { const r = await api(b, `/trips/${trip}/locations`); return r.body.includes(aId) ? null : r; }, 15000);
+  expect(!!locs, 'A\'s location disappears for B after A stops sharing');
   await d.shot(a, '11-A-stopped');
   // ---- B leaves the trip
   await d.click(b, '여행 일정', { exact: true });
@@ -203,11 +211,12 @@ export default async d => {
   console.log('B after leave', (await d.text(b)).slice(0, 300).replace(/\n/g, ' | '));
   for (const path of [`/trips/${trip}/snapshot`, `/trips/${trip}/locations`]) {
     const r = await api(b, path);
-    console.log('B after leave', path.replace(trip, ':trip'), r.status, r.body.slice(0, 120));
+    expect(r.status === 403 || r.status === 404, `after leaving, B is refused ${path.replace(trip, ':trip')}`, r.status);
   }
-  console.log('B joins live channel after leaving:', await joinAs(await token(b)));
+  const left = await joinAs(await token(b));
+  expect(left.startsWith('error'), 'after leaving, B cannot join the live channel', left);
   const aSnap = JSON.parse((await api(a, `/trips/${trip}/snapshot`)).body);
-  console.log('A sees members', aSnap.members?.map(m => m.user_id === aSnap.me?.user_id ? 'me' : m.user_id).length);
+  expect(aSnap.members?.length === 1, 'A is the only member left', aSnap.members?.length);
   // ---- A logs out and back in: trip and quest still there
   await d.go(a, '/settings');
   await d.wait(1500);
@@ -219,8 +228,10 @@ export default async d => {
   await d.wait(3000);
   await d.go(a, '/');
   await d.wait(3000);
-  await d.see(a, '오사카 E2E 여행').then(() => console.log('A after re-login sees the trip')).catch(e => console.log('RELOGIN', e.message.slice(0, 300)));
+  await d.see(a, '오사카 E2E 여행');
+  expect(true, 'after logging in again A still has the trip');
   await d.click(a, '퀘스트', { exact: true });
-  await d.see(a, '1/1 완료').then(() => console.log('A after re-login: quest progress kept')).catch(e => console.log('RELOGIN quest', e.message.slice(0, 300)));
+  await d.see(a, '1/1 완료');
+  expect(true, 'after logging in again the quest progress is kept');
   await d.shot(a, '13-A-relogin');
 };

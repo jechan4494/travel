@@ -57,14 +57,25 @@ if ($E2E) {
   $procs += Start-Process -PassThru -WindowStyle Hidden 'C:\Program Files\Google\Chrome\Application\chrome.exe' -ArgumentList '--headless=new', '--remote-debugging-port=9333', '--user-data-dir=D:\DevCache\temp\e2e-chrome', 'about:blank'
   for ($i = 0; $i -lt 120; $i++) { try { Invoke-WebRequest -UseBasicParsing http://localhost:8081 -TimeoutSec 2 | Out-Null; break } catch { Start-Sleep 2 } }
   Push-Location tests\e2e
-  foreach ($s in 'run', 'photo') {
-    Step "E2E $s (3 users)" { node drive.mjs "steps/$s.mjs" }
+  # net.mjs stops and restarts the API to check the app recovers on its own.
+  $env:E2E_API_STOP = "powershell -NoProfile -File `"$PSScriptRoot\tests\e2e\api-stop.ps1`""
+  $env:E2E_API_START = "powershell -NoProfile -File `"$PSScriptRoot\tests\e2e\api-start.ps1`""
+  $names = @{ run = 'E2E friends, trip, live location, leave (3 users)'; photo = 'E2E photo permissions (2 users)';
+    invite = 'E2E invite codes: approve, decline, join at once, replaced and turned-off codes (4 users)'; net = 'E2E offline and server down' }
+  foreach ($s in 'run', 'photo', 'invite', 'net') {
+    Step $names[$s] { node drive.mjs "steps/$s.mjs" }
     # Each scenario signs the same people up again: start over with an empty database.
     Get-NetTCPConnection -LocalPort 54400 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
     $procs += Start-Process -PassThru -WindowStyle Hidden node -ArgumentList 'localbase.mjs', "`"$PSScriptRoot`"", '--reset'
     Start-Sleep 8
   }
   Pop-Location
+  # The mocked single-phone journeys (no database): place search, quests, proof photos, records, real GPS arrival,
+  # together/apart, GPS off and permission denied.
+  $env:E2E_CHANNEL = 'chrome'
+  $legacy = 'D:\Verification\travel\legacy-e2e'
+  Step 'E2E journey: search, quests, records (mocked)' { node scripts\e2e-journey.mjs http://localhost:8081 $legacy 390x844 --flow }
+  Step 'E2E GPS: arrival, together/apart, GPS off, permission denied (mocked)' { node scripts\e2e-journey.mjs http://localhost:8081 $legacy 390x844 --places-gps }
   foreach ($p in $procs) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
   foreach ($port in 54400, 8100, 8081, 9333) {
     Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }

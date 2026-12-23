@@ -2,7 +2,26 @@ export const people = {
   A: { email: 'chan.e2e@example.test', name: '찬이', gender: '남성', style: '연인' },
   B: { email: 'hyeji.e2e@example.test', name: '혜지', gender: '여성', style: '연인' },
   C: { email: 'outsider.e2e@example.test', name: '밖사람', gender: '선택 안 함', style: '혼자' },
+  D: { email: 'fourth.e2e@example.test', name: '넷째', gender: '여성', style: '친구' },
 };
+/** A check that fails the scenario (drive.mjs exits 1) instead of only printing. */
+export function expect(ok, what, detail = '') {
+  if (!ok) throw new Error('EXPECTED: ' + what + (detail ? ' — ' + String(detail).slice(0, 400) : ''));
+  console.log('PASS', what);
+}
+/** The signed-in user's API (the local FastAPI on 8100). */
+export const api = (p, path, method = 'GET', body) => p.evaluate(async (path, method, body) => {
+  const t = JSON.parse(localStorage.getItem('sb-127-auth-token')).access_token;
+  const r = await fetch('http://127.0.0.1:8100/v1' + path, { method, headers: { Authorization: 'Bearer ' + t,
+    ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  return { status: r.status, body: await r.text() };
+}, path, method, body);
+export const json = r => { try { return JSON.parse(r.body); } catch { return null; } };
+/** Polls until fn() is truthy (realtime or polling may take a few seconds). */
+export async function until(fn, ms = 20000, step = 1000) {
+  const end = Date.now() + ms;
+  for (;;) { const v = await fn(); if (v || Date.now() > end) return v; await new Promise(r => setTimeout(r, step)); }
+}
 export const PASS = 'travel-pass-1';
 export async function signup(d, who) {
   const p = await d.user(who);
