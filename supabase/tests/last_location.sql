@@ -25,6 +25,8 @@ end $$;
 
 -- 혜지 shares from Gumi, twice: one row, the latest fix.
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000062',true);
+-- Since 202612240001 sharing needs the member's consent on this trip.
+select public.location_prefs((select trip from ctx),'{"consent":true}');
 select public.share_location((select trip from ctx),36.12,128.34,30);
 select public.share_location((select trip from ctx),36.13,128.35,12);
 do $$

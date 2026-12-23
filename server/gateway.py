@@ -32,7 +32,7 @@ def send(method, url, headers, body=None):
             return json.loads(raw) if raw else None
     except HTTPError as exc:
         exc.close()
-        raise Failure(exc.code if exc.code in (400, 401, 403, 409, 422, 429) else 502) from None
+        raise Failure(exc.code if exc.code in (400, 401, 403, 404, 409, 422, 429) else 502) from None
     except (OSError, URLError, HTTPException, ValueError):
         raise Failure(502) from None
 
@@ -40,7 +40,9 @@ def send(method, url, headers, body=None):
 def settings():
     url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
     key = os.getenv("SUPABASE_PUBLISHABLE_KEY", "").strip()
-    if not re.fullmatch(r"https://[a-zA-Z0-9.-]+", url) or not key.startswith("sb_publishable_"):
+    # A local Supabase (supabase start, or the E2E stack) speaks plain HTTP on this computer; never in production.
+    local = os.getenv("APP_ENV", "development") != "production" and re.fullmatch(r"http://(127\.0\.0\.1|localhost):\d+", url)
+    if not (re.fullmatch(r"https://[a-zA-Z0-9.-]+", url) or local) or not key.startswith("sb_publishable_"):
         raise Failure(503)
     return url, key
 

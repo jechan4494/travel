@@ -5,18 +5,26 @@ import { cloud } from '@/lib/cloud';
 import { Sync } from '@/features/trips/Sync';
 import { JoinWatcher } from '@/features/trips/joins';
 import { InviteJoiner } from '@/features/trips/invite';
+import { OnboardingGate } from '@/features/social/Gate';
+import { SocialWatcher } from '@/features/social/Watcher';
 import { User } from './user';
+import { wireConnectivity } from '@/services/online';
+import { retryDelay, retryRead } from '@/services/api';
+
+wireConnectivity();
 
 export { useUser } from './user';
 
 function Scope({ id, children }: { id: string; children: ReactNode }) {
   const [client] = useState(() => new QueryClient({ defaultOptions: {
-    queries: { retry: 1, staleTime: 15000 },
+    // offlineFirst: cached answers show at once and requests wait for the network instead of failing.
+    queries: { retry: retryRead, retryDelay, staleTime: 15000, networkMode: 'offlineFirst' },
+    mutations: { networkMode: 'offlineFirst' },
   } }));
   useEffect(() => () => client.clear(), [client]);
   return (
     <User.Provider value={id}>
-      <QueryClientProvider client={client}>{id && <><Sync /><InviteJoiner /><JoinWatcher /></>}{children}</QueryClientProvider>
+      <QueryClientProvider client={client}>{id && <><Sync /><InviteJoiner /><JoinWatcher /><SocialWatcher /><OnboardingGate /></>}{children}</QueryClientProvider>
     </User.Provider>
   );
 }

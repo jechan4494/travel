@@ -29,17 +29,19 @@ export function useTrips() {
     },
   });
   const save = useMutation({
-    mutationFn: async ({ draft, current }: { draft: Draft | null; current?: Trip }) => {
+    mutationFn: async ({ draft, current }: { draft: Draft | null; current?: Trip }): Promise<Trip | null> => {
       if (draft && validate(draft, undefined, current?.start_date)) throw Error('invalid');
       if (!id) throw Error('authentication required');
       if (current) {
         await api(`/trips/${current.id}?revision=${current.revision}`, {
           method: draft ? 'PUT' : 'DELETE', body: draft ?? undefined,
         });
-      } else if (draft) {
-        const created = await api<Trip>('/trips', { method: 'POST', body: draft });
-        select(id, created.id);
+        return null;
       }
+      if (!draft) return null;
+      const created = await api<Trip>('/trips', { method: 'POST', body: draft });
+      select(id, created.id);
+      return created;
     },
     onSettled: () => client.invalidateQueries({ queryKey }),
   });

@@ -43,11 +43,11 @@ export function challenges(data: Data, trip: TripLike): Challenge[] {
   const c = (id: string, name: string, detail: string, icon: string, value: number, goal: number): Challenge =>
     ({ id, name, detail, icon, value: Math.min(value, goal), goal, done: value >= goal });
   return [
-    c('first-trip', '우리의 첫 번째 여행', together ? '둘이 함께 퀘스트 하나 완료' : '파트너를 초대하고 퀘스트 하나 완료',
+    c('first-trip', '우리의 첫 번째 여행', together ? '함께 퀘스트 하나 완료' : '메이트를 초대하고 퀘스트 하나 완료',
       'heart', together ? Math.min(1, done.length) : 0, 1),
     c('first-step', `${trip.city} 첫 발자국`, '실제로 방문한 첫 장소', 'pin', Math.min(1, real.length), 1),
     c('foodie', '맛집 5곳 방문', '음식점·카페 방문 또는 음식 기록', 'food', eats, 5),
-    c('photos', '커플 사진 10장', '여행에 올린 사진', 'camera', data.photos.length, 10),
+    c('photos', '여행 사진 10장', '여행에 올린 사진', 'camera', data.photos.length, 10),
     c('perfect-day', '하루 퀘스트 모두 달성', '날짜를 정한 퀘스트를 그날 모두 완료', 'sun', perfectDays, 1),
     c('night-view', '야경 명소 방문', '야경 퀘스트 완료 또는 저녁 관광 기록', 'moon', night ? 1 : 0, 1),
   ];

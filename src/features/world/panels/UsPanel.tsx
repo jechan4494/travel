@@ -12,14 +12,17 @@ import { useGame } from '../game';
 import { categories } from '../places';
 import { progressOf } from '../quests';
 import { Btn, Card, Meter, P, Row, Section } from '../ui';
-import { InviteCard, JoinRequests, PartyPanel, WhereCard } from './PartyPanel';
+import { InviteCard, JoinRequests, LocationCard, Members, NicknameCard, TripHeader, WhereCard } from './PartyPanel';
 
-/** 우리: the couple's shared level, this trip's progress, challenges, stamps and party settings. */
-export function UsPanel(props: Parameters<typeof PartyPanel>[0]) {
+/** 여행 일정 tab: the trip, who is in it, location, invites, plans and the shared level and challenges. */
+export function UsPanel(props: Parameters<typeof LocationCard>[0]) {
   const game = useGame();
   if (!game.ready) return <>
-    <P soft>여행을 선택하면 둘의 레벨과 도전 과제가 여기에 쌓여요.</P>
-    <Btn tone="plain" icon="settings" label="설정" onPress={() => router.push('/settings')} />
+    <P soft>여행을 고르거나 새로 만들면 일정, 함께하는 사람, 초대가 여기에 모여요.</P>
+    <Row>
+      <Btn tone="pink" icon="plus" label="새 여행 만들기" onPress={() => router.push('/trip/edit')} />
+      <Btn tone="plain" icon="map" label="여행 목록" onPress={() => router.push('/trips')} />
+    </Row>
   </>;
   const { data, trip } = game.ready;
   const lv = level(data.xp);
@@ -30,32 +33,42 @@ export function UsPanel(props: Parameters<typeof PartyPanel>[0]) {
   const byCategory = (Object.keys(categories) as Category[]).map(c => ({ c,
     saved: data.places.filter(p => p.category === c).length, visited: visited.filter(s => s.place.category === c).length }))
     .filter(x => x.saved > 0);
+  const wishes = data.places.filter(p => (p.status ?? 'wish') === 'wish' || p.favorite).length;
 
   return <>
+    <TripHeader />
     <JoinRequests />
-    <WhereCard />
+    <Members />
     {data.members.length < 2 && <InviteCard lead />}
+    <LocationCard {...props} />
+    <WhereCard />
+
+    <Section title="함께 계획하기">
+      <Row>
+        <Btn small tone="mint" icon="itinerary" label="일정표" onPress={() => router.push('/itinerary')} />
+        <Btn small tone="plain" icon="heart" label={`가고 싶은 곳 ${wishes}`} onPress={() => game.open({ type: 'wishes' }, 'full')} />
+        <Btn small tone="plain" icon="memory" label="추억" onPress={() => game.open({ type: 'memories' }, 'full')} />
+        <Btn small tone="plain" icon="expenses" label="경비" onPress={() => router.push('/expenses')} />
+      </Row>
+    </Section>
+
     <View style={{ backgroundColor: color.primarySoft, borderRadius: radius.xl, padding: spacing.lg, gap: spacing.md }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-end', gap: spacing.sm, height: 110 }}>
-        {data.members.slice(0, 2).map((m, i) => {
-          const look = avatarOf(m, i);
+      <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-end', gap: spacing.sm, minHeight: 100, flexWrap: 'wrap' }}>
+        {data.members.slice(0, 6).map((m, i) => {
+          const look = avatarOf(m);
           return <View key={m.user_id} style={{ alignItems: 'center' }}>
-            <CharacterSprite who={look.model} action={props.partners.includes(m.user_id) ? 'walk' : 'idle'}
-              facing={i ? 'left' : 'right'} scale={0.62} />
+            <CharacterSprite who={look.model} look={look.look} action={props.partners.includes(m.user_id) ? 'walk' : 'idle'}
+              facing={i % 2 ? 'left' : 'right'} scale={data.members.length > 3 ? 0.45 : 0.6} />
             <Text style={{ color: color.text, ...type.label }}>{member(data, m.user_id)}</Text>
           </View>;
         })}
-        {data.members.length < 2 && <View style={{ alignItems: 'center', opacity: 0.5 }}>
-          <CharacterSprite who="girl" action="idle" facing="left" scale={0.62} />
-          <Text style={{ color: color.muted, ...type.label }}>초대 대기</Text>
-        </View>}
       </View>
       <Row style={{ flexWrap: 'nowrap' }}>
-        <Text style={{ color: color.text, ...type.title }}>커플 Lv.{lv.rank}</Text>
+        <Text style={{ color: color.text, ...type.title }}>여행 Lv.{lv.rank}</Text>
         <Meter value={lv.fraction} color={color.primary} height={10} />
         <Text style={{ color: color.primaryInk, ...type.label }}>{500 - lv.points} XP 남음</Text>
       </Row>
-      <P soft>퀘스트를 완료하고 실제로 방문하면 둘의 경험치가 함께 쌓여요. 같은 완료는 몇 번을 눌러도 한 번만 계산돼요.</P>
+      <P soft>퀘스트를 완료하고 실제로 방문하면 모두의 경험치가 함께 쌓여요. 경험치는 서버에서 확인하고, 같은 완료는 한 번만 계산돼요.</P>
     </View>
 
     <View style={{ flexDirection: 'row', gap: spacing.sm }}>
@@ -106,14 +119,11 @@ export function UsPanel(props: Parameters<typeof PartyPanel>[0]) {
       <Btn small tone="plain" icon="collection" label="음식·관광·쇼핑 도감" onPress={() => game.open({ type: 'dex' }, 'full')} />
     </Section>
 
-    <Section title="함께하기">
-      <PartyPanel {...props} />
-    </Section>
+    <NicknameCard />
+    {data.members.length >= 2 && <InviteCard />}
     <Row>
       <Btn small tone="plain" icon="map" label="여행 바꾸기" onPress={() => router.push('/trips')} />
-      {trip.owner_id === game.me && <Btn small tone="plain" icon="edit" label="여행 이름 바꾸기"
-        onPress={() => router.push({ pathname: '/trip/edit', params: { trip: trip.id } })} />}
-      <Btn small tone="plain" icon="settings" label="설정 · 계정" onPress={() => router.push('/settings')} />
+      <Btn small tone="plain" icon="plus" label="새 여행" onPress={() => router.push('/trip/edit')} />
     </Row>
   </>;
 }

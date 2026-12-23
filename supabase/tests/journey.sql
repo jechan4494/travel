@@ -19,7 +19,7 @@ begin
  q3:=(public.trip_action(t,gen_random_uuid(),'quest_create',jsonb_build_object('name','산책',
    'kind','SUB','priority',3,'reward',50))->>'id')::uuid;
  s:=public.trip_snapshot(t);
- if (s->>'schema')::int<>3 then raise exception 'schema marker'; end if;
+ if (s->>'schema')::int<3 then raise exception 'schema marker'; end if;
  if s#>>'{quests,0,category}'<>'photo' or s#>>'{quests,2,category}'<>'free' then raise exception 'quest categories: %', s->'quests'; end if;
  if (s#>>'{quests,0,position}')::int<>1 or (s#>>'{quests,2,position}')::int<>3 then raise exception 'positions on create'; end if;
 

@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams } from 'expo-router';
 import { useJoinRequests } from '@/features/trips/joins';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { AppState, Linking, Platform, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { level } from '@/features/gamification/rules';
@@ -13,11 +13,15 @@ import { useUser } from '@/features/auth/user';
 import { read, remember } from '@/services/offline';
 import { color, radius, shadow, type } from '@/theme/tokens';
 import { member, type Quest } from '@/types/adventure';
-import { avatarOf, type Model } from './characters';
+import { avatarOf } from './characters';
+import { backgroundUntil, type BackgroundState } from './background-policy';
+import { backgroundConfig, backgroundState, foregroundSent, startBackground, stopBackground, updateBackground } from './background';
+import { locationPrefs, myRoute, socialProblem, useProfile } from '@/features/social/api';
+import { phaseOf as tripPhase } from '@/features/trips/model';
 import { MapControls, SimControls, TabBar, TopBar, TAB_HEIGHT, type Hero } from './Chrome';
 import { doneQuests, lastSpot, located, openQuests, stamps } from './dex';
-import { GameContext, rootOf, tabSnap as snapFor, useReward, useToast, type Game, type Goal, type Panel, type Tab, type Where } from './game';
-import { confirmAction } from '@/lib/dialog';
+import { GameContext, rootOf, tabAlias, tabSnap as snapFor, tabs, useReward, useToast, type Game, type Goal, type Panel, type Tab, type Where } from './game';
+import { confirmAction, notify } from '@/lib/dialog';
 import { ago, clearLocation, isFresh, storeLocation, useMemberLocations, type Spot } from './locations';
 import { iga } from '@/lib/korean';
 import { gpsMessage, useGps, useLiveShare } from './live';
@@ -36,15 +40,15 @@ import WorldMap from './WorldMap';
 
 const SEOUL: LngLat = [126.978, 37.5665];
 /** Pin picture for a place with no quest yet. */
-const placeArt = { food: 'bowl', cafe: 'drink', sight: 'binoculars', shop: 'bag', other: 'backpack' } as const;
+const placeArt = { food: 'bowl', cafe: 'drink', sight: 'binoculars', shop: 'bag', stay: 'backpack', transport: 'backpack', other: 'backpack' } as const;
 const buzz = () => void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
 const tap = () => void Haptics.selectionAsync().catch(() => {});
-const lines: Record<Model, string[]> = {
-  boy: ['배고파… 뭐 먹으러 갈까?', '여기서 사진 하나 찍자!', '다리 아파… 조금만 쉬었다 가자', '오늘도 같이 와서 좋다',
-    '다음 퀘스트 어디야?', '길 잃어도 괜찮아, 같이 있잖아', '지도는 내가 볼게!'],
-  girl: ['우와 여기 너무 예쁘다!', '이거 같이 먹어볼래?', '사진 찍어줘~', '오늘 걸음 수 엄청나겠다',
-    '같이 여행 와서 행복해', '다음은 카페 가자', '기념품 하나만 사자!'],
-};
+/** Things any character might say when tapped. Not tied to who they are. */
+const lines = ['배고파… 뭐 먹으러 갈까?', '여기서 사진 하나 찍자!', '다리 아파… 조금만 쉬었다 가자', '오늘도 같이 와서 좋다',
+  '다음 퀘스트 어디야?', '길 잃어도 괜찮아, 같이 있잖아', '우와 여기 너무 예쁘다!', '이거 같이 먹어볼래?', '사진 찍어줘~',
+  '오늘 걸음 수 엄청나겠다', '다음은 카페 가자', '기념품 하나만 사자!'];
+/** What two characters do when their people meet, by how I labelled the other person. */
+const meeting = { lover: 'love', friend: 'celebrate', family: 'jump', other: 'jump' } as const;
 
 export default function World() {
   const me = useUser();
@@ -74,18 +78,101 @@ export default function World() {
   const reward = useReward(s => s.reward);
   const showReward = useReward(s => s.show);
   const closeReward = useReward(s => s.clear);
-  // Location sharing is an explicit per-trip opt-in remembered on this device.
+  // Location sharing is a per-trip consent kept by the server (202612240001): it is on only while the trip is
+  // ACTIVE, I agreed and I am not hiding. Older servers without that answer fall back to this device's choice.
+  const profile = useProfile();
   const sharingKey = 'share-' + me + '-' + trip?.id;
   const [sharingChoice, setSharingChoice] = useState<Record<string, boolean>>({});
-  const sharing = sharingChoice[sharingKey] ?? read<boolean>(sharingKey) === true;
-  const setSharing = useCallback((on: boolean) => {
-    remember(sharingKey, on);
-    setSharingChoice(prev => ({ ...prev, [sharingKey]: on }));
-    // Stopping sharing removes my last location from the server at once.
-    if (!on && trip) void clearLocation(trip.id).catch(() => {});
-  }, [sharingKey, trip]);
+  const phase = data?.trip?.phase ?? (trip ? tripPhase(trip) : 'PLANNING');
+  const sharing = data?.me ? data.me.sharing : sharingChoice[sharingKey] ?? read<boolean>(sharingKey) === true;
+  const applySharing = useCallback(async (changes: Parameters<typeof locationPrefs>[1], fallback: boolean) => {
+    if (!trip) return;
+    if (!data?.me) {
+      remember(sharingKey, fallback);
+      setSharingChoice(prev => ({ ...prev, [sharingKey]: fallback }));
+      if (!fallback) void clearLocation(trip.id).catch(() => {});
+      return;
+    }
+    try {
+      await locationPrefs(trip.id, changes);
+      await state.query.refetch();
+    } catch (error) { notify('위치 설정을 바꾸지 못했어요', socialProblem(error)); }
+  }, [trip, data?.me, sharingKey, state.query]);
   const lastStored = useRef(0);
   const sharingRef = useRef(sharing);
+  const setSharing = useCallback((on: boolean) => {
+    if (!trip) return;
+    if (!on) { void applySharing({ consent: false }, false); return; }
+    if (data?.me && phase !== 'ACTIVE') {
+      notify('여행이 시작되면 공유할 수 있어요', phase === 'PLANNING'
+        ? '계획 중에는 위치 없이 함께 준비해요. 여행 기간이 되거나 여행장이 ‘여행 시작’을 누르면 위치 공유를 켤 수 있어요.'
+        : '끝났거나 취소된 여행이라 위치를 공유하지 않아요.');
+      return;
+    }
+    const others = data ? data.members.filter(m => m.user_id !== me).map(m => member(data, m.user_id)).join(', ') : '';
+    confirmAction('이 여행에서 내 위치를 공유할까요?',
+      `${others || '이 여행의 메이트'}에게만 보여요. 다른 여행이나 친구에게는 보이지 않아요. 앱을 다시 열어도 보이도록 마지막 위치 1곳만 저장되고, `
+      + '공유를 끄거나, 여행이 끝나거나, 여행에서 나가면 바로 지워져요. 언제든 잠시 숨길 수도 있어요.',
+      () => void applySharing({ consent: true, hide_minutes: 0 }, true), '동의하고 켜기');
+  }, [trip, data, me, phase, applySharing]);
+  const hide = useCallback((minutes: number) => {
+    void applySharing({ hide_minutes: minutes }, minutes === 0);
+    void updateBackground({ hiddenUntil: minutes ? Date.now() + minutes * 60_000 : 0 });
+  }, [applySharing]);
+
+  // Background sharing: its own consent and OS permission ("항상"), only while ACTIVE and sharing.
+  const [background, setBackgroundState] = useState<BackgroundState | null>(null);
+  const refreshBackground = useCallback(() => { void backgroundState().then(setBackgroundState); }, []);
+  useEffect(() => {
+    refreshBackground();
+    const sub = AppState.addEventListener('change', next => { if (next === 'active') refreshBackground(); });
+    return () => sub.remove();
+  }, [refreshBackground]);
+  const wantBackground = !!(trip && data?.me && phase === 'ACTIVE' && data.me.consent && data.me.background);
+  // On every launch and change: stop what the server no longer allows; restart what it allows but the OS lost.
+  useEffect(() => {
+    if (!trip || !data?.me || !me) return;
+    const config = backgroundConfig();
+    if (!wantBackground) {
+      if (config?.trip === trip.id) void stopBackground().then(refreshBackground);
+      return;
+    }
+    void backgroundState().then(state => {
+      if (state.running && state.config?.trip === trip.id) return;
+      if (state.permission !== 'granted') return;
+      void startBackground({ trip: trip.id, user: me, saver: config?.saver ?? false, until: backgroundUntil(trip.end_date),
+        hiddenUntil: data.me?.hidden_until ? Date.parse(data.me.hidden_until) : 0 }).then(refreshBackground);
+    });
+  }, [wantBackground, trip, data?.me, me, refreshBackground]);
+  const setBackground = useCallback((on: boolean) => {
+    if (!trip || !me || !data?.me) return;
+    if (!on) {
+      void stopBackground().then(refreshBackground);
+      void applySharing({ background: false }, false);
+      return;
+    }
+    if (Platform.OS === 'web') { notify('앱에서만 쓸 수 있어요', '웹 브라우저는 화면이 꺼지면 위치를 보낼 수 없어요. iPhone 앱을 설치해 주세요.'); return; }
+    if (phase !== 'ACTIVE' || !data.me.consent) { notify('먼저 위치 공유를 켜 주세요', '여행 중에 위치 공유에 동의한 다음 백그라운드 공유를 켤 수 있어요.'); return; }
+    confirmAction('앱을 닫아도 위치를 공유할까요?',
+      '화면이 잠겨 있거나 카메라·카카오톡·다른 지도 앱을 쓰는 동안에도 이 여행의 메이트에게 내 위치가 보여요. '
+      + 'iPhone이 “항상 허용” 권한을 물으면 허용해 주세요. 상단에 위치 사용 표시가 보이고, 배터리를 더 써요(절전 모드로 줄일 수 있어요). '
+      + '여행이 끝나거나, 여행에서 나가거나, 로그아웃하거나, 여기서 끄면 바로 멈춰요. 앱을 완전히 종료(위로 밀어 닫기)하면 iOS가 멈춰요.',
+      () => void (async () => {
+        const result = await startBackground({ trip: trip.id, user: me, saver: backgroundConfig()?.saver ?? false,
+          until: backgroundUntil(trip.end_date) });
+        refreshBackground();
+        if (result === 'on') { await applySharing({ background: true }, false); toast('앱을 닫아도 위치를 공유해요'); return; }
+        if (result === 'unsupported') { notify('이 앱에서는 쓸 수 없어요', 'Expo Go에서는 백그라운드 위치가 동작하지 않아요. 개발 빌드나 설치된 앱에서 켜 주세요.'); return; }
+        confirmAction('위치 권한을 “항상”으로 바꿔 주세요',
+          result === 'denied' ? '위치 권한이 꺼져 있어요. 설정 › TripQuest › 위치에서 “항상”과 “정확한 위치”를 켜 주세요.'
+            : 'iPhone 설정 › TripQuest › 위치에서 “항상”을 고르고 “정확한 위치”를 켜 주세요. 돌아오면 다시 켜 주세요.',
+          () => void Linking.openSettings(), '설정 열기');
+      })(), '동의하고 켜기');
+  }, [trip, me, data?.me, phase, applySharing, refreshBackground]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setSaver = useCallback((on: boolean) => {
+    void updateBackground({ saver: on }).then(refreshBackground);
+    toast(on ? '절전 모드: 60m마다, 대략적인 위치로 보내요' : '일반 모드: 15m마다 정확한 위치로 보내요');
+  }, [refreshBackground]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { sharingRef.current = sharing; if (!sharing) lastStored.current = 0; }, [sharing]);
 
   // Where the world opens: my last stamp, any saved place, the trip city, then Seoul.
@@ -125,12 +212,13 @@ export default function World() {
   // appear (stage.cast alone would put a new character right beside me).
   const placed = useRef<{ trip: string; ids: Set<string> }>({ trip: '', ids: new Set() });
   useEffect(() => {
-    const cast = data && me ? data.members.map((m, i) => {
-      const look = avatarOf(m, i);
+    // Who is "me" is always the signed-in account; everyone else is another traveller, whatever their look.
+    const own = profile.data ? { look: profile.data.look, avatar: null } : undefined;
+    const cast = data && me ? data.members.map(m => {
+      const look = avatarOf(m);
       return { id: m.user_id, avatar: look, who: look.model, me: m.user_id === me,
         name: member(data, m.user_id) };
-    }) : [{ id: me || 'guest', name: '찬이', avatar: avatarOf(undefined, 0), who: 'boy' as const, me: true },
-      { id: 'guest-partner', name: '혜지', avatar: avatarOf(undefined, 1), who: 'girl' as const, me: false }];
+    }) : [{ id: me || 'guest', name: profile.data?.nickname || '나', avatar: avatarOf(own), who: avatarOf(own).model, me: true }];
     stage.cast(cast, home);
     if (data && trip) {
       if (placed.current.trip !== trip.id) placed.current = { trip: trip.id, ids: new Set() };
@@ -141,7 +229,7 @@ export default function World() {
         stage.place([m.user_id], spot ? [spot.lng, spot.lat] : m.user_id === me ? home : away);
       }
     } else if (!data) stage.place(cast.map(c => c.id), home);
-  }, [data?.members, me, trip?.id, stage, homeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data?.members, me, trip?.id, stage, homeKey, profile.data?.look, profile.data?.nickname]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Where the couple is right now, chosen on this device: together (a partner who is not sharing walks
   // beside me), apart (each shares their own location), or not said yet (never drawn beside me).
@@ -155,7 +243,17 @@ export default function World() {
 
   // The partner asked to see each other's location (they chose "따로 있어요").
   const askRef = useRef<(user: string) => void>(() => {});
-  const live = useLiveShare(trip?.id, me, sharing, stage, user => askRef.current(user));
+  const memberIds = useMemo(() => data?.members.map(m => m.user_id), [data?.members]);
+  // With route recording on, my map starts from the route the server kept (it survives app restarts).
+  const recording = !!data?.me?.record_route;
+  useEffect(() => {
+    if (!recording || !trip?.id) return;
+    let live = true;
+    myRoute(trip.id).then(points => { if (live) stage.seedTrail(points); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [recording, trip?.id, stage]);
+  const live = useLiveShare(phase === 'COMPLETED' || phase === 'CANCELLED' ? undefined : trip?.id, me, sharing, stage,
+    user => askRef.current(user), memberIds);
   const partnersRef = useRef(live.partners);
   useEffect(() => { partnersRef.current = live.partners; }, [live.partners]);
   /** Partners who are not sharing: beside me if we are together, else faded at their last known place. */
@@ -192,6 +290,7 @@ export default function World() {
     stage.gps(myId, point, fix.accuracy);
     placePartners(true);
     live.publish(point, fix.accuracy);
+    if (sharingRef.current) foregroundSent();
     if (sharingRef.current && trip && Date.now() - lastStored.current > 60_000) {
       lastStored.current = Date.now();
       void storeLocation(trip.id, fix.latitude, fix.longitude, fix.accuracy ?? null).catch(() => { lastStored.current = 0; });
@@ -254,7 +353,7 @@ export default function World() {
     }
   }, [apart, spots.data, live.partners, data, stage]);
 
-  const partnerName = data ? data.members.filter(m => m.user_id !== me).map(m => member(data, m.user_id)).join(', ') || '파트너' : '파트너';
+  const partnerName = data ? data.members.filter(m => m.user_id !== me).map(m => member(data, m.user_id)).join(', ') || '메이트' : '메이트';
   /** Turn on my side of location sharing (and GPS, which it needs). */
   const shareMine = () => {
     setSharing(true);
@@ -265,7 +364,7 @@ export default function World() {
     setWhere(next);
     placePartners(gpsOn);
     if (next === 'together') {
-      toast(gpsOn ? `${partnerName}도 내 옆에서 같이 걸어요` : `같이 다니는 중이에요. 내 위치를 켜면 둘이 함께 움직여요`);
+      toast(gpsOn ? `${partnerName}도 내 옆에서 같이 걸어요` : `같이 다니는 중이에요. 내 위치를 켜면 함께 움직여요`);
       return;
     }
     const ask = () => {
@@ -281,9 +380,8 @@ export default function World() {
       });
     };
     if (sharing && gpsOn) { ask(); return; }
-    confirmAction('위치 공유에 동의할까요?',
-      `따로 있을 때는 둘 다 위치를 공유해야 서로 어디 있는지 보여요. 내 위치는 ${partnerName}에게만 보이고, 앱을 닫아도 보이도록 마지막 위치 1곳만 저장돼요. 공유를 끄면 바로 지워져요.`,
-      () => { shareMine(); ask(); }, '동의하고 켜기');
+    shareMine();
+    ask();
   };
   useEffect(() => {
     askRef.current = user => {
@@ -292,9 +390,7 @@ export default function World() {
       setWhere('apart');
       placePartners(gpsOn);
       if (sharing && gpsOn) { toast(`${iga(who)} 따로 있어요. 서로의 위치를 공유하는 중이에요`); return; }
-      confirmAction(`${iga(who)} 서로 위치를 보자고 해요`,
-        `지금 따로 있대요. 동의하면 내 위치가 ${who}에게만 보이고, 앱을 닫아도 보이도록 마지막 위치 1곳만 저장돼요. 공유를 끄면 바로 지워져요.`,
-        () => { setSharing(true); if (!gpsOn) gps.start(); }, '동의하고 켜기');
+      toast(`${iga(who)} 서로 위치를 보자고 해요. 여행 탭에서 위치 공유를 켤 수 있어요`);
     };
   });
 
@@ -314,7 +410,9 @@ export default function World() {
     const who = member(data, latest.user_id);
     const what = { quest_status: ['퀘스트를 진행했어요', 'celebrate'], record: ['새 추억을 기록했어요', 'photo'],
       visit: ['장소에 도착했어요', 'jump'], spot: ['새 장소를 지도에 추가했어요', 'love'],
-      quest_create: ['새 퀘스트를 만들었어요', 'love'], join: ['여행에 참여했어요! 이제 같이 다녀요', 'love'] }[latest.action] as [string, 'celebrate'] | undefined;
+      quest_create: ['새 퀘스트를 만들었어요', 'love'], join: ['여행에 참여했어요! 이제 같이 다녀요', 'love'],
+      quest_done: ['퀘스트에서 자기 몫을 완료했어요', 'celebrate'], place_plan: ['장소 계획을 바꿨어요', 'jump'],
+      schedule: ['일정을 추가했어요', 'jump'], leave: ['여행에서 나갔어요', 'jump'] }[latest.action] as [string, 'celebrate'] | undefined;
     if (what) { toast(`${who}: ${what[0]}`); stage.perform([latest.user_id], what[1]); }
   }, [data, me, stage, toast]);
 
@@ -329,7 +427,7 @@ export default function World() {
     const added = data.places.filter(p => ids.has(p.id) && !prior.ids!.has(p.id) && p.created_by && p.created_by !== me);
     if (!added.length) return;
     const first = added[0]!;
-    toast(`💗 ${iga(member(data, first.created_by!))} 가고 싶은 곳을 추가했어요: ${first.label || first.name}${added.length > 1 ? ` 외 ${added.length - 1}곳` : ''}`);
+    toast(`${iga(member(data, first.created_by!))} 가고 싶은 곳을 추가했어요: ${first.label || first.name}${added.length > 1 ? ` 외 ${added.length - 1}곳` : ''}`);
     stage.perform([first.created_by!], 'love');
     buzz();
   }, [data, trip, me, stage, toast]);
@@ -343,7 +441,7 @@ export default function World() {
     if (prior.trip === trip.id) {
       const unlocked = data.badges.filter(b => !prior.badges?.includes(b));
       if (prior.level != null && rank > prior.level) {
-        showReward({ title: '커플 레벨 업!', lines: [`Lv.${prior.level} → Lv.${rank}`, ...unlocked], levelUp: true, kind: 'level' });
+        showReward({ title: '여행 레벨 업!', lines: [`Lv.${prior.level} → Lv.${rank}`, ...unlocked], levelUp: true, kind: 'level' });
         stage.cheer(stage.frame().actors.map(a => a.id));
       } else if (unlocked.length) {
         showReward({ title: '배지 획득!', lines: unlocked, kind: 'badge' });
@@ -401,8 +499,8 @@ export default function World() {
   // Other screens can open a tab (the trip list opens 우리 to invite and approve the partner).
   useEffect(() => {
     // A navigation request, not derived state: it runs once per request (params.at).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (params.tab === 'us' || params.tab === 'quests' || params.tab === 'memories' || params.tab === 'map') setTab(params.tab);
+    const wanted = params.tab ? tabAlias[params.tab] ?? tabs.find(t => t.id === params.tab)?.id : undefined;
+    if (wanted) setTab(wanted); // eslint-disable-line react-hooks/set-state-in-effect
   }, [params.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Owner: someone asked to join. Checked often while I have no partner yet.
@@ -415,7 +513,7 @@ export default function World() {
     const fresh = asked.current ? requests.data!.filter(r => !asked.current!.includes(r.user_id)) : [];
     asked.current = now;
     if (!fresh.length) return;
-    toast(`${fresh[0]!.name || fresh[0]!.email || '누군가'}님이 여행 참여를 요청했어요. 우리 탭에서 승인해 주세요`);
+    toast(`${fresh[0]!.name || fresh[0]!.email || '누군가'}님이 여행 참여를 요청했어요. 여행 일정 탭에서 승인해 주세요`);
     buzz();
   }, [requests.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -431,8 +529,17 @@ export default function World() {
 
   const game: Game = {
     state, ready, me, stage, center, tab, goal, live: gpsOn,
-    where, chooseWhere, sharing, partners: live.partners, spots: apart ? spots.data ?? [] : [],
+    where, chooseWhere, sharing, setSharing, hide, phase, background, setBackground, setSaver, partners: live.partners, spots: apart ? spots.data ?? [] : [],
     open, setTab, focus: focusOn, toast, results,
+    focusAll() {
+      const points = stage.frame().actors.map(a => a.point);
+      if (!points.length) return;
+      const lng = points.map(p => p[0]), lat = points.map(p => p[1]);
+      const span = Math.max(Math.max(...lng) - Math.min(...lng), Math.max(...lat) - Math.min(...lat), 0.001);
+      setFollow(false);
+      focusOn([(Math.max(...lng) + Math.min(...lng)) / 2, (Math.max(...lat) + Math.min(...lat)) / 2],
+        Math.max(3, Math.min(16.5, 9.2 - Math.log2(span))));
+    },
     showResults: setResults,
     savedPlace: id => id ? data?.places.find(p => p.id === id) : undefined,
     celebrate: r => { showReward(r); buzz(); },
@@ -518,9 +625,17 @@ export default function World() {
       // Right after a photo upload the snapshot in this closure is stale.
       const now = fresh ? (await state.query.refetch()).data ?? data : data;
       if (!now) return;
-      const need = needOf(quest, now);
+      const need = needOf(quest, now, myId);
       if (need === 'arrival') {
-        toast('실제로 그 장소에 도착해야 완료할 수 있어요. 위치를 켜고 근처에서 도착을 눌러 주세요');
+        toast(quest.together ? '내가 그 장소에 실제로 도착해야 내 몫을 완료할 수 있어요'
+          : '실제로 그 장소에 도착해야 완료할 수 있어요. 위치를 켜고 근처에서 도착을 눌러 주세요');
+        return;
+      }
+      if (need === 'record') {
+        const place = quest.saved_id ? now.places.find(p => p.id === quest.saved_id) : undefined;
+        open({ type: 'record', saved: quest.saved_id, quest, proof: true,
+          kind: place ? categories[place.category].record : 'other' }, 'full');
+        toast('기록을 남기면 퀘스트를 완료할 수 있어요');
         return;
       }
       if (need === 'photo') {
@@ -533,9 +648,18 @@ export default function World() {
         return;
       }
       const myXp = now.xp;
-      const result = await state.act('quest_status', { id: quest.id, revision: quest.revision, status: 'COMPLETED' });
+      // Together quests: each person completes their own part; the quest closes when the whole crew is done.
+      const result = quest.together ? await state.act('quest_done', { id: quest.id })
+        : await state.act('quest_status', { id: quest.id, revision: quest.revision, status: 'COMPLETED' });
       if (result?.queued) { toast('오프라인이에요. 연결되면 완료가 반영돼요.'); return; }
       if (!result) return;
+      if (quest.together && result.completed === false) {
+        pop([myId], result.delta);
+        showReward({ title: '내 몫 완료!', lines: [quest.name, '모두 완료하면 퀘스트가 끝나요'], xp: result.delta, kind: 'quest',
+          levelUp: !!result.delta && level(myXp + result.delta).rank > level(myXp).rank });
+        buzz();
+        return;
+      }
       if (goalRef.current?.quest === quest.id) { setGoal(null); stage.guide(null); }
       // Both jump, then cheer; the partner sends hearts.
       const ids = stage.frame().actors.map(a => a.id);
@@ -560,23 +684,48 @@ export default function World() {
     clearGoal() { setGoal(null); stage.guide(null); stage.stop(); },
   };
 
+  // Tapping a character: a word bubble and a hop, and the info card (others) or my own card.
   const tapCharacter = useCallback((id: string) => {
     const actor = stage.get(id);
     if (!actor) return;
-    const pool = lines[actor.who];
-    stage.say(id, pool[Math.floor(Math.random() * pool.length)]!);
-    if (Math.random() < 0.35) stage.perform(stage.frame().actors.map(a => a.id), 'love', 1800);
-    else stage.perform([id], 'jump', 700);
-  }, [stage]);
+    stage.say(id, lines[Math.floor(Math.random() * lines.length)]!);
+    stage.perform([id], 'jump', 700);
+    if (data && data.members.some(m => m.user_id === id)) {
+      setTabState('map');
+      open({ type: 'person', id }, 'half');
+    }
+  }, [stage, data, open]);
 
-  // Me first, then my partner.
-  const heroes: Hero[] = data && me ? data.members.map((m, i) => {
-    const look = avatarOf(m, i);
-    return { id: m.user_id, name: member(data, m.user_id), model: look.model, accent: look.accent,
+  // Meeting on the map: when two sharing travellers come within 15 m, their characters react by relation.
+  // Each pair reacts at most once every 10 minutes.
+  const met = useRef(new Map<string, number>());
+  useEffect(() => {
+    if (!data || !me) return;
+    return stage.subscribe(frame => {
+      const mine = frame.actors.find(a => a.me && a.mode === 'gps');
+      if (!mine) return;
+      for (const other of frame.actors) {
+        if (other.me || other.mode !== 'gps' || other.stale) continue;
+        if (metres(mine.point, other.point) > 15) continue;
+        const last = met.current.get(other.id) ?? 0;
+        if (Date.now() - last < 600_000) continue;
+        met.current.set(other.id, Date.now());
+        const relation = data.members.find(m => m.user_id === other.id)?.relation ?? 'friend';
+        const act = meeting[relation];
+        stage.perform([mine.id, other.id], act, 2400);
+        stage.say(other.id, relation === 'lover' ? '여기 있었네!' : relation === 'family' ? '여기야~' : '하이파이브!');
+      }
+    });
+  }, [stage, data, me]);
+
+  // Me first, then everyone else on the trip.
+  const heroes: Hero[] = data && me ? data.members.map(m => {
+    const look = avatarOf(m);
+    return { id: m.user_id, name: member(data, m.user_id), model: look.model, look: look.look, accent: look.accent,
       me: m.user_id === me, live: live.partners.includes(m.user_id) };
   }).sort((a, b) => Number(b.me) - Number(a.me))
-    : [{ id: 'guest', name: '찬이', model: 'boy', accent: '#7FB3D5', me: true, live: false },
-      { id: 'guest-partner', name: '혜지', model: 'girl', accent: '#FF8FAB', me: false, live: false }];
+    : [{ id: 'guest', name: profile.data?.nickname || '나', model: 'boy', look: profile.data?.look ?? { base: 'chibi' },
+      accent: profile.data?.look?.accent ?? '#7FB3D5', me: true, live: false }];
   const tabBar = TAB_HEIGHT + insets.bottom;
   const topBar = insets.top + 108;
 
@@ -600,7 +749,7 @@ export default function World() {
           }}
           onTapEmpty={() => { if (panel.type === 'place' || panel.type === 'search') open(rootOf[tab], snapFor[tab]); }} />
 
-        <TopBar top={insets.top} trip={trip} heroes={heroes} level={data ? level(data.xp) : null} />
+        <TopBar top={insets.top} trip={trip} heroes={heroes} level={data ? level(data.xp) : null} unread={profile.data?.unread ?? 0} />
         {snap === 'peek' && <MapControls bottom={tabBar + PEEK + 12} follow={follow} gps={gps.state} accuracy={gps.fix?.accuracy ?? null}
           onFollow={() => {
             const next = !follow;
@@ -608,14 +757,13 @@ export default function World() {
             const leader = stage.frame().leader;
             if (next && leader) focusOn(leader);
           }}
-          onGps={() => switchGps(!gpsOn)} />}
+          onGps={() => switchGps(!gpsOn)} onAll={(data?.members.length ?? 0) > 1 ? () => game.focusAll() : undefined} />}
         <SimControls stage={stage} top={topBar + 4} />
         <Toast top={topBar + 52} extra={gpsOn ? gpsNotice : ''} />
 
         <Sheet snap={shownSnap} onSnap={resize} bottom={tabBar} top={insets.top + 8} page={shownPanel}
           header={<SheetHeader panel={shownPanel} nearby={nearby} />}>
           <Panels panel={shownPanel} sharing={sharing} setSharing={setSharing} gpsOn={gpsOn} setGpsOn={switchGps}
-
             partners={live.partners} />
         </Sheet>
         <TabBar tab={tab} onTab={setTab} bottom={insets.bottom}

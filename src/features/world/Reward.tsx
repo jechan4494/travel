@@ -47,7 +47,7 @@ export function RewardBurst({ reward, onClose }: { reward: Reward; onClose: () =
           <Text accessibilityRole="alert" style={{ color: color.text, ...type.title, textAlign: 'center' }}>{reward.title}</Text>
           {reward.lines.map(line => <Text key={line} style={{ color: color.muted, ...type.label, textAlign: 'center' }}>{line}</Text>)}
           {!!reward.xp && <Text style={{ color: color.accentInk, fontSize: 26, fontWeight: '900' }}>+{reward.xp} XP</Text>}
-          {reward.levelUp && <Text style={{ color: color.primaryInk, fontSize: 18, fontWeight: '900' }}>커플 레벨 업!</Text>}
+          {reward.levelUp && <Text style={{ color: color.primaryInk, fontSize: 18, fontWeight: '900' }}>레벨 업!</Text>}
         </Animated.View>
       </View>
     </Pressable>

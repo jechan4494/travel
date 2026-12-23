@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Network from 'expo-network';
 import { cloud } from '@/lib/cloud';
+import { useResubscribe } from '@/lib/realtime';
 import { ApiError } from '@/services/api';
 import { discard, pending } from '@/services/offline';
 import { send, useActive } from './useAdventure';
@@ -12,6 +13,7 @@ export function Sync() {
   const trips = list.data;
   const client = useQueryClient();
   const target = trip?.id;
+  const { generation, onStatus } = useResubscribe();
   useEffect(() => {
     if (!cloud || !id) return;
     const db = cloud;
@@ -58,7 +60,8 @@ export function Sync() {
       void client.invalidateQueries({ queryKey: ['adventure', target] });
       if (event.new.action === 'place') void client.invalidateQueries({ queryKey: ['saved', target] });
     });
-    channel.subscribe();
+    channel.subscribe(status => { if (!stopped) onStatus(status); });
+    if (generation) refresh();
     const net = Network.addNetworkStateListener(state => {
       if (state.isConnected && state.isInternetReachable !== false) { refresh(); void flush(); }
     });
@@ -74,6 +77,6 @@ export function Sync() {
       net.remove();
       void db.removeChannel(channel);
     };
-  }, [client, target, id, trips]);
+  }, [client, target, id, trips, generation, onStatus]);
   return null;
 }

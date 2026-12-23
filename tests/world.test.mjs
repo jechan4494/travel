@@ -73,7 +73,7 @@ test('OSM 분류와 검색 결과 변환', () => {
   assert.equal(fromTile('unknown'), 'other');
   assert.equal(fromOsm('amenity', 'cafe'), 'cafe');
   assert.equal(fromOsm('tourism', 'attraction'), 'sight');
-  assert.equal(fromOsm('tourism', 'hotel'), 'other');
+  assert.equal(fromOsm('tourism', 'hotel'), 'stay');
   assert.equal(fromOsm('shop', 'watches'), 'shop');
   const row = fromPhoton({ geometry: { coordinates: dotonbori },
     properties: { name: ' 道頓堀 ', osm_type: 'N', osm_id: 4029007869, osm_key: 'place', osm_value: 'locality', city: '大阪市' } });
@@ -132,7 +132,7 @@ test('공동 업적, 마지막 위치, 리플레이 타임라인', () => {
   const goals = Object.fromEntries(teamGoals(data).map(g => [g.name, g]));
   assert.equal(goals['첫 추억'].done, true);
   assert.equal(goals['나란히 발자국'].value, 1);
-  assert.equal(goals['퀘스트 파트너'].value, 1);
+  assert.equal(goals['퀘스트 메이트'].value, 1);
   assert.equal(lastSpot(data, A).id, 'p1', '좌표 없는 예전 장소는 건너뛴다');
   assert.equal(lastSpot(data, B).id, 'p2');
   const stops = timeline(data);
@@ -192,16 +192,23 @@ test('추출한 프레임과 아틀라스 파일이 존재한다', () => {
   }
 });
 
-test('캐릭터 배정: 기본은 첫 멤버가 남자, 두 번째가 여자이고 저장한 선택을 따른다', () => {
-  assert.equal(avatarOf(undefined, 0).model, 'boy');
-  assert.equal(avatarOf(undefined, 1).model, 'girl');
-  assert.equal(avatarOf({ avatar: { body: '#FFFFFF', accent: '#123456', hat: 'none', model: 'girl' } }, 0).model, 'girl');
-  assert.equal(avatarOf({ avatar: { body: 'x', accent: 'y', hat: 'none', model: 'cat' } }, 0).accent, '#7FB3D5');
+test('캐릭터: 계정 캐릭터가 우선이고, 순서로 성별이나 캐릭터를 정하지 않는다', () => {
+  // No saved look: the neutral layered character, whoever comes first or second.
+  assert.equal(avatarOf(undefined).look.base, 'chibi');
+  assert.deepEqual(avatarOf({ avatar: null }).look, avatarOf({ avatar: null, look: null }).look);
+  // An old per-trip pick (before characters moved to the account) still shows.
+  assert.equal(avatarOf({ avatar: { body: '#FFFFFF', accent: '#123456', hat: 'none', model: 'girl' } }).model, 'girl');
+  assert.equal(avatarOf({ avatar: { body: '#FFFFFF', accent: '#123456', hat: 'none', model: 'girl' } }).accent, '#123456');
+  // The account look wins over the old pick, and junk never breaks drawing.
+  assert.equal(avatarOf({ avatar: { body: '#FFFFFF', accent: '#123456', hat: 'none', model: 'girl' },
+    look: { base: 'boy' } }).model, 'boy');
+  assert.equal(avatarOf({ avatar: { body: 'x', accent: 'y', hat: 'none', model: 'cat' } }).accent, '#7FB3D5');
+  assert.equal(avatarOf({ avatar: null, look: { base: 'dragon' } }).look.base, 'chibi');
 });
 
 test('GPS 오차 범위 안의 작은 움직임은 떨림으로 보고 무시한다', () => {
   const stage = new Stage();
-  stage.cast([{ id: 'a', name: '나', avatar: avatarOf(undefined, 0), who: 'boy', me: true }], dotonbori);
+  stage.cast([{ id: 'a', name: '나', avatar: avatarOf(undefined), who: 'boy', me: true }], dotonbori);
   stage.gps('a', dotonbori, 10);
   const first = stage.get('a').target;
   stage.gps('a', [dotonbori[0] + 0.00003, dotonbori[1]], 10);

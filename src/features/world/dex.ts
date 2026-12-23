@@ -64,10 +64,10 @@ export function teamGoals(data: Data): Achievement[] {
     ({ name, detail, value: Math.min(value, target), goal: target, done: value >= target });
   return [
     goal('첫 추억', '함께 쓴 기록 1개', together, 1),
-    goal('나란히 발자국', '둘 다 방문한 장소 3곳', both, 3),
+    goal('나란히 발자국', '함께 방문한 장소 3곳', both, 3),
     goal('미식 원정대', '음식 도감 5종', food, 5),
     goal('관광 콤비', '관광지 기록 5곳', sights, 5),
-    goal('퀘스트 파트너', '퀘스트 10개 완료', done, 10),
+    goal('퀘스트 메이트', '퀘스트 10개 완료', done, 10),
     goal('추억 수집가', '함께 쓴 기록 10개', together, 10),
   ];
 }

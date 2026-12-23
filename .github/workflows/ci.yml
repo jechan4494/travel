@@ -23,6 +23,13 @@ jobs:
         run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/world.sql
       - name: Quest types, quest order, record extras and retry-safe XP
         run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/journey.sql
+      - name: Join requests, last location and verified arrival
+        run: |
+          for t in join_requests last_location verified_arrival; do
+            docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/$t.sql
+          done
+      - name: Friends, invitations, notifications, location consent, photos and shared plans
+        run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/social.sql
       - name: Create local-only quota load-test users
         run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < tests/load/fixtures.sql
       - uses: grafana/setup-k6-action@v1
@@ -48,7 +55,7 @@ jobs:
       - run: node scripts/audit-dependencies.mjs
       - run: node scripts/check-secrets.mjs
       - run: python -m pip install -r server/requirements-test.txt
-      - run: python -m unittest server.test_services server.test_places_quota server.test_commands server.test_contract server.test_routes
+      - run: python -m unittest server.test_services server.test_places_quota server.test_commands server.test_contract server.test_routes server.test_social
       - run: docker build -f server/Dockerfile -t tripquest-api:ci .
       - name: Start container and verify health
         run: |

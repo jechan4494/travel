@@ -5,6 +5,8 @@ import { Action, Field } from '@/components/Controls';
 import { useColors } from '@/stores/appearance';
 import { cloud } from '@/lib/cloud';
 import { useUser } from './DataProvider';
+import { stopBackground } from '@/features/world/background';
+import { authProblem } from './messages';
 
 export function Account() {
   const c = useColors();
@@ -19,13 +21,13 @@ export function Account() {
     setBusy(true);
     try {
       const credentials = { email: email.trim(), password };
+      if (mode === 'logout') await stopBackground();
       const result = mode === 'logout' ? await cloud.auth.signOut({ scope: 'local' })
         : await cloud.auth.signInWithPassword(credentials);
       if (result.error) throw result.error;
       setPassword('');
     } catch (error) {
-      const detail = error instanceof Error ? error.message : '';
-      setMessage(detail ? `계정 요청 실패: ${detail}` : '계정 요청을 처리하지 못했어요. 입력 내용과 연결을 확인하세요.');
+      setMessage(authProblem(error));
     } finally {
       setBusy(false);
     }

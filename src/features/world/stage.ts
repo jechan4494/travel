@@ -156,6 +156,12 @@ export class Stage {
   resume() { if (this.pausedNow) { this.pausedNow = false; this.start(); } }
 
   clearTrail() { this.trailPoints = []; this.emit(); }
+  /** Start from my recorded route (server, oldest first) when it is longer than what this session walked. */
+  seedTrail(points: LngLat[]) {
+    if (points.length <= this.trailPoints.length) return;
+    this.trailPoints = points.slice(-2000);
+    this.emit();
+  }
 
   setSpeed(speed: number) {
     this.speed = Math.max(0.5, Math.min(8, speed));

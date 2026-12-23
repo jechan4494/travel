@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Animated, Easing, Image, Pressable, View } from 'react-native';
+import { ChibiView } from '@/features/character/ChibiView';
+import type { Look } from '@/features/character/look';
 import { clip, rowOf, type Action, type Facing } from './character-anim';
 import { sheets, extras } from './sprite-assets';
 import { BASELINE, CELL, atlas, type Who } from './sprite-frames';
@@ -49,7 +51,20 @@ function Floater({ icon, delay, scale }: { icon: number; delay: number; scale: n
  * One character frame cut from the atlas. Frames advance on a timer, so only this small
  * view re-renders; the map underneath never does.
  */
-export function CharacterSprite({ who, action, facing, scale = 0.6, onPress, shadow = true }: {
+export function CharacterSprite({ look, ...props }: {
+  who: Who; action: Action; facing: Facing; scale?: number; onPress?: () => void; shadow?: boolean;
+  /** An account character: chibi looks are drawn from parts, boy/girl use the pixel sheets. */
+  look?: Look | null;
+}) {
+  if (look?.base === 'chibi') {
+    const body = <ChibiView look={look} action={props.action} size={CELL * (props.scale ?? 0.6)} flip={props.facing === 'left'}
+      shadow={props.shadow ?? true} />;
+    return props.onPress ? <Pressable accessibilityRole="button" accessibilityLabel="캐릭터" onPress={props.onPress}>{body}</Pressable> : body;
+  }
+  return <PixelSprite {...props} who={look?.base === 'boy' || look?.base === 'girl' ? look.base : props.who} />;
+}
+
+function PixelSprite({ who, action, facing, scale = 0.6, onPress, shadow = true }: {
   who: Who; action: Action; facing: Facing; scale?: number; onPress?: () => void; shadow?: boolean;
 }) {
   const c = useMemo(() => clip(who, action, facing), [who, action, facing]);
@@ -79,6 +94,6 @@ export function CharacterSprite({ who, action, facing, scale = 0.6, onPress, sha
       </>}
     </View>
   );
-  return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={who === 'boy' ? '남자 캐릭터' : '여자 캐릭터'}
+  return onPress ? <Pressable accessibilityRole="button" accessibilityLabel="캐릭터"
     onPress={onPress}>{body}</Pressable> : body;
 }

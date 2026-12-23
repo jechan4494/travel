@@ -1,18 +1,30 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { confirmAction } from '@/lib/dialog';
+import { confirmAction, notify } from '@/lib/dialog';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Screen } from '@/components/Screen';
 import { Action, Field } from '@/components/Controls';
 import { CalendarPicker } from '../../components/CalendarPicker';
 import { useColors } from '@/stores/appearance';
 import { useTrips } from './useTrips';
-import { localDate, validate, type Draft, type Trip } from './model';
+import { localDate, validate, type Draft, type Trip, type TripRelation } from './model';
+import { Face } from '@/features/social/Friends';
+import { socialProblem, useFriends, useProfile, useSocial } from '@/features/social/api';
 
-/** Name ideas for a couple's trip to `city`. */
-const nameIdeas = (city: string) => city
-  ? [`우리의 ${city}`, `${city} 데이트`, `찬이♥혜지 ${city}`, `${city} 기념일 여행`]
-  : ['우리의 첫 여행', '기념일 여행', '신혼 여행', '주말 데이트'];
+/** Name ideas for a trip to `city`, by who it is with. */
+const nameIdeas = (city: string, relation: TripRelation | null) => {
+  const place = city || '첫';
+  switch (relation) {
+    case 'couple': return [`${place} 데이트`, `우리의 ${city || '첫 여행'}`, `${city} 기념일 여행`.trim()];
+    case 'family': return [`가족과 ${place} 여행`, `${city} 효도 여행`.trim(), `우리 가족 ${city || '나들이'}`];
+    case 'solo': return [`혼자 떠나는 ${city || '여행'}`, `${city} 자유 여행`.trim()];
+    default: return [`${place} 원정대`, `함께 가는 ${city || '여행'}`, `${city} 먹방 투어`.trim()];
+  }
+};
+const relationOptions: { id: TripRelation; label: string }[] = [
+  { id: 'couple', label: '연인' }, { id: 'friends', label: '친구' }, { id: 'family', label: '가족' },
+  { id: 'solo', label: '혼자' }, { id: 'other', label: '기타' },
+];
 const destinations = [
   { country: '일본', cities: [
     { name: '도쿄', timezone: 'Asia/Tokyo' }, { name: '오사카', timezone: 'Asia/Tokyo' },
@@ -69,7 +81,7 @@ function dateLabel(value: string) {
 }
 
 export default function Editor() {
-  const { trip } = useLocalSearchParams<{ trip?: string }>();
+  const { trip } = useLocalSearchParams<{ trip?: string; with?: string }>();
   const { id, query } = useTrips();
   const current = query.data?.find(t => t.id === trip);
   const c = useColors();
@@ -83,12 +95,20 @@ export default function Editor() {
 }
 
 function Form({ current }: { current?: Trip }) {
+  const params = useLocalSearchParams<{ with?: string }>();
+  const profile = useProfile();
+  const friends = useFriends();
+  const social = useSocial();
   const knownCountry = destinations.find(item => item.country === current?.country);
+  const defaultRelation: TripRelation | null = current?.relation ?? profile.data?.travel_style ?? null;
   const [draft, setDraft] = useState<Draft>({
     name: current?.name ?? '', country: current?.country ?? '', city: current?.city ?? '',
     start_date: current?.start_date ?? '', end_date: current?.end_date ?? '',
-    timezone: current?.timezone ?? deviceTimezone(),
+    timezone: current?.timezone ?? deviceTimezone(), relation: current?.relation, description: current?.description ?? '',
   });
+  const relation = draft.relation === undefined ? defaultRelation : draft.relation;
+  // Friends to invite when the trip is created (the friend list's "함께 여행하기" preselects one).
+  const [people, setPeople] = useState<string[]>(() => params.with ? [params.with] : []);
   const [customCountry, setCustomCountry] = useState(Boolean(current?.country && !knownCountry));
   const [customCity, setCustomCity] = useState(Boolean(current?.city &&
     !knownCountry?.cities.some(item => item.name === current.city)));
@@ -124,12 +144,23 @@ function Form({ current }: { current?: Trip }) {
 
   function write(remove: boolean) {
     const city = draft.city.trim();
-    const clean = { ...draft, name: draft.name.trim() || (city ? `우리의 ${city}` : ''), country: draft.country.trim(), city };
+    const clean: Draft = { ...draft, name: draft.name.trim() || (city ? `우리의 ${city}` : ''), country: draft.country.trim(), city,
+      ...(relation ? { relation } : {}), description: draft.description?.trim() || null };
+    // Older servers do not know these fields: leave them out when empty.
+    if (!clean.description) delete clean.description;
     const problem = !remove && validate(clean, today, current?.start_date);
     if (problem) return setError(problem);
     setError('');
     void save.mutateAsync({ draft: remove ? null : clean, current })
-      .then(() => router.canGoBack() ? router.back() : router.replace('/'))
+      .then(async created => {
+        if (created && people.length) {
+          try {
+            const { invited } = await social.invite(created.id, people);
+            notify('친구를 초대했어요', `${invited}명에게 초대 알림을 보냈어요. 수락하면 같은 지도에 나타나요.`);
+          } catch (reason) { notify('초대를 보내지 못했어요', socialProblem(reason) + ' 여행 탭에서 다시 초대할 수 있어요.'); }
+        }
+        if (router.canGoBack()) router.back(); else router.replace('/');
+      })
       .catch((reason: unknown) => setError(reason instanceof Error && reason.message === 'HTTP 409'
         ? '여행이 변경됐거나 새 기간을 벗어나는 일정·퀘스트가 있어요. 목록을 다시 확인하세요.'
         : reason instanceof Error && reason.message
@@ -138,12 +169,19 @@ function Form({ current }: { current?: Trip }) {
   }
 
   return <>
-    <Text style={{ color: c.muted }}>여행 이름을 정하고, 국가와 도시를 선택하세요.</Text>
+    <Text style={{ color: c.muted }}>여행 이름을 정하고, 국가와 도시를 선택하세요. 함께 갈 친구도 바로 초대할 수 있어요.</Text>
     <Field label="여행 이름" maxLength={80} value={draft.name}
       placeholder={draft.city ? `비워 두면 '우리의 ${draft.city}'` : '예: 우리의 첫 오사카'}
       onChangeText={value => setDraft(old => ({ ...old, name: value }))} />
-    <ChoiceChips options={nameIdeas(draft.city)} selected={draft.name}
+    <ChoiceChips options={nameIdeas(draft.city, relation)} selected={draft.name}
       onSelect={value => setDraft(old => ({ ...old, name: value }))} />
+
+    <Text style={{ color: c.ink, fontWeight: '700' }}>누구와 가요?</Text>
+    <ChoiceChips options={relationOptions.map(r => r.label)} selected={relationOptions.find(r => r.id === relation)?.label ?? ''}
+      onSelect={label => setDraft(old => ({ ...old, relation: relationOptions.find(r => r.id === label)?.id ?? null }))} />
+    <Field label="여행 설명 (선택)" maxLength={500} value={draft.description ?? ''} multiline
+      placeholder="예: 먹방 위주! 하루 2만 보 걷기 도전"
+      onChangeText={value => setDraft(old => ({ ...old, description: value }))} />
 
     <Text style={{ color: c.ink, fontWeight: '700' }}>국가</Text>
     <ChoiceChips options={[...countryOptions, '직접 입력']}
@@ -170,6 +208,23 @@ function Form({ current }: { current?: Trip }) {
       onSelect={date => chooseDate('end_date', date)} onClose={() => setCalendar(null)} />
     }
 
+    {!current && (friends.data?.length ?? 0) > 0 && <>
+      <Text style={{ color: c.ink, fontWeight: '700' }}>함께 갈 친구 ({people.length}명 선택)</Text>
+      <Text style={{ color: c.muted }}>저장하면 고른 친구에게 초대 알림이 가요. 몇 명이든 함께할 수 있어요.</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {friends.data!.map(f => {
+          const on = people.includes(f.card.user_id);
+          return <Pressable key={f.card.user_id} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
+            accessibilityLabel={f.card.nickname}
+            onPress={() => setPeople(old => on ? old.filter(x => x !== f.card.user_id) : [...old, f.card.user_id])}
+            style={{ alignItems: 'center', gap: 4, padding: 6, width: 76, borderRadius: 14, borderWidth: on ? 2.5 : 1,
+              borderColor: on ? c.action : c.line, backgroundColor: c.surface }}>
+            <Face person={f.card} size={44} />
+            <Text numberOfLines={1} style={{ color: c.ink, fontSize: 12, fontWeight: '700' }}>{f.card.nickname}</Text>
+          </Pressable>;
+        })}
+      </View>
+    </>}
     {!!error && <Text accessibilityRole="alert" style={{ color: c.ink }}>{error}</Text>}
     <Action title={save.isPending ? '처리 중…' : '저장'} disabled={save.isPending}
       onPress={() => write(false)} />

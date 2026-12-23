@@ -34,7 +34,7 @@ export function JoinBox({ user }: { user: string }) {
     {waiting.map(r => <Text key={r.trip_id} style={{ color: c.accent, fontWeight: '800' }}>
       ⏳ 「{r.name}」 참여 승인을 기다리는 중이에요. 승인되면 바로 열려요.</Text>)}
     <Copy title>초대받았나요?</Copy>
-    <Copy>파트너가 보낸 초대 링크나 코드를 붙여 넣으면 참여 요청이 가요. 상대가 승인하면 같은 여행에 들어가요. 요청하면 상대에게 내 이메일이 보여요.</Copy>
+    <Copy>받은 초대 링크나 코드를 붙여 넣으면 참여 요청이 가요. 상대가 승인하면 같은 여행에 들어가요. 요청하면 상대에게 내 이메일이 보여요.</Copy>
     <Field label="초대 링크 또는 코드" value={text} onChangeText={setText} />
     <Action title="참여 요청 보내기" disabled={joining || !code} onPress={join} />
   </Card>;

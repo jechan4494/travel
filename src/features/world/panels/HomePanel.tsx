@@ -36,7 +36,7 @@ export function HomePanel() {
       <P bold>여행에 초대받았어요</P>
       <P soft>{'처음이면 아래 ‘회원가입’으로 계정을 만들고, 계정이 있으면 로그인하세요. 로그인하는 순간 함께하는 여행으로 바로 들어가요.'}</P>
     </Card> : <View style={{ gap: 4 }}>
-      <Text style={{ color: color.text, ...type.display }}>둘이 함께 완성하는 여행 지도</Text>
+      <Text style={{ color: color.text, ...type.display }}>함께 완성하는 여행 지도</Text>
       <P soft>지도에서 장소를 고르고, 하고 싶은 일을 퀘스트로 만들고, 다녀온 곳을 함께 기록해요.</P>
     </View>}
     <Account />
@@ -46,7 +46,7 @@ export function HomePanel() {
     <P soft>{waiting.map(r => `「${r.name}」`).join(', ')} 여행을 만든 사람이 승인하면 바로 열려요. 이 화면을 열어 두면 자동으로 들어가요.</P>
   </Card> : <Card tone="mint">
     <P bold>첫 여행을 시작해요</P>
-    <P soft>여행을 만들거나, 파트너가 보낸 초대 링크를 열면 같은 여행으로 들어가요.</P>
+    <P soft>여행을 만들거나, 친구가 보낸 초대 링크나 코드를 열면 같은 여행으로 들어가요.</P>
     <Btn label="여행 만들기 · 참여하기" icon="plus" onPress={() => router.push('/trips')} />
   </Card>;
   if (!ready) return state.query.isError

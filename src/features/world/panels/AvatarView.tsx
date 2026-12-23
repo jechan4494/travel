@@ -1,4 +1,6 @@
 import { Image } from 'react-native';
+import { ChibiFace } from '@/features/character/ChibiView';
+import type { Look } from '@/features/character/look';
 import type { Model } from '../characters';
 import { extras, type Extra } from '../sprite-assets';
 
@@ -9,7 +11,8 @@ const faces: Record<Model, Record<Mood, Extra>> = {
 };
 
 /** Pixel-art face from the couple's expression sheet, used for profiles and speech. */
-export function Portrait({ model, mood = 'basic', size = 40 }: { model: Model; mood?: Mood; size?: number }) {
-  return <Image accessibilityLabel={model === 'boy' ? '찬이 얼굴' : '혜지 얼굴'} source={extras[faces[model][mood]]}
-    style={{ width: size, height: size }} />;
+export function Portrait({ model, look, mood = 'basic', size = 40 }: { model?: Model; look?: Look | null; mood?: Mood; size?: number }) {
+  if (look?.base === 'chibi' || (!look && !model)) return <ChibiFace look={look} size={size} />;
+  const m: Model = look?.base === 'girl' ? 'girl' : look?.base === 'boy' ? 'boy' : model ?? 'boy';
+  return <Image accessibilityLabel="캐릭터 얼굴" source={extras[faces[m][mood]]} style={{ width: size, height: size }} />;
 }

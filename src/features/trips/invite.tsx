@@ -1,5 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import * as Linking from 'expo-linking';
+import { router } from 'expo-router';
+import { useProfile } from '@/features/social/api';
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { useUser } from '@/features/auth/user';
@@ -10,7 +12,11 @@ import { read, remember } from '@/services/offline';
 import { useSelection } from '@/stores/selection';
 
 const KEY = 'pending-invite';
-export const validCode = (code: unknown): code is string => typeof code === 'string' && /^[a-f0-9]{20}$/i.test(code.trim());
+/** The first-version one-time link code (20 hex characters). */
+export const legacyCode = (code: unknown): code is string => typeof code === 'string' && /^[a-f0-9]{20}$/i.test(code.trim());
+/** A trip code such as OSAKA-X7K29P (202612240001). */
+export const tripCode = (code: unknown): boolean => typeof code === 'string' && /^[A-Za-z]{2,6}-[2-9A-Za-z]{6}$/.test(code.trim());
+export const validCode = (code: unknown): code is string => typeof code === 'string' && (legacyCode(code) || tripCode(code));
 
 /** A link the partner can open: the web address of this app, or the app's own scheme on a phone build. */
 export function inviteLink(code: string) {
@@ -21,15 +27,23 @@ export function inviteLink(code: string) {
 /** Keep an invite until the partner has signed up or logged in (survives the email-confirmation round trip). */
 const listeners = new Set<() => void>();
 export function holdInvite(code: string) {
-  remember(KEY, code.trim().toLowerCase());
+  const value = code.trim();
+  remember(KEY, tripCode(value) ? value.toUpperCase() : value.toLowerCase());
   for (const listener of listeners) listener();
 }
 export function pendingInvite() { const code = read<string>(KEY); return validCode(code) ? code : null; }
 export function dropInvite() { remember(KEY, undefined); }
 
-/** Once someone is logged in with a held invite, ask to join that trip (the owner approves). Signed-in users only. */
+/**
+ * Once someone is logged in (and has made their character) with a held invite, continue it. A trip code opens
+ * the invite screen (trip preview, then accept or decline); a first-version link asks to join at once.
+ * Signed-in users only.
+ */
 export function InviteJoiner() {
   const user = useUser();
+  const profile = useProfile();
+  // Onboarding first: the invite waits (it is kept on the device) until the character exists.
+  const waiting = !!profile.data && !profile.data.onboarded;
   const client = useQueryClient();
   const select = useSelection(s => s.select);
   const running = useRef(false);
@@ -42,7 +56,12 @@ export function InviteJoiner() {
   }, []);
   useEffect(() => {
     const code = pendingInvite();
-    if (!user || !code || running.current) return;
+    if (!user || !code || running.current || waiting || profile.isPending) return;
+    if (tripCode(code)) {
+      dropInvite();
+      router.push({ pathname: '/invite', params: { code } });
+      return;
+    }
     running.current = true;
     void (async () => {
       try {
@@ -58,6 +77,6 @@ export function InviteJoiner() {
         running.current = false;
       }
     })();
-  }, [user, client, select, held]);
+  }, [user, client, select, held, waiting, profile.isPending]);
   return null;
 }

@@ -43,7 +43,7 @@ function Stamps() {
           <Text numberOfLines={2} style={{ color: g.ink, fontWeight: '800', fontSize: 12, textAlign: 'center' }}>
             {place.label || place.name || '장소'}</Text>
           <Text style={{ color: g.soft, fontSize: 10 }}>{day(at)}</Text>
-          <Text style={{ color: g.soft, fontSize: 10 }}>{by.length > 1 ? '둘이 함께' : member(data, by[0]!)}</Text>
+          <Text style={{ color: g.soft, fontSize: 10 }}>{by.length > 1 ? '함께' : member(data, by[0]!)}</Text>
         </Pressable>
       ))}
     </View>

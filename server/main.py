@@ -5,18 +5,18 @@ from uuid import UUID
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import Depends, FastAPI, Query, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
-from . import places
+from . import places, push, social
 from .commands import validate_action
 from .gateway import Database, Failure
 
-app = FastAPI(title="TripQuest", version="0.2.0")
+app = FastAPI(title="TripQuest", version="0.3.0")
 production = os.getenv("APP_ENV", "development").lower() == "production"
 cors_origins = [origin.strip() for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if origin.strip()]
 if production and any(not origin.startswith("https://") for origin in cors_origins):
@@ -44,7 +44,16 @@ async def failure(_: Request, exc: Failure):
         "quota_configuration": "장소 검색 한도 설정을 확인할 수 없어요. 운영자에게 문의해 주세요.",
     }
     code = exc.code or "request_failed"
-    message = messages.get(code, "요청을 처리하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.")
+    by_status = {
+        401: "로그인이 만료됐어요. 다시 로그인해 주세요.",
+        403: "이 정보를 볼 권한이 없어요. 여행에서 나갔거나 초대가 끝났을 수 있어요.",
+        404: "찾을 수 없어요. 삭제됐거나 더 이상 참여하지 않는 여행일 수 있어요.",
+        409: "다른 변경이 먼저 저장됐어요. 새로고침한 뒤 다시 시도해 주세요.",
+        422: "입력한 내용을 확인해 주세요.",
+        429: "요청이 너무 많아요. 잠시 후 다시 시도해 주세요.",
+    }
+    fallback = by_status.get(exc.status, "요청을 처리하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.")
+    message = messages.get(code, fallback)
     return JSONResponse({"error": code, "message": message}, status_code=exc.status)
 
 
@@ -82,6 +91,8 @@ class Trip(Input):
     start_date: date
     end_date: date
     timezone: Name
+    relation: Literal["couple", "friends", "family", "solo", "other"] | None = None
+    description: str | None = Field(default=None, max_length=500)
 
     @model_validator(mode="after")
     def validate_dates(self):
@@ -134,12 +145,12 @@ def list_trips(db: DB):
 
 @app.post("/v1/trips", status_code=201)
 def create_trip(body: Trip, db: DB):
-    return db.create(body.model_dump(mode="json"))
+    return db.create(body.model_dump(mode="json", exclude_unset=True))
 
 
 @app.put("/v1/trips/{trip}")
 def update_trip(trip: UUID, revision: Revision, body: Trip, db: DB):
-    return db.change(trip, revision, body.model_dump(mode="json"))
+    return db.change(trip, revision, body.model_dump(mode="json", exclude_unset=True))
 
 
 @app.delete("/v1/trips/{trip}")
@@ -192,7 +203,8 @@ class Command(Input):
         "quest_create", "quest_edit", "quest_delete", "quest_status", "schedule",
         "reorder", "item_done", "item_delete", "note", "note_delete", "photo",
         "expense", "expense_delete", "avatar", "spot", "spot_delete", "record",
-        "record_edit", "record_delete", "comment", "quest_reorder",
+        "record_edit", "record_delete", "comment", "quest_reorder", "place_plan", "vote",
+        "place_comment", "place_comment_delete", "item_edit", "quest_done", "cover_clear",
     ]
     payload: dict[str, Any] = Field(max_length=16)
 
@@ -203,8 +215,9 @@ class Command(Input):
 
 
 @app.post("/v1/join")
-def join(body: Invitation, db: DB):
+def join(body: Invitation, db: DB, tasks: BackgroundTasks):
     """Files a join request; the trip's owner approves it."""
+    tasks.add_task(push.flush)
     return db.call("POST", "rpc/redeem_invite", body={"code": body.code})
 
 
@@ -223,7 +236,8 @@ class Answer(Input):
 
 
 @app.post("/v1/trips/{trip}/requests/{user}")
-def answer(trip: UUID, user: UUID, body: Answer, db: DB):
+def answer(trip: UUID, user: UUID, body: Answer, db: DB, tasks: BackgroundTasks):
+    tasks.add_task(push.flush)
     return db.call("POST", "rpc/answer_join", body={"target": str(trip), "requester": str(user), "accept": body.accept})
 
 
@@ -258,7 +272,16 @@ def snapshot(trip: UUID, db: DB):
 
 
 @app.post("/v1/trips/{trip}/actions")
-def action(trip: UUID, body: Command, db: DB):
-    return db.call("POST", "rpc/trip_action", body={
+def action(trip: UUID, body: Command, db: DB, tasks: BackgroundTasks):
+    result = db.call("POST", "rpc/trip_action", body={
         **body.model_dump(mode="json"), "target": str(trip),
     })
+    # Places, schedule changes and quests notify the other members; push them to phones.
+    if body.operation in NOTIFYING:
+        tasks.add_task(push.flush)
+    return result
+
+
+NOTIFYING = {"spot", "place_plan", "schedule", "reorder", "item_edit", "item_delete", "quest_create",
+             "quest_status", "quest_done"}
+app.include_router(social.router(authenticated))

@@ -83,10 +83,12 @@ export default function WorldMap(props: WorldMapProps) {
           <Marker key={a.id} coordinate={coord([a.point[0] + dx, a.point[1]])} anchor={{ x: 0.5, y: 0.92 }}
             tracksViewChanges onPress={() => latest.current.onCharacterTap(a.id)}>
             <View style={{ alignItems: 'center', opacity: a.stale ? 0.45 : 1 }}>
+              {a.me && <Text style={{ backgroundColor: color.primary, color: '#FFFFFF', borderRadius: 8, overflow: 'hidden',
+                paddingHorizontal: 6, fontSize: 11, fontFamily: 'Jua', borderWidth: 2, borderColor: '#FFFFFF' }}>나</Text>}
               {!!a.speech && <Text style={{ backgroundColor: color.surface, borderWidth: 2, borderColor: color.text, borderRadius: 8,
                 paddingHorizontal: 8, paddingVertical: 3, color: color.text, fontFamily: 'Jua', maxWidth: 180 }}>{a.speech.text}</Text>}
               {!!a.float && <Text style={{ color: color.accentInk, fontFamily: 'Jua', fontSize: 16 }}>{a.float.text}</Text>}
-              <CharacterSprite who={a.who} action={a.action} facing={facingFor(a.heading)} scale={0.5} />
+              <CharacterSprite who={a.who} look={a.avatar.look} action={a.action} facing={facingFor(a.heading)} scale={0.5} />
               <Text style={{ fontSize: 11, fontFamily: 'Jua', color: color.text, backgroundColor: color.surface, borderWidth: 2,
                 borderColor: a.avatar.accent, borderRadius: 8, paddingHorizontal: 6, overflow: 'hidden' }}>{a.name}</Text>
             </View>

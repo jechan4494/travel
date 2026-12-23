@@ -13,7 +13,7 @@ import { Btn, Card, Chip, Input, P, Row, Section, Stars } from '../ui';
 const kinds: Record<RecordKind, { label: string; icon: string; title?: string; titleHint?: string }> = {
   food: { label: '음식', icon: 'food', title: '먹은 메뉴', titleHint: '예: 장어덮밥' },
   sight: { label: '관광', icon: 'flag', title: '어디서', titleHint: '예: 글리코상 앞' },
-  shop: { label: '쇼핑', icon: 'bag', title: '산 물건', titleHint: '예: 커플 키링' },
+  shop: { label: '쇼핑', icon: 'bag', title: '산 물건', titleHint: '예: 맞춤 키링' },
   other: { label: '기타', icon: 'sparkle' },
 };
 
@@ -138,7 +138,7 @@ export function RecordForm({ saved, quest, kind: initialKind, existing, simulate
       <View style={{ paddingBottom: 4 }}><Chip label="지금" onPress={() => setWhen(localStamp(new Date().toISOString()))} /></View>
     </Row>
     {data.members.length > 1 && <Row>
-      <Chip icon="users" label="둘이 함께" active={together} onPress={() => setTogether(true)} />
+      <Chip icon="users" label="함께" active={together} onPress={() => setTogether(true)} />
       <Chip label={`${author}의 기록`} active={!together} onPress={() => setTogether(false)} />
     </Row>}
     {!amountOk && <P soft>금액은 숫자로 입력하세요.</P>}
@@ -215,7 +215,7 @@ export function RecordCard({ record: r }: { record: Experience }) {
       {(data.comments ?? []).filter(c => c.experience_id === r.id).map(c =>
         <P key={c.id} soft>{member(data, c.user_id)}: {c.body}</P>)}
       <Text style={{ color: color.muted, ...type.caption }}>
-        {[r.together ? '둘이 함께' : member(data, r.user_id), localStamp(r.visited_at),
+        {[r.together ? '함께' : member(data, r.user_id), localStamp(r.visited_at),
           r.amount != null ? `${r.currency === 'JPY' ? '¥' : r.currency === 'KRW' ? '₩' : r.currency + ' '}${Number(r.amount).toLocaleString('ko-KR')}` : '',
           r.revisit === true ? '또 올래요' : ''].filter(Boolean).join(' · ')}</Text>
       {editable && <Row>

@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { Platform, Text, View } from 'react-native';
 import { Action, Field } from '@/components/Controls';
 import { Screen } from '@/components/Screen';
 import { useColors } from '@/stores/appearance';
 import { cloud } from '@/lib/cloud';
+import { authProblem } from './messages';
+import { useUser } from './user';
 
 export function Signup() {
   const c = useColors();
@@ -13,6 +15,15 @@ export function Signup() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [complete, setComplete] = useState(false);
+  // Signed in at once (no e-mail confirmation): the new session remounts the app, which drops this screen's state.
+  // A signed-in person has nothing to do here, so go on (the onboarding gate takes a new account from '/').
+  const signedIn = !!useUser();
+  useEffect(() => {
+    if (!signedIn) return;
+    // The navigator is remounting with the new session: navigate once it has settled.
+    const timer = setTimeout(() => router.replace('/'), 50);
+    return () => clearTimeout(timer);
+  }, [signedIn]);
   const validEmail = /^\S+@\S+\.\S+$/.test(email.trim());
   const disabled = busy || !validEmail || password.length < 8;
 
@@ -32,8 +43,7 @@ export function Signup() {
         ? '회원가입과 로그인이 완료되었습니다.'
         : '가입 요청이 완료되었습니다. 확인 이메일을 확인한 뒤 로그인하세요.');
     } catch (error) {
-      const detail = error instanceof Error ? error.message : '';
-      setMessage(detail ? `가입 실패: ${detail}` : '가입 요청을 처리하지 못했어요. 입력 내용과 연결을 확인하세요.');
+      setMessage('가입 실패: ' + authProblem(error));
     } finally {
       setBusy(false);
     }
@@ -52,8 +62,7 @@ export function Signup() {
       setComplete(true);
       setMessage('확인 메일을 다시 보냈습니다. 받은 편지함과 스팸함을 확인하세요.');
     } catch (error) {
-      const detail = error instanceof Error ? error.message : '';
-      setMessage(detail ? `메일 재전송 실패: ${detail}` : '확인 메일을 보내지 못했어요.');
+      setMessage('메일 재전송 실패: ' + authProblem(error));
     } finally {
       setBusy(false);
     }
