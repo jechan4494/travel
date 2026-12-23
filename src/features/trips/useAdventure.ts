@@ -5,6 +5,7 @@ import { ApiError, api, configured } from '@/services/api';
 import { enqueue, pending, read, remember } from '@/services/offline';
 import { useTripId } from '@/stores/selection';
 import type { Command, Operation, Outcome, Snapshot } from '@/types/adventure';
+import { useOpenedAt, waitingInterval } from './polling';
 import { queueable } from './retry';
 import { useTrips } from './useTrips';
 
@@ -22,6 +23,7 @@ export function useAdventure(explicit?: string) {
   const { id, trip: active, list } = useActive();
   const trip = explicit ? list.data?.find(t => t.id === explicit) : active;
   const client = useQueryClient();
+  const opened = useOpenedAt(trip?.id);
   const key = id + '-' + trip?.id;
   const queryKey = ['adventure', trip?.id];
   const query = useQuery({
@@ -32,9 +34,10 @@ export function useAdventure(explicit?: string) {
       return remember(key, data);
     },
     // Realtime pushes changes when it can; polling is the fallback so a partner joining, arriving or
-    // recording shows up without a reload. Faster while the invite is still waiting. Visible tab only.
-    refetchInterval: q => !q.state.data ? false : q.state.data.members.length < 2 ? 4000 : 15000,
-    refetchOnWindowFocus: 'always',
+    // recording shows up without a reload. Faster for a while when alone (invite waiting). Visible tab only.
+    refetchInterval: q => !q.state.data ? false : q.state.data.members.length < 2 ? waitingInterval(opened()) : 15000,
+    // Coming back to the app refetches once (Sync's AppState refresh joins this request, it does not restart it).
+    refetchOnWindowFocus: true,
   });
   const queue = useQuery({ queryKey: ['queue', key], queryFn: () => pending(key),
     initialData: () => pending(key), enabled: !!trip });

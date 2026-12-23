@@ -94,11 +94,13 @@ export async function updateBackground(changes: Partial<BackgroundConfig>) {
   const config = backgroundConfig();
   if (!config) return;
   const next = { ...config, ...changes };
-  remember(CONFIG, next);
-  if (changes.saver !== undefined && changes.saver !== config.saver && supported
-      && await Location.hasStartedLocationUpdatesAsync(TASK)) {
-    await Location.startLocationUpdatesAsync(TASK, options(next.saver));
+  if (changes.saver !== undefined && changes.saver !== config.saver && supported) {
+    // Restart with the new accuracy first; keep the old setting if that fails (e.g. permission now "while using").
+    try {
+      if (await Location.hasStartedLocationUpdatesAsync(TASK)) await Location.startLocationUpdatesAsync(TASK, options(next.saver));
+    } catch { return; }
   }
+  remember(CONFIG, next);
 }
 
 async function send(config: BackgroundConfig, sample: Sample) {
@@ -119,12 +121,16 @@ async function send(config: BackgroundConfig, sample: Sample) {
     return 'keep';
   }
   // Open maps move at once; the stored location is what late viewers and the "last seen" time use.
+  // channel() hands back the open map's own channel when the app is alive (same topic): use it, and only
+  // remove a channel this function created, or the map's live sharing would drop with every fix.
+  const topic = 'realtime:trip:' + config.trip;
+  const borrowed = cloud.getChannels().some(c => c.topic === topic);
   const channel = cloud.channel('trip:' + config.trip, { config: { private: true } });
   try {
     await cloud.realtime.setAuth(session.access_token);
     await channel.httpSend('pos', { user: config.user, pos: { lng: sample.lng, lat: sample.lat, acc: sample.accuracy, at: sample.at } },
       { timeout: 8000 });
-  } catch { /* The stored location is enough. */ } finally { void cloud.removeChannel(channel); }
+  } catch { /* The stored location is enough. */ } finally { if (!borrowed) void cloud.removeChannel(channel); }
   return 'sent';
 }
 

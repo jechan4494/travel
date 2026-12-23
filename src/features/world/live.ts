@@ -86,6 +86,8 @@ export function useLiveShare(trip: string | undefined, me: string, sharing: bool
   const trusted = useRef<Sample | null>(null);
   const [partners, setPartners] = useState<string[]>([]);
   const { generation, onStatus } = useResubscribe();
+  const sharingRef = useRef(sharing);
+  useEffect(() => { sharingRef.current = sharing; }, [sharing]);
   useEffect(() => {
     if (!cloud || !trip || !me) return;
     const db = cloud;
@@ -122,6 +124,12 @@ export function useLiveShare(trip: string | undefined, me: string, sharing: bool
       closed = true;
       clearInterval(sweep);
       channelRef.current = null;
+      // Leaving this trip's map (switching trips, signing out) while sharing: tell the others at once, so my
+      // character does not stand there "live" and frozen until it goes stale.
+      // Sent before the leave on the same socket, so it goes out first; removal is not delayed (a quick
+      // resubscribe on the same topic must not get this channel back).
+      if (sharingRef.current && channel.state === 'joined')
+        void channel.send({ type: 'broadcast', event: 'stop', payload: { user: me } }).catch(() => {});
       void db.removeChannel(channel);
     };
   }, [trip, me, stage, generation, onStatus]);

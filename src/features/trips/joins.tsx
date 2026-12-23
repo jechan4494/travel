@@ -5,6 +5,7 @@ import { notify } from '@/lib/dialog';
 import { ApiError, api, configured } from '@/services/api';
 import { useSelection } from '@/stores/selection';
 import type { Trip } from './model';
+import { useOpenedAt, waitingInterval } from './polling';
 
 /** A trip I asked to join and the owner has not answered yet. */
 export type MyRequest = { trip_id: string; name: string; created_at: string };
@@ -86,10 +87,11 @@ export function JoinWatcher() {
 
 /** Owner only: who is waiting to join this trip. Checked often while I have no partner yet. */
 export function useJoinRequests(trip: string | undefined, owner: boolean, alone: boolean) {
+  const opened = useOpenedAt(trip);
   return useQuery({
     queryKey: ['requests', trip], enabled: !!trip && owner && configured,
     queryFn: ({ signal }) => api<JoinRequest[]>('/trips/' + trip + '/requests', { signal }),
-    refetchInterval: alone ? 4000 : 20000,
+    refetchInterval: () => (alone ? waitingInterval(opened()) : 30000),
   });
 }
 
