@@ -29,11 +29,12 @@ function Small({ label, icon, onPress, tone = 'plain', disabled }: { label: stri
   tone?: 'plain' | 'pink' | 'mint'; disabled?: boolean }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
     style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, height: 38, paddingHorizontal: 12,
-      borderRadius: radius.pill, opacity: disabled ? 0.45 : pressed ? 0.85 : 1,
-      backgroundColor: tone === 'pink' ? color.primary : tone === 'mint' ? color.secondary : color.surface,
-      borderWidth: tone === 'plain' ? 1 : 0, borderColor: color.lineStrong })}>
-    {!!icon && <Icon name={icon} size={16} color={color.text} active={tone !== 'plain'} />}
-    <Text style={{ color: color.text, fontWeight: '800', fontSize: 13 }}>{label}</Text>
+      borderRadius: radius.md, opacity: disabled ? 0.45 : pressed ? 0.85 : 1,
+      backgroundColor: tone === 'pink' ? color.primary : tone === 'mint' ? color.primarySoft : color.sunken })}>
+    {!!icon && <Icon name={icon} size={16} color={tone === 'pink' ? color.onPrimary : tone === 'mint' ? color.primaryInk : color.text}
+      active={tone !== 'plain'} />}
+    <Text style={{ color: tone === 'pink' ? color.onPrimary : tone === 'mint' ? color.primaryInk : color.text, fontWeight: '700',
+      fontSize: 13 }}>{label}</Text>
   </Pressable>;
 }
 
@@ -141,7 +142,7 @@ function SignedOut() {
       : '로그인하면 친구 코드로 친구를 추가하고 함께 여행을 만들 수 있어요.'}</Text>
     <Pressable accessibilityRole="button" onPress={() => router.push('/settings')}
       style={{ minHeight: touch, borderRadius: radius.pill, backgroundColor: color.primary, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ color: color.text, fontWeight: '900' }}>로그인 · 회원가입</Text>
+      <Text style={{ color: color.onPrimary, fontWeight: '900' }}>로그인 · 회원가입</Text>
     </Pressable>
   </View>;
 }

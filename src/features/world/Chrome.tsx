@@ -36,7 +36,7 @@ export function TopBar({ top, trip, heroes, level, unread }: { top: number; trip
       maxWidth: 640, marginHorizontal: 'auto' }}>
       <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Press label={trip ? `여행 ${trip.name}, ${day}. 여행 바꾸기` : '여행 선택'} onPress={() => router.push('/trips')} scaleTo={0.97}
-          style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52,
+          style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, overflow: 'hidden',
             backgroundColor: color.surface, borderRadius: radius.lg, paddingLeft: 6, paddingRight: 12, paddingVertical: 6, ...shadow.float }}>
           {badge ? <View style={{ backgroundColor: phase === 'ACTIVE' || phase === 'PLANNING' ? color.primary : color.hold,
             borderRadius: radius.sm + 2, minWidth: 40, height: 40, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' }}>

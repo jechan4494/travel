@@ -82,7 +82,7 @@ function PixelSprite({ who, action, facing, scale = 0.6, onPress, shadow = true 
   const body = (
     <View style={{ width: size, height: size }}>
       {shadow && <View style={{ position: 'absolute', left: size * 0.3, width: size * 0.4, height: size * 0.07,
-        top: (BASELINE - 4) * scale, borderRadius: size, backgroundColor: 'rgba(60,40,60,0.28)' }} />}
+        top: (BASELINE - 4) * scale, borderRadius: size, backgroundColor: 'rgba(37,51,46,0.16)' }} />}
       <Animated.View style={{ width: size, height: size, overflow: 'hidden', transform: [...transform, { scaleX: c.flip ? -1 : 1 }] }}>
         <Image source={sheets[who]} resizeMode="stretch" fadeDuration={0}
           style={{ position: 'absolute', width: width * scale, height: height * scale,

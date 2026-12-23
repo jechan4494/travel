@@ -44,7 +44,7 @@ export function ProfilePhoto() {
         <Pressable accessibilityRole="button" disabled={busy} onPress={() => void pick()}
           style={{ paddingHorizontal: 14, height: 38, borderRadius: radius.pill, backgroundColor: color.primary, justifyContent: 'center',
             opacity: busy ? 0.5 : 1 }}>
-          <Text style={{ color: color.text, fontWeight: '800' }}>{busy ? '올리는 중…' : path ? '사진 변경' : '사진 선택'}</Text>
+          <Text style={{ color: color.onPrimary, fontWeight: '800' }}>{busy ? '올리는 중…' : path ? '사진 변경' : '사진 선택'}</Text>
         </Pressable>
         {!!path && <Pressable accessibilityRole="button" disabled={busy} onPress={() => confirmAction('프로필 사진을 지울까요?',
           '사진 파일도 함께 삭제돼요.', () => void (async () => {

@@ -163,7 +163,7 @@ function Replay() {
       style={{ flexDirection: 'row', gap: spacing.md, alignItems: 'center', minHeight: 44 }}>
       <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
         backgroundColor: i === index ? color.primary : i < index ? color.secondarySoft : color.line }}>
-        <Text style={{ color: color.text, fontWeight: '900', fontSize: 12 }}>{i + 1}</Text>
+        <Text style={{ color: i === index ? color.onPrimary : color.text, fontWeight: '800', fontSize: 12 }}>{i + 1}</Text>
       </View>
       <View style={{ flex: 1 }}>
         <Text numberOfLines={1} style={{ color: color.text, ...type.body, fontWeight: i === index ? '900' : '600' }}>{s.place.label || s.place.name}</Text>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, View, useWindowDimensions, type ScrollViewInstance, type TextInputProps,
+import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance, type TextInputProps,
   type ViewStyle } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Text, TextInput } from '@/components/Text';
@@ -41,9 +41,13 @@ export function Press({ children, onPress, disabled, style, label, role = 'butto
   const reduced = useReducedMotion();
   const scale = useSharedValue(1);
   const anim = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+  // Flex sizing belongs to the pressable box itself, or a shrinking button would overflow its row.
+  const flat = StyleSheet.flatten(style) ?? {};
+  const outer: ViewStyle = { flex: flat.flex, flexGrow: flat.flexGrow, flexShrink: flat.flexShrink, flexBasis: flat.flexBasis,
+    alignSelf: flat.alignSelf, minWidth: flat.flexShrink ? 0 : undefined };
   return (
     <Pressable accessibilityRole={role} accessibilityLabel={label} accessibilityState={{ disabled: !!disabled, selected }}
-      disabled={disabled} hitSlop={hitSlop}
+      disabled={disabled} hitSlop={hitSlop} style={outer}
       onPressIn={() => { if (!reduced) scale.set(withSpring(scaleTo, motion.press)); }}
       onPressOut={() => { scale.set(reduced ? 1 : withSpring(1, motion.press)); }}
       onPress={() => { if (haptic) tick(); onPress?.(); }}>

@@ -58,7 +58,7 @@ export default function Invite() {
       <Text style={{ color: color.text, ...type.body }}>초대를 받으려면 먼저 로그인하거나 가입해 주세요. 초대는 이 기기에 보관돼서 가입 후 바로 이어져요.</Text>
       <Pressable accessibilityRole="button" onPress={() => router.replace('/')} style={{ height: 52, borderRadius: radius.md,
         backgroundColor: color.primary, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ color: color.text, ...type.heading }}>로그인 / 가입하기</Text>
+        <Text style={{ color: color.onPrimary, ...type.heading }}>로그인 / 가입하기</Text>
       </Pressable>
 </Paper>
     </Screen>;
@@ -113,7 +113,7 @@ export default function Invite() {
           </Pressable>
           <Pressable accessibilityRole="button" disabled={busy} onPress={() => void accept()} style={{ flex: 2, height: 52,
             borderRadius: radius.md, backgroundColor: color.primary, alignItems: 'center', justifyContent: 'center', opacity: busy ? 0.5 : 1 }}>
-            <Text style={{ color: color.text, ...type.heading }}>{preview.data?.approval ? '참여 요청하기' : '참여하기'}</Text>
+            <Text style={{ color: color.onPrimary, ...type.heading }}>{preview.data?.approval ? '참여 요청하기' : '참여하기'}</Text>
           </Pressable>
         </View>}
         {preview.data?.approval && <Text style={{ color: color.muted, ...type.caption }}>이 여행은 여행장이 승인해야 들어갈 수 있어요.</Text>}

@@ -36,7 +36,7 @@ export default function Scan() {
         <Text style={{ color: color.text, ...type.body }}>친구나 여행 초대 QR을 찍으려면 카메라를 허용해 주세요. 사진은 저장하지 않아요.</Text>
         <Pressable accessibilityRole="button" onPress={() => void ask()} style={{ height: 52, borderRadius: radius.md,
           backgroundColor: color.primary, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: color.text, ...type.heading }}>카메라 허용</Text>
+          <Text style={{ color: color.onPrimary, ...type.heading }}>카메라 허용</Text>
         </Pressable>
       </View> : <View style={{ height: 320, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: '#000' }}>
         <CameraView style={{ flex: 1 }} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
@@ -49,7 +49,7 @@ export default function Scan() {
             borderWidth: 1, borderColor: color.lineStrong, paddingHorizontal: 12, color: color.text, backgroundColor: color.surface }} />
         <Pressable accessibilityRole="button" onPress={() => use(typed)} style={{ paddingHorizontal: 16, borderRadius: radius.md,
           backgroundColor: color.primary, justifyContent: 'center' }}>
-          <Text style={{ color: color.text, fontWeight: '900' }}>확인</Text>
+          <Text style={{ color: color.onPrimary, fontWeight: '900' }}>확인</Text>
         </Pressable>
       </View>
       {!!problem && <Text accessibilityRole="alert" style={{ color: color.primaryInk }}>{problem}</Text>}
