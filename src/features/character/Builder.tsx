@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { CharacterSprite } from '@/features/world/CharacterSprite';
 import { color, radius, spacing, type } from '@/theme/tokens';
@@ -19,25 +20,36 @@ const groups: { title: string; slots: { slot: Slot; label: string }[] }[] = [
 ];
 const tick = () => void Haptics.selectionAsync().catch(() => {});
 
-/** Live preview that can idle or walk, with the name tag as others will see it. */
-export function Preview({ look, name, size = 1.3 }: { look: Look; name?: string; size?: number }) {
+/** Live preview that can idle or walk, with the name tag as others will see it. Tap the character and it reacts. */
+export function Preview({ look, name, size = 1.3, cheer }: { look: Look; name?: string; size?: number; cheer?: boolean }) {
   const [action, setAction] = useState<ChibiAction>('idle');
+  const [poke, setPoke] = useState<ChibiAction | null>(null);
   const accent = look.accent ?? accents[0]!;
+  const react = () => {
+    tick();
+    const next: ChibiAction = poke === 'jump' ? 'celebrate' : 'jump';
+    setPoke(next);
+    setTimeout(() => setPoke(null), 1100);
+  };
   return (
-    <View style={{ alignItems: 'center', gap: 6 }}>
-      <View style={{ backgroundColor: color.accentSoft, borderRadius: radius.xl, paddingHorizontal: spacing.xl, paddingTop: spacing.md,
-        alignItems: 'center', width: '100%' }}>
-        <CharacterSprite who={look.base === 'girl' ? 'girl' : 'boy'} look={look} action={action} facing="right" scale={size} />
-        {!!name && <Text style={{ marginTop: -6, marginBottom: spacing.sm, color: color.text, fontFamily: 'Jua', fontSize: 14,
-          backgroundColor: color.surface, borderWidth: 2, borderColor: accent, borderRadius: 9, paddingHorizontal: 8, overflow: 'hidden' }}>
-          {name}</Text>}
-      </View>
-      <View style={{ flexDirection: 'row', gap: 6 }}>
-        {(['idle', 'walk', 'jump', 'celebrate'] as const).map(a => <Pressable key={a} accessibilityRole="button"
+    <View style={{ alignItems: 'center', gap: spacing.sm }}>
+      <Pressable accessibilityRole="button" accessibilityLabel="캐릭터 쓰다듬기" onPress={react}
+        style={{ backgroundColor: color.primarySoft, borderRadius: radius.xl, paddingHorizontal: spacing.xl, paddingTop: spacing.lg,
+          alignItems: 'center', width: '100%', overflow: 'hidden' }}>
+        <View style={{ position: 'absolute', bottom: -60, width: 300, height: 120, borderRadius: 150, backgroundColor: '#CDEBDB' }} />
+        <CharacterSprite who={look.base === 'girl' ? 'girl' : 'boy'} look={look} action={cheer ? 'celebrate' : poke ?? action} facing="right" scale={size} />
+        {!!name && <View style={{ marginTop: -6, marginBottom: spacing.md, flexDirection: 'row', alignItems: 'center', gap: 5,
+          backgroundColor: color.surface, borderRadius: 10, paddingHorizontal: 10, height: 26 }}>
+          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: accent }} />
+          <Text style={{ color: color.text, fontSize: 13, fontWeight: '700' }}>{name}</Text>
+        </View>}
+      </Pressable>
+      <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: 4, padding: 4, borderRadius: radius.md, backgroundColor: color.sunken }}>
+        {(['idle', 'walk', 'jump', 'celebrate'] as const).map(a => <Pressable key={a} accessibilityRole="tab"
           accessibilityState={{ selected: action === a }} onPress={() => setAction(a)}
-          style={{ paddingHorizontal: 12, height: 34, borderRadius: radius.pill, justifyContent: 'center',
-            backgroundColor: action === a ? color.secondary : color.surface, borderWidth: 1, borderColor: color.line }}>
-          <Text style={{ color: color.text, fontWeight: '800', fontSize: 13 }}>
+          style={{ paddingHorizontal: 14, height: 34, borderRadius: radius.sm, justifyContent: 'center',
+            backgroundColor: action === a ? color.surface : 'transparent' }}>
+          <Text style={{ color: action === a ? color.text : color.muted, fontWeight: '700', fontSize: 13 }}>
             {{ idle: '가만히', walk: '걷기', jump: '점프', celebrate: '환호' }[a]}</Text>
         </Pressable>)}
       </View>
@@ -47,9 +59,10 @@ export function Preview({ look, name, size = 1.3 }: { look: Look; name?: string;
 
 function Swatch({ hex, on, label, onPress }: { hex: string; on: boolean; label: string; onPress: () => void }) {
   return <Pressable accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: on }} onPress={onPress}
-    style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: hex, borderWidth: on ? 3 : 1.5,
-      borderColor: on ? color.text : color.line, alignItems: 'center', justifyContent: 'center' }}>
-    {on && <Icon name="check" size={16} color={color.text} active />}
+    style={{ width: 40, height: 40, borderRadius: 14, backgroundColor: hex, borderWidth: on ? 3 : 1,
+      borderColor: on ? color.primary : 'rgba(0,0,0,0.08)', alignItems: 'center', justifyContent: 'center' }}>
+    {on && <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name="check" size={12} color={color.primaryInk} active /></View>}
   </Pressable>;
 }
 
@@ -59,10 +72,10 @@ function Thumb({ look, slot, id, on, label, onPress }: { look: Look; slot: Slot;
   const xml = characterSvg({ ...complete(look), [slot]: id }, { shadow: false });
   const box = slot === 'shoes' || slot === 'bottom' ? '24 70 80 50' : slot === 'top' || slot === 'bag' ? '20 52 88 64' : '20 0 88 88';
   return <Pressable accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: on }} onPress={onPress}
-    style={{ width: 72, alignItems: 'center', gap: 2, padding: 4, borderRadius: radius.md, borderWidth: on ? 2.5 : 1,
-      borderColor: on ? color.primary : color.line, backgroundColor: on ? color.primarySoft : color.surface }}>
+    style={{ width: 74, alignItems: 'center', gap: 2, padding: 5, borderRadius: radius.md, borderWidth: 2,
+      borderColor: on ? color.primary : 'transparent', backgroundColor: on ? color.primarySoft : color.surface }}>
     <SvgXml xml={xml.replace('viewBox="0 0 128 128"', `viewBox="${box}"`)} width={60} height={48} />
-    <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '800', color: color.text }}>{label}</Text>
+    <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '700', color: on ? color.primaryInk : color.muted }}>{label}</Text>
   </Pressable>;
 }
 
@@ -70,24 +83,33 @@ function Thumb({ look, slot, id, on, label, onPress }: { look: Look; slot: Slot;
  * Character editor. Presets on top (the two pixel characters and the layered one), then every part of the
  * layered character with a live preview. Gender is never used here: any look suits anyone.
  */
-export function Builder({ look, onChange, name }: { look: Look; onChange: (look: Look) => void; name?: string }) {
+export function Builder({ look, onChange, name, cheer }: { look: Look; onChange: (look: Look) => void; name?: string; cheer?: boolean }) {
   const [group, setGroup] = useState(0);
+  const [history, setHistory] = useState<Look[]>([]);
   const chibi = look.base === 'chibi';
   const full = complete(look);
-  const set = (slot: Slot, id: string) => { tick(); onChange({ ...full, ...look, base: 'chibi', [slot]: id }); };
+  // Every change remembers the look before it, so a regretted tap is one undo away.
+  const change = (next: Look) => { setHistory(h => [...h.slice(-19), look]); onChange(next); };
+  const set = (slot: Slot, id: string) => { tick(); change({ ...full, ...look, base: 'chibi', [slot]: id }); };
+  const undo = () => { const prev = history[history.length - 1]; if (!prev) return; tick(); setHistory(h => h.slice(0, -1)); onChange(prev); };
   return (
     <View style={{ gap: spacing.lg }}>
-      <Preview look={look} name={name} />
+      <Preview look={look} name={name} cheer={cheer} />
       <View style={{ flexDirection: 'row', gap: spacing.sm, justifyContent: 'center', flexWrap: 'wrap' }}>
-        <Pressable accessibilityRole="button" onPress={() => { tick(); onChange(randomLook(look)); }}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 14, borderRadius: radius.pill,
-            backgroundColor: color.accent }}>
-          <Icon name="shuffle" size={18} color={color.text} active /><Text style={{ fontWeight: '900', color: color.text }}>랜덤 코디</Text>
+        <Pressable accessibilityRole="button" onPress={() => { tick(); change(randomLook(look)); }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 42, paddingHorizontal: 16, borderRadius: radius.md,
+            backgroundColor: color.accent, borderBottomWidth: 3, borderBottomColor: '#E0B24F' }}>
+          <Icon name="shuffle" size={18} color={color.accentInk} active /><Text style={{ fontWeight: '800', color: color.accentInk }}>랜덤 코디</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => { tick(); onChange({ base: 'chibi', accent: look.accent }); }}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 14, borderRadius: radius.pill,
-            backgroundColor: color.surface, borderWidth: 1, borderColor: color.lineStrong }}>
-          <Icon name="undo" size={18} color={color.text} /><Text style={{ fontWeight: '800', color: color.text }}>초기화</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="되돌리기" disabled={!history.length} onPress={undo}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 42, paddingHorizontal: 14, borderRadius: radius.md,
+            backgroundColor: color.sunken, opacity: history.length ? 1 : 0.4 }}>
+          <Icon name="undo" size={18} color={color.text} /><Text style={{ fontWeight: '700', color: color.text }}>되돌리기</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={() => { tick(); change({ base: 'chibi', accent: look.accent }); }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 42, paddingHorizontal: 14, borderRadius: radius.md,
+            backgroundColor: color.sunken }}>
+          <Text style={{ fontWeight: '700', color: color.muted }}>초기화</Text>
         </Pressable>
       </View>
 
@@ -98,9 +120,9 @@ export function Builder({ look, onChange, name }: { look: Look; onChange: (look:
             const on = look.base === b.id;
             const preview: Look = b.id === 'chibi' ? { ...full, base: 'chibi' } : { base: b.id as 'boy' | 'girl' };
             return <Pressable key={b.id} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={b.label}
-              onPress={() => { tick(); onChange(b.id === 'chibi' ? { ...full, base: 'chibi', accent: look.accent } : { base: b.id as 'boy' | 'girl', accent: look.accent }); }}
-              style={{ flex: 1, alignItems: 'center', padding: spacing.sm, borderRadius: radius.lg, borderWidth: on ? 2.5 : 1,
-                borderColor: on ? color.primary : color.line, backgroundColor: on ? color.primarySoft : color.surface }}>
+              onPress={() => { tick(); change(b.id === 'chibi' ? { ...full, base: 'chibi', accent: look.accent } : { base: b.id as 'boy' | 'girl', accent: look.accent }); }}
+              style={{ flex: 1, alignItems: 'center', padding: spacing.sm, borderRadius: radius.lg, borderWidth: 2,
+                borderColor: on ? color.primary : 'transparent', backgroundColor: on ? color.primarySoft : color.surface }}>
               {b.id === 'chibi' ? <ChibiFace look={preview} size={56} />
                 : <CharacterSprite who={b.id as 'boy' | 'girl'} action="idle" facing="front" scale={0.44} shadow={false} />}
               <Text style={{ fontSize: 12, fontWeight: '800', color: color.text }}>{b.id === 'chibi' ? '직접 꾸미기' : b.label}</Text>
@@ -114,17 +136,16 @@ export function Builder({ look, onChange, name }: { look: Look; onChange: (look:
         <Text style={{ color: color.text, ...type.heading }}>이름표 색</Text>
         <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
           {accents.map(a => <Swatch key={a} hex={a} label={'이름표 ' + a} on={(look.accent ?? accents[0]) === a}
-            onPress={() => { tick(); onChange({ ...look, accent: a }); }} />)}
+            onPress={() => { tick(); change({ ...look, accent: a }); }} />)}
         </View>
       </View>
 
       {chibi && <>
-        <View accessibilityRole="tablist" style={{ flexDirection: 'row', backgroundColor: color.surface, borderRadius: radius.pill, padding: 4,
-          borderWidth: 1, borderColor: color.line }}>
+        <View accessibilityRole="tablist" style={{ flexDirection: 'row', backgroundColor: color.sunken, borderRadius: radius.md, padding: 4 }}>
           {groups.map((g, i) => <Pressable key={g.title} accessibilityRole="tab" accessibilityState={{ selected: group === i }}
-            onPress={() => setGroup(i)} style={{ flex: 1, height: 38, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
-              backgroundColor: group === i ? color.primary : 'transparent' }}>
-            <Text style={{ fontWeight: '900', color: color.text }}>{g.title}</Text>
+            onPress={() => setGroup(i)} style={{ flex: 1, height: 38, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center',
+              backgroundColor: group === i ? color.surface : 'transparent' }}>
+            <Text style={{ fontWeight: '700', color: group === i ? color.text : color.muted }}>{g.title}</Text>
           </Pressable>)}
         </View>
         {groups[group]!.slots.map(({ slot, label }) => <View key={slot} style={{ gap: spacing.xs }}>

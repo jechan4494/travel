@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
-import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { Account } from '@/features/auth/Account';
 import { pendingInvite } from '@/features/trips/invite';

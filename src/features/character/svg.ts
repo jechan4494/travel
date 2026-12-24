@@ -103,13 +103,15 @@ export function characterSvg(look: Look | null | undefined, options: SvgOptions 
   // Face.
   const eye = (x: number) => `<ellipse cx="${x}" cy="55" rx="3.6" ry="4.4" fill="${INK}"/><circle cx="${x + 1.2}" cy="53.4" r="1.3" fill="#FFFFFF"/>`;
   const closed = (x: number, up = true) => `<path d="M${x - 4} 55 Q${x} ${up ? 51 : 59} ${x + 4} 55" fill="none" ${W}/>`;
+  // Open eyes sit in their own group so the map can make them blink now and then (CSS on .tqx-eyes).
+  const blinking = (svg: string) => `<g${cls('tqx-eyes')}>${svg}</g>`;
   switch (l.face) {
     case 'grin': parts.push(closed(52), closed(76), `<path d="M57 63 Q64 72 71 63 Z" fill="#E86A6A" ${W}/>`); break;
-    case 'wink': parts.push(eye(52), closed(76), `<path d="M59 64 Q64 68 69 64" fill="none" ${W}/>`); break;
+    case 'wink': parts.push(blinking(eye(52)), closed(76), `<path d="M59 64 Q64 68 69 64" fill="none" ${W}/>`); break;
     case 'calm': parts.push(`<path d="M48 55 L56 55 M72 55 L80 55" ${W}/>`, `<path d="M60 65 L68 65" ${W}/>`); break;
     case 'sleepy': parts.push(closed(52, false), closed(76, false), `<ellipse cx="64" cy="66" rx="2.5" ry="2" fill="${INK}"/>`); break;
-    case 'surprised': parts.push(eye(52), eye(76), `<ellipse cx="64" cy="66" rx="3.4" ry="4.2" fill="#E86A6A" ${W}/>`); break;
-    default: parts.push(eye(52), eye(76), `<path d="M59 63 Q64 68 69 63" fill="none" ${W}/>`);
+    case 'surprised': parts.push(blinking(eye(52) + eye(76)), `<ellipse cx="64" cy="66" rx="3.4" ry="4.2" fill="#E86A6A" ${W}/>`); break;
+    default: parts.push(blinking(eye(52) + eye(76)), `<path d="M59 63 Q64 68 69 63" fill="none" ${W}/>`);
   }
   if (pose === 'cheer' && l.face !== 'grin') parts.push(`<path d="M59 64 Q64 70 69 64" fill="none" ${W}/>`);
   const blush = l.accessory === 'blush' ? 0.75 : 0.35;

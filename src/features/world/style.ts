@@ -13,27 +13,32 @@ export const poiCategory = ['match', ['get', 'class'],
     'viewpoint', 'aquarium', 'theme_park', 'park'], 'sight',
   'shop'];
 
-/** Warm paper map: quiet ground and blocks so pins, routes and the couple stay the loudest things. */
+/** Cream journal map: quiet ground, soft greens and pale roads so pins, routes and the characters stay the loudest things. */
 const day = {
-  bg: '#FBF4EA', residential: '#F6EDE1', busy: '#FBE9E2', wood: '#CDE7C1', grass: '#DDEFD3', park: '#D2EBC6',
-  water: '#BFE5DE', shore: '#9AD3C8', waterway: '#AEDDD5', path: '#E6D1AE', casing: '#E8DACA',
-  highway: '#FFD99E', primary: '#FFEBC9', street: '#FFFFFF', rail: '#D6CFDF', flat: '#F0E3D4', flatEdge: '#E1D0BD',
-  blocks: ['#F3E3D3', '#F6E8CC', '#E4EDEE', '#EFE3DC', '#E3EEDD'], blockOpacity: 0.92,
-  waterText: '#3E8E81', waterHalo: '#E8F6F3', roadText: '#7A6B5F', halo: '#FFFFFF', poiText: '#4A4C57',
-  placeText: '#4A4C57', placeHalo: '#FFF9F1', treeOpacity: 0.85,
+  bg: '#F6F0E2', residential: '#F3EBDB', busy: '#F7E8DC', wood: '#C9E5BD', grass: '#D7EDCB', park: '#CBE6BE',
+  water: '#B5DFD9', shore: '#97CFC5', waterway: '#A9D9D1', path: '#E2CFAE', casing: '#E6D9C5',
+  highway: '#FFE0A8', primary: '#FFF0D2', street: '#FFFFFF', rail: '#D4D0C8', flat: '#EFE4D3', flatEdge: '#E1D3BE',
+  blocks: ['#F1E4CF', '#F4E9D9', '#E5EEE3', '#EFE6DA', '#E9EBDD'], blockOpacity: 0.9,
+  waterText: '#3D8579', waterHalo: '#E6F4F1', roadText: '#7D7264', halo: '#FFFFFF', poiText: '#4E5A54',
+  placeText: '#4E5A54', placeHalo: '#FFFAF2', treeOpacity: 0.8,
 };
-/** Evening: a soft twilight rather than a dark mode, so labels and pins stay readable. */
+/** Evening: a deep forest dusk (no purple) with warm road light, so the cream cards and characters still pop. */
 const night: typeof day = {
-  bg: '#474B66', residential: '#4E5270', busy: '#56506F', wood: '#46685F', grass: '#4B6B63', park: '#476C60',
-  water: '#3F6589', shore: '#5A82A8', waterway: '#4C7399', path: '#7D7598', casing: '#3D405A',
-  highway: '#F4C67F', primary: '#EAD49A', street: '#7F84A8', rail: '#8B80AE', flat: '#555A78', flatEdge: '#474B68',
-  blocks: ['#6E6A8E', '#7C7468', '#5F7B98', '#706A98', '#5F8279'], blockOpacity: 0.88,
-  waterText: '#CFE2F7', waterHalo: '#3F6589', roadText: '#E3E0F2', halo: '#474B66', poiText: '#F5F1FF',
-  placeText: '#FFE7AE', placeHalo: '#474B66', treeOpacity: 0.5,
+  bg: '#3A4C46', residential: '#3F524B', busy: '#44554E', wood: '#3A6252', grass: '#3F6656', park: '#3D6454',
+  water: '#335B69', shore: '#4A7686', waterway: '#3E6878', path: '#6A7D71', casing: '#33443E',
+  highway: '#E9C27C', primary: '#D2BC92', street: '#5C7068', rail: '#6B7A74', flat: '#475A53', flatEdge: '#40524B',
+  blocks: ['#4C5F57', '#52615A', '#4A5D58', '#505C53', '#4E605A'], blockOpacity: 0.62,
+  waterText: '#CBE6EC', waterHalo: '#335B69', roadText: '#E3EAE5', halo: '#3A4C46', poiText: '#F4F1EA',
+  placeText: '#FFE3B0', placeHalo: '#3A4C46', treeOpacity: 0.4,
 };
 export type WorldTime = 'day' | 'night';
 /** Evening runs 19:00 to 06:00 local time. */
-export const worldTime = (hour = new Date().getHours()): WorldTime => hour >= 19 || hour < 6 ? 'night' : 'day';
+export const worldTime = (hour = new Date().getHours()): WorldTime => {
+  // Web previews can pin the look with ?time=day or ?time=night (design review and screenshots).
+  const pinned = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('time') : null;
+  if (pinned === 'day' || pinned === 'night') return pinned;
+  return hour >= 19 || hour < 6 ? 'night' : 'day';
+};
 
 export function worldStyle(time: WorldTime = 'day') {
   const c = time === 'night' ? night : day;
@@ -91,9 +96,9 @@ export function worldStyle(time: WorldTime = 'day') {
         paint: {
           'fill-extrusion-color': ['match', ['%', ['round', ['to-number', ['get', 'render_height'], 6]], 5],
             0, c.blocks[0]!, 1, c.blocks[1]!, 2, c.blocks[2]!, 3, c.blocks[3]!, c.blocks[4]!],
-          // Squash real heights so towers read as toy blocks.
-          'fill-extrusion-height': ['min', 40, ['*', 0.55, ['to-number', ['get', 'render_height'], 6]]],
-          'fill-extrusion-base': ['min', 39, ['*', 0.55, ['to-number', ['get', 'render_min_height'], 0]]],
+          // Squash real heights so towers read as low toy blocks that never hide the characters.
+          'fill-extrusion-height': ['min', 24, ['*', 0.36, ['to-number', ['get', 'render_height'], 6]]],
+          'fill-extrusion-base': ['min', 23, ['*', 0.36, ['to-number', ['get', 'render_min_height'], 0]]],
           'fill-extrusion-opacity': c.blockOpacity,
         } },
       { id: 'water-label', type: 'symbol', source: 'osm', 'source-layer': 'water_name',
@@ -121,11 +126,11 @@ export function worldStyle(time: WorldTime = 'day') {
           'text-opacity': 0.85 } },
       { id: 'place-label', type: 'symbol', source: 'osm', 'source-layer': 'place',
         // City and district names orient at a distance; block names ("…2丁目") only add noise up close.
-        filter: ['any', ['in', ['get', 'class'], ['literal', ['city', 'town', 'village']]],
+        filter: ['any', ['all', ['in', ['get', 'class'], ['literal', ['city', 'town', 'village']]], ['<', ['zoom'], 15]],
           ['all', ['==', ['get', 'class'], 'suburb'], ['<', ['zoom'], 16]],
           ['all', ['in', ['get', 'class'], ['literal', ['quarter', 'neighbourhood']]], ['<', ['zoom'], 15]]],
         layout: { 'text-field': name, 'text-font': ['Noto Sans Bold'], 'text-max-width': 8,
-          'text-size': ['match', ['get', 'class'], ['city', 'town'], 18, 13], 'text-letter-spacing': 0.05 },
+          'text-size': ['match', ['get', 'class'], ['city', 'town'], 16, 12], 'text-letter-spacing': 0.04 },
         paint: { 'text-color': c.placeText, 'text-halo-color': c.placeHalo, 'text-halo-width': 2.2 } },
     ],
   };

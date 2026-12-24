@@ -1,7 +1,7 @@
 // QR codes as SVG markup (rendered with react-native-svg on phones and the web). No React, so tests load it.
 import qrcode from 'qrcode-generator';
 
-export function qrSvg(text: string, size = 220, ink = '#292B35') {
+export function qrSvg(text: string, size = 220, ink = '#25332E') {
   const qr = qrcode(0, 'M');
   qr.addData(text);
   qr.make();

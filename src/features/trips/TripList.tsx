@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Screen } from '@/components/Screen';
 import { Action } from '@/components/Controls';
 import { Landscape } from '@/components/Landscape';

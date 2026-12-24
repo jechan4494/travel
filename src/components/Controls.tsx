@@ -1,4 +1,5 @@
-import { Pressable, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { Pressable, View, type TextInputProps } from 'react-native';
+import { Text, TextInput } from '@/components/Text';
 import { useColors } from '@/stores/appearance';
 
 export function Action({ title, onPress, disabled, secondary }: {

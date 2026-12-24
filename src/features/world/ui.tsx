@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions, type ScrollViewInstance,
-  type TextInputProps, type ViewStyle } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance, type TextInputProps,
+  type ViewStyle } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { Text, TextInput } from '@/components/Text';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming }
   from 'react-native-reanimated';
@@ -10,57 +12,83 @@ import { color, motion, radius, shadow, spacing, touch, type } from '@/theme/tok
 /** Older names kept so every panel picks up the new palette. */
 export const g = {
   cream: color.bg, paper: color.surface, ink: color.text, soft: color.muted, line: color.line,
-  pink: color.primary, pinkSoft: color.primarySoft, mint: color.secondary, mintSoft: color.secondarySoft,
+  pink: color.primary, pinkSoft: color.primarySoft, mint: color.primary, mintSoft: color.primarySoft,
   sky: color.gps, skySoft: '#E3EEF9', butter: color.accent, butterSoft: color.accentSoft,
   lilac: color.secondaryInk, lilacSoft: color.secondarySoft, shadow: color.lineStrong,
 };
-/** Rounded Korean display font (OFL, loaded in app/_layout.tsx). */
+/** Rounded Korean game font (OFL, loaded in app/_layout.tsx): only for levels, XP and rewards. */
 export const font = 'Jua';
 export type Tone = 'pink' | 'mint' | 'sky' | 'butter' | 'lilac' | 'plain';
 
-const tones: Record<Tone, { bg: string; fg: string; border?: string }> = {
-  // Dark ink on the brand fills: 5.5:1 on coral and 6.2:1 on teal (white would be 2.6:1 and 2.3:1).
-  pink: { bg: color.primary, fg: color.text },
-  mint: { bg: color.secondary, fg: color.text },
-  sky: { bg: color.secondarySoft, fg: color.secondaryInk },
-  butter: { bg: color.accent, fg: color.text },
-  lilac: { bg: color.primarySoft, fg: color.primaryInk },
-  plain: { bg: color.surface, fg: color.text, border: color.lineStrong },
+// One filled button per screen (pink = primary green, white text 5.3:1); everything else is a soft fill without borders.
+const tones: Record<Tone, { bg: string; fg: string; edge?: string }> = {
+  pink: { bg: color.primary, fg: color.onPrimary, edge: color.primaryInk },
+  mint: { bg: color.primarySoft, fg: color.primaryInk },
+  sky: { bg: color.sunken, fg: color.text },
+  butter: { bg: color.accent, fg: color.text, edge: '#E9B949' },
+  lilac: { bg: color.secondarySoft, fg: color.secondaryInk },
+  plain: { bg: color.sunken, fg: color.text },
 };
+
+/** A light tick on touch for native builds (the web has no haptics). */
+export const tick = () => { if (Platform.OS !== 'web') void Haptics.selectionAsync().catch(() => {}); };
+
+/** Squeezes a little while pressed and springs back: the one press feel shared by buttons, chips and cards. */
+export function Press({ children, onPress, disabled, style, label, role = 'button', selected, haptic = true, hitSlop, scaleTo = 0.96 }: {
+  children: ReactNode; onPress?: () => void; disabled?: boolean; style?: ViewStyle | ViewStyle[]; label?: string;
+  role?: 'button' | 'tab' | 'link'; selected?: boolean; haptic?: boolean; hitSlop?: number; scaleTo?: number;
+}) {
+  const reduced = useReducedMotion();
+  const scale = useSharedValue(1);
+  const anim = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+  // Flex sizing belongs to the pressable box itself, or a shrinking button would overflow its row.
+  const flat = StyleSheet.flatten(style) ?? {};
+  const outer: ViewStyle = { flex: flat.flex, flexGrow: flat.flexGrow, flexShrink: flat.flexShrink, flexBasis: flat.flexBasis,
+    alignSelf: flat.alignSelf, minWidth: flat.flexShrink ? 0 : undefined };
+  return (
+    <Pressable accessibilityRole={role} accessibilityLabel={label} accessibilityState={{ disabled: !!disabled, selected }}
+      disabled={disabled} hitSlop={hitSlop} style={outer}
+      onPressIn={() => { if (!reduced) scale.set(withSpring(scaleTo, motion.press)); }}
+      onPressOut={() => { scale.set(reduced ? 1 : withSpring(1, motion.press)); }}
+      onPress={() => { if (haptic) tick(); onPress?.(); }}>
+      <Animated.View style={[style as ViewStyle, anim]}>{children}</Animated.View>
+    </Pressable>
+  );
+}
 
 export function Btn({ label, onPress, tone = 'pink', disabled, small, grow, icon }: {
   label: string; onPress: () => void; tone?: Tone; disabled?: boolean; small?: boolean; grow?: boolean; icon?: string;
 }) {
   const t = tones[tone];
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }}
-      disabled={disabled} onPress={onPress} hitSlop={small ? 6 : 0}
-      style={({ pressed }) => ({ flexGrow: grow ? 1 : 0, flexBasis: grow ? 0 : 'auto', opacity: disabled ? 0.42 : 1,
-        transform: [{ scale: pressed ? 0.97 : 1 }] })}>
-      <View style={{ backgroundColor: t.bg, borderRadius: radius.md, borderWidth: t.border ? 1 : 0, borderColor: t.border,
-        minHeight: small ? 36 : touch + 4, paddingHorizontal: small ? spacing.md : spacing.lg,
-        flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs }}>
+    <View style={{ flexGrow: grow ? 1 : 0, flexBasis: grow ? 0 : 'auto', opacity: disabled ? 0.42 : 1 }}>
+      <Press label={label} disabled={disabled} onPress={onPress} hitSlop={small ? 6 : 0}
+        style={{ backgroundColor: t.bg, borderRadius: small ? radius.sm + 2 : radius.md,
+          minHeight: small ? 38 : touch + 6, paddingHorizontal: small ? spacing.md : spacing.lg,
+          // A low "lip" under the filled buttons makes them read as pressable game buttons without a shadow.
+          borderBottomWidth: t.edge && !small ? 3 : 0, borderBottomColor: t.edge,
+          flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs }}>
         {icon && <Icon name={icon} color={t.fg} size={small ? 16 : 19} />}
-        <Text numberOfLines={1} style={{ color: t.fg, fontSize: small ? 13 : 15, fontWeight: '800' }}>{label}</Text>
-      </View>
-    </Pressable>
+        <Text numberOfLines={1} style={{ color: t.fg, fontSize: small ? 13 : 15, fontWeight: '700', letterSpacing: -0.2 }}>{label}</Text>
+      </Press>
+    </View>
   );
 }
 
-/** Round floating map control. */
+/** Rounded-square floating map control. */
 export function MapButton({ icon, label, onPress, active, badge }: {
   icon: string; label: string; onPress: () => void; active?: boolean; badge?: string;
 }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!active }}
-      onPress={onPress} style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.92 : 1 }] })}>
-      <View style={{ width: touch, height: touch, borderRadius: touch / 2, alignItems: 'center', justifyContent: 'center',
-        backgroundColor: active ? color.secondary : color.surface, ...shadow.float }}>
-        <Icon name={icon} color={color.text} size={22} active={active} />
-      </View>
-      {!!badge && <Text style={{ position: 'absolute', top: -6, right: -10, backgroundColor: color.text, color: '#FFF',
-        fontSize: 10, fontWeight: '800', borderRadius: 8, paddingHorizontal: 5, overflow: 'hidden' }}>{badge}</Text>}
-    </Pressable>
+    <View>
+      <Press label={label} selected={!!active} onPress={onPress} scaleTo={0.9}
+        style={{ width: touch + 2, height: touch + 2, borderRadius: radius.md + 2, alignItems: 'center', justifyContent: 'center',
+          backgroundColor: active ? color.primary : color.surface, ...shadow.float }}>
+        <Icon name={icon} color={active ? color.onPrimary : color.text} size={22} active={active} />
+      </Press>
+      {!!badge && <Text pointerEvents="none" style={{ position: 'absolute', top: -7, right: -8, backgroundColor: color.text, color: '#FFF',
+        fontSize: 10, fontWeight: '800', borderRadius: 8, paddingHorizontal: 5, paddingVertical: 1, overflow: 'hidden' }}>{badge}</Text>}
+    </View>
   );
 }
 
@@ -73,41 +101,58 @@ export function Fab({ label, onPress, active, icon = 'sparkle' }: { emoji?: stri
 export function Chip({ label, active, onPress, icon, tone }: { label: string; active?: boolean; onPress: () => void;
   icon?: string; tone?: Tone }) {
   const on = tone === 'butter' ? color.accent : color.text;
+  const fg = active && tone !== 'butter' ? '#FFFFFF' : active ? color.text : color.muted;
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: !!active }} onPress={onPress} hitSlop={4}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 36,
-        backgroundColor: active ? on : color.surface, borderColor: active ? on : color.lineStrong, borderWidth: 1,
-        borderRadius: radius.pill, paddingHorizontal: spacing.md, opacity: pressed ? 0.8 : 1 })}>
-      {icon && <Icon name={icon} size={15} color={active && tone !== 'butter' ? '#FFFFFF' : color.text} />}
-      <Text numberOfLines={1} style={{ color: active && tone !== 'butter' ? '#FFFFFF' : color.text, fontSize: 13, fontWeight: '700' }}>
+    <Press label={label} selected={!!active} onPress={onPress} hitSlop={4} scaleTo={0.94}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 36,
+        backgroundColor: active ? on : color.sunken, borderRadius: radius.sm + 2, paddingHorizontal: spacing.md }}>
+      {icon && <Icon name={icon} size={15} color={active ? fg : color.text} />}
+      <Text numberOfLines={1} style={{ color: active ? fg : color.text, fontSize: 13, fontWeight: active ? '700' : '600' }}>
         {label}</Text>
-    </Pressable>
+    </Press>
   );
 }
 
 /** Small status label. */
 export function Pill({ label, tone = 'muted', icon }: { label: string; tone?: 'muted' | 'secondary' | 'accent' | 'primary' | 'hold';
   icon?: string }) {
-  const c = { muted: [color.bg, color.muted], secondary: [color.secondarySoft, color.secondaryInk],
+  const c = { muted: [color.sunken, color.muted], secondary: [color.secondarySoft, color.secondaryInk],
     accent: [color.accentSoft, color.accentInk], primary: [color.primarySoft, color.primaryInk],
     hold: [color.holdSoft, color.muted] }[tone];
-  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: c[0], borderRadius: radius.pill,
-    paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' }}>
+  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: c[0], borderRadius: 8,
+    paddingHorizontal: 7, paddingVertical: 3, alignSelf: 'flex-start' }}>
     {icon && <Icon name={icon} size={12} color={c[1]!} active />}
-    <Text style={{ color: c[1], fontSize: 11, fontWeight: '800' }}>{label}</Text>
+    <Text style={{ color: c[1], fontSize: 11, fontWeight: '700' }}>{label}</Text>
   </View>;
 }
 
-/** Segmented control for sub-views inside a tab. */
+/** Experience reward tag: the one place the game face appears inside lists. */
+export function Xp({ value }: { value: number }) {
+  return <View style={{ backgroundColor: color.accentSoft, borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2, alignSelf: 'flex-start' }}>
+    <Text style={{ color: color.accentInk, fontSize: 12, fontWeight: '800' }}>+{value} XP</Text>
+  </View>;
+}
+
+/** Segmented control for sub-views inside a tab; the selected pill slides between options. */
 export function Segments<T extends string>({ value, options, onChange }: {
   value: T; options: { id: T; label: string }[]; onChange: (id: T) => void;
 }) {
-  return <View accessibilityRole="tablist" style={{ flexDirection: 'row', backgroundColor: '#F4ECE1', borderRadius: radius.md, padding: 3 }}>
+  const [width, setWidth] = useState(0);
+  const reduced = useReducedMotion();
+  const index = Math.max(0, options.findIndex(o => o.id === value));
+  const x = useSharedValue(0);
+  const each = width ? (width - 6) / options.length : 0;
+  useEffect(() => { x.set(reduced || !each ? index * each : withSpring(index * each, motion.spring)); }, [index, each, reduced, x]);
+  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+  return <View accessibilityRole="tablist" onLayout={e => setWidth(e.nativeEvent.layout.width)}
+    style={{ flexDirection: 'row', backgroundColor: color.sunken, borderRadius: radius.md, padding: 3 }}>
+    {each > 0 && <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 3, bottom: 3, left: 3, width: each,
+      borderRadius: radius.sm, backgroundColor: color.surface, ...shadow.card }, thumb]} />}
     {options.map(o => (
-      <Pressable key={o.id} accessibilityRole="tab" accessibilityState={{ selected: o.id === value }} onPress={() => onChange(o.id)}
+      <Pressable key={o.id} accessibilityRole="tab" accessibilityState={{ selected: o.id === value }} onPress={() => { tick(); onChange(o.id); }}
         style={{ flex: 1, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm,
-          backgroundColor: o.id === value ? color.surface : 'transparent', ...(o.id === value ? shadow.card : {}) }}>
-        <Text style={{ fontSize: 13, fontWeight: '800', color: o.id === value ? color.text : color.muted }}>{o.label}</Text>
+          backgroundColor: each ? 'transparent' : o.id === value ? color.surface : 'transparent' }}>
+        <Text style={{ fontSize: 13, fontWeight: o.id === value ? '700' : '600', color: o.id === value ? color.text : color.muted }}>{o.label}</Text>
       </Pressable>
     ))}
   </View>;
@@ -132,22 +177,23 @@ export function Section({ title, right, children }: { title: string; right?: Rea
 
 export function Card({ children, tone = 'plain', onPress, label }: { children: ReactNode;
   tone?: 'plain' | 'pink' | 'mint' | 'sky' | 'butter' | 'lilac'; onPress?: () => void; label?: string }) {
-  const bg = { plain: color.surface, pink: color.primarySoft, mint: color.secondarySoft, sky: '#E3EEF9',
-    butter: color.accentSoft, lilac: color.primarySoft }[tone];
-  const style: ViewStyle = { backgroundColor: bg, borderRadius: radius.lg, padding: spacing.md + 2, gap: spacing.sm,
-    ...(tone === 'plain' ? { borderWidth: 1, borderColor: color.line } : {}) };
+  const bg = { plain: color.surface, pink: color.primarySoft, mint: color.primarySoft, sky: '#E8F1FA',
+    butter: color.accentSoft, lilac: color.secondarySoft }[tone];
+  const style: ViewStyle = { backgroundColor: bg, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.sm,
+    ...(tone === 'plain' ? shadow.card : {}) };
   if (!onPress) return <View style={style}>{children}</View>;
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-    style={({ pressed }) => [style, { opacity: pressed ? 0.85 : 1 }]}>{children}</Pressable>;
+  return <Press label={label} onPress={onPress} scaleTo={0.98} style={style}>{children}</Press>;
 }
 
 export function Input({ label, ...props }: TextInputProps & { label: string }) {
+  const [focused, setFocused] = useState(false);
   return (
-    <View style={{ gap: 5 }}>
+    <View style={{ gap: 6 }}>
       <Text style={{ color: color.muted, ...type.label }}>{label}</Text>
       <TextInput accessibilityLabel={label} placeholderTextColor={color.faint} autoCorrect={false}
-        style={{ backgroundColor: color.surface, borderColor: color.lineStrong, borderWidth: 1, borderRadius: radius.md,
-          color: color.text, paddingHorizontal: spacing.md, minHeight: touch, paddingVertical: 10, fontSize: 16 }} {...props} />
+        style={{ backgroundColor: color.surface, borderColor: focused ? color.primary : color.line, borderWidth: 1.5, borderRadius: radius.md,
+          color: color.text, paddingHorizontal: spacing.md + 2, minHeight: touch + 4, paddingVertical: 11, fontSize: 16 }} {...props}
+        onFocus={e => { setFocused(true); props.onFocus?.(e); }} onBlur={e => { setFocused(false); props.onBlur?.(e); }} />
     </View>
   );
 }
@@ -158,22 +204,53 @@ export function Stars({ value, onChange, label }: { value: number | null; onChan
     <View accessibilityLabel={`${label} ${value ?? 0}점`} style={{ flexDirection: 'row', gap: onChange ? 6 : 2, alignItems: 'center' }}>
       {onChange && <Text style={{ color: color.muted, ...type.label, marginRight: 4 }}>{label}</Text>}
       {[1, 2, 3, 4, 5].map(n => {
-        const star = <Icon name="star" size={size} filled={!!value && n <= value} color={value && n <= value ? color.accent : color.lineStrong} />;
+        const star = <Icon name="star" size={size} filled={!!value && n <= value} color={value && n <= value ? '#F2B53A' : color.lineStrong} />;
         return onChange ? <Pressable key={n} accessibilityRole="button" accessibilityLabel={`${n}점`} hitSlop={7}
-          onPress={() => onChange(value === n ? null : n)}>{star}</Pressable> : <View key={n}>{star}</View>;
+          onPress={() => { tick(); onChange(value === n ? null : n); }}>{star}</Pressable> : <View key={n}>{star}</View>;
       })}
     </View>
   );
 }
 
+/** Progress bar whose fill grows to its value (instantly with reduced motion). */
 export function Meter({ value, color: fill = color.primary, height = 8 }: { value: number; color?: string; height?: number }) {
+  const reduced = useReducedMotion();
+  const target = Math.min(1, Math.max(0, value));
+  const w = useSharedValue(reduced ? target : 0);
+  useEffect(() => { w.set(reduced ? target : withTiming(target, { duration: motion.slow * 2 })); }, [target, reduced, w]);
+  const bar = useAnimatedStyle(() => ({ width: `${w.get() * 100}%` }));
   return (
-    <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100) }}
-      style={{ height, borderRadius: height / 2, backgroundColor: '#F1E7DA', overflow: 'hidden', flexGrow: 1 }}>
-      <View style={{ height, width: `${Math.round(Math.min(1, Math.max(0, value)) * 100)}%`, backgroundColor: fill,
-        borderRadius: height / 2 }} />
+    <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(target * 100) }}
+      style={{ height, borderRadius: height / 2, backgroundColor: color.sunken, overflow: 'hidden', flexGrow: 1 }}>
+      <Animated.View style={[{ height, backgroundColor: fill, borderRadius: height / 2 }, bar]} />
     </View>
   );
+}
+
+/** Placeholder block that gently pulses while content loads. */
+export function Skeleton({ height = 16, width = '100%', round = radius.sm }: { height?: number; width?: number | `${number}%`; round?: number }) {
+  const reduced = useReducedMotion();
+  const o = useSharedValue(0.55);
+  useEffect(() => {
+    if (reduced) return;
+    let up = true;
+    const id = setInterval(() => { up = !up; o.set(withTiming(up ? 0.55 : 1, { duration: 700 })); }, 720);
+    return () => clearInterval(id);
+  }, [reduced, o]);
+  const s = useAnimatedStyle(() => ({ opacity: o.get() }));
+  return <Animated.View accessibilityLabel="불러오는 중" style={[{ height, width, borderRadius: round, backgroundColor: color.sunken }, s]} />;
+}
+
+/** Friendly empty state: a picture, one line saying what is missing and one action. */
+export function Empty({ icon = 'sparkle', title, hint, action }: { icon?: string; title: string; hint?: string; action?: ReactNode }) {
+  return <View style={{ alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl, paddingHorizontal: spacing.lg }}>
+    <View style={{ width: 64, height: 64, borderRadius: 22, backgroundColor: color.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name={icon} size={30} color={color.primaryInk} />
+    </View>
+    <Text style={{ color: color.text, ...type.heading, textAlign: 'center' }}>{title}</Text>
+    {!!hint && <Text style={{ color: color.muted, ...type.caption, textAlign: 'center' }}>{hint}</Text>}
+    {action}
+  </View>;
 }
 
 export type Snap = 'peek' | 'half' | 'full';

@@ -14,3 +14,10 @@
 확인이 필요한 항목(제가 판단하지 않음):
 - `C:\Users\82102\.cache\anny` 1.9GB — 어떤 프로그램의 캐시인지 확인 후 결정하세요.
 - 휴지통(`C:\$RECYCLE.BIN`) — 개인 파일이 있을 수 있어 비우지 않았습니다.
+
+UI 리디자인(2026-12-24 밤) 작업 중 생긴 항목 — 결과를 확인한 뒤 지워도 됩니다:
+
+| 경로 | 이유 | 삭제 명령 |
+|---|---|---|
+| `D:\Projects\travel-redesign\work` | 중간 캡처(iter0–iter3). 최종본은 `after\`에 복사됨 | `Remove-Item -Recurse -Force D:\Projects\travel-redesign\work` |
+| `D:\Projects\travel-redesign\proto\lib` | 프로토타입용 MapLibre 사본(node_modules에서 복사) | 프로토타입을 더 보지 않을 때 `Remove-Item -Recurse -Force D:\Projects\travel-redesign\proto\lib` |

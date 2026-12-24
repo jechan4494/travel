@@ -9,6 +9,9 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { LogBox } from 'react-native';
 import { useColors } from '@/stores/appearance';
 import { light } from '@/theme/tokens';
+import { fontFiles, installWebFonts } from '@/theme/fonts';
+
+installWebFonts();
 
 // react-native-web's responder bookkeeping logs this in development when one finger of a
 // two-finger map pinch lifts first on iOS Safari. It is harmless and absent from production builds.
@@ -16,8 +19,8 @@ LogBox.ignoreLogs(['Cannot find single active touch']);
 
 export default function Root() {
   const c = useColors();
-  // The rounded game font loads in the background; text uses the system font until it arrives.
-  useFonts({ Jua: Jua_400Regular });
+  // Pretendard (interface) and Jua (game moments) load in the background; text uses the system font until they arrive.
+  useFonts({ Jua: Jua_400Regular, ...fontFiles });
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: c.bg }}>
       <StatusBar style={c === light ? 'dark' : 'light'} />

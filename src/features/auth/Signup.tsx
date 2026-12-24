@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { router } from 'expo-router';
-import { Platform, Text, View } from 'react-native';
+import { Platform, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Action, Field } from '@/components/Controls';
 import { Screen } from '@/components/Screen';
 import { useColors } from '@/stores/appearance';

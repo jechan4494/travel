@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { member } from '@/types/adventure';
 import { Icon } from '@/components/Icon';
 import { dex, stamps } from '../dex';

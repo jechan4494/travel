@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { Children, isValidElement, type ReactNode } from 'react';
-import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColors } from '@/stores/appearance';
 import { space } from '@/theme/tokens';

@@ -1,4 +1,5 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '@/components/Text';
 import { relationLabel } from '@/features/social/api';
 import { color, radius, spacing, type } from '@/theme/tokens';
 import { member } from '@/types/adventure';

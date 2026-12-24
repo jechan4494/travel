@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import { memo, useEffect, useRef, useState } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Platform, View } from 'react-native';
+import { Text } from '@/components/Text';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import { Icon } from '@/components/Icon';
 import { color } from '@/theme/tokens';

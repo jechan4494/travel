@@ -3,13 +3,13 @@ import type { Category, RecordKind } from '../../types/adventure';
 
 /** icon names refer to src/components/Icon.tsx; emoji stays only for older text-only screens. */
 export const categories: Record<Category, { label: string; emoji: string; icon: string; color: string; record: RecordKind }> = {
-  food: { label: '음식점', emoji: '🍜', icon: 'food', color: '#FF8A73', record: 'food' },
-  cafe: { label: '카페', emoji: '☕', icon: 'cup', color: '#E39B5B', record: 'food' },
-  sight: { label: '관광지', emoji: '🏯', icon: 'flag', color: '#45AE9A', record: 'sight' },
-  shop: { label: '쇼핑', emoji: '🛍️', icon: 'bag', color: '#A783D6', record: 'shop' },
-  stay: { label: '묵을곳', emoji: '🏨', icon: 'bed', color: '#6E9BD8', record: 'other' },
-  transport: { label: '교통', emoji: '🚉', icon: 'bus', color: '#5FA8A0', record: 'other' },
-  other: { label: '기타', emoji: '📍', icon: 'pin', color: '#7F88A0', record: 'other' },
+  food: { label: '음식점', emoji: '🍜', icon: 'food', color: '#EF8354', record: 'food' },
+  cafe: { label: '카페', emoji: '☕', icon: 'cup', color: '#C98B52', record: 'food' },
+  sight: { label: '관광지', emoji: '🏯', icon: 'flag', color: '#3F9C84', record: 'sight' },
+  shop: { label: '쇼핑', emoji: '🛍️', icon: 'bag', color: '#D97B98', record: 'shop' },
+  stay: { label: '묵을곳', emoji: '🏨', icon: 'bed', color: '#5E8FCB', record: 'other' },
+  transport: { label: '교통', emoji: '🚉', icon: 'bus', color: '#5AA3A0', record: 'other' },
+  other: { label: '기타', emoji: '📍', icon: 'pin', color: '#8A958F', record: 'other' },
 };
 
 const tileClasses: Record<string, Category> = {

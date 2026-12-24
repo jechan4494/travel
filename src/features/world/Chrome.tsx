@@ -2,78 +2,92 @@
 // travel preview controls and the four-tab bar.
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, View, useWindowDimensions } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import { Text, TextInput } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { tripDay } from '@/features/trips/model';
 import { phaseLabels, phaseOf, type Trip } from '@/features/trips/model';
-import { color, radius, shadow, spacing, touch, type } from '@/theme/tokens';
+import { color, radius, shadow, spacing, touch } from '@/theme/tokens';
 import type { Look } from '@/features/character/look';
 import type { Model } from './characters';
 import { tabs, useGame, type Tab } from './game';
 import type { GpsState } from './live';
 import { Portrait } from './panels/AvatarView';
 import type { Stage } from './stage';
-import { MapButton } from './ui';
+import { MapButton, Press, tick } from './ui';
 import { connectionMessage, useConnection } from '@/stores/connection';
 
 export type Hero = { id: string; name: string; model: Model; look?: Look | null; accent: string; me: boolean; live: boolean };
-export const TAB_HEIGHT = 58;
+export const TAB_HEIGHT = 60;
 const shortDate = (iso: string) => `${+iso.slice(5, 7)}.${+iso.slice(8, 10)}`;
+/** 12.24–27 within one month, 12.30–1.2 across months: short enough for the top bar of a 375-point phone. */
+const dateRange = (start: string, end: string) => start.slice(0, 7) === end.slice(0, 7)
+  ? `${shortDate(start)}–${+end.slice(8, 10)}` : `${shortDate(start)}–${shortDate(end)}`;
 
 export function TopBar({ top, trip, heroes, level, unread }: { top: number; trip: Trip | undefined; heroes: Hero[];
   level: { rank: number; fraction: number } | null; unread: number }) {
   const phase = trip ? phaseOf(trip) : null;
   const game = useGame();
+  // Below 390 points the trip name needs the room: the party button shows two faces and no level.
+  const compact = useWindowDimensions().width < 390;
+  const day = trip ? tripDay(trip) : '';
+  const dayNumber = /^Day (\d+)/.exec(day)?.[1];
+  const badge = !trip ? null : phase === 'PLANNING' || phase === 'ACTIVE'
+    ? dayNumber ? { big: dayNumber, small: 'DAY' } : { big: day.replace(/^D-/, ''), small: day.startsWith('D-') ? 'D-' : '' }
+    : { big: phaseLabels[phase!], small: '' };
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', top: top + 8, left: 12, right: 12, gap: 8,
       maxWidth: 640, marginHorizontal: 'auto' }}>
       <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={trip ? `여행 ${trip.name}, ${tripDay(trip)}. 여행 바꾸기` : '여행 선택'}
-          onPress={() => router.push('/trips')}
-          style={({ pressed }) => ({ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: touch,
-            backgroundColor: color.surface, borderRadius: radius.pill, paddingLeft: 6, paddingRight: 14, opacity: pressed ? 0.85 : 1,
-            ...shadow.float })}>
-          <View style={{ backgroundColor: color.primary, borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 5, minWidth: 34,
-            alignItems: 'center' }}>
-            <Text style={{ color: color.text, fontSize: 12, fontWeight: '900' }}>{!trip ? '여행' : phase === 'PLANNING' || phase === 'ACTIVE'
-              ? tripDay(trip).replace(/\/\d+$/, '') : phaseLabels[phase!]}</Text>
-          </View>
-          <View style={{ flexShrink: 1, paddingVertical: 4 }}>
-            <Text numberOfLines={1} style={{ color: color.text, ...type.heading, lineHeight: 20 }}>
+        <Press label={trip ? `여행 ${trip.name}, ${day}. 여행 바꾸기` : '여행 선택'} onPress={() => router.push('/trips')} scaleTo={0.97}
+          style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, overflow: 'hidden',
+            backgroundColor: color.surface, borderRadius: radius.lg, paddingLeft: 6, paddingRight: 12, paddingVertical: 6, ...shadow.float }}>
+          {badge ? <View style={{ backgroundColor: phase === 'ACTIVE' || phase === 'PLANNING' ? color.primary : color.hold,
+            borderRadius: radius.sm + 2, minWidth: 40, height: 40, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' }}>
+            {!!badge.small && <Text style={{ color: '#FFFFFF', fontSize: 9, fontWeight: '800', lineHeight: 11, letterSpacing: 0.6, opacity: 0.85 }}>
+              {badge.small}</Text>}
+            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: badge.big.length > 3 ? 11 : 17, fontWeight: '800', lineHeight: 19 }}>
+              {badge.big}</Text>
+          </View> : <View style={{ width: 40, height: 40, borderRadius: radius.sm + 2, backgroundColor: color.primarySoft,
+            alignItems: 'center', justifyContent: 'center' }}><Icon name="map" size={20} color={color.primaryInk} /></View>}
+          <View style={{ flexShrink: 1 }}>
+            <Text numberOfLines={1} style={{ color: color.text, fontSize: 16, fontWeight: '800', lineHeight: 21, letterSpacing: -0.3 }}>
               {trip ? trip.name : game.me ? '여행을 골라 주세요' : 'TripQuest'}</Text>
-            {trip && <Text numberOfLines={1} style={{ color: color.muted, fontSize: 12, fontWeight: '700', lineHeight: 16 }}>
-              {trip.city} · {shortDate(trip.start_date)}–{shortDate(trip.end_date)}{phase === 'PLANNING' ? ' · 계획 중' : ''}</Text>}
+            {trip && <Text numberOfLines={1} style={{ color: color.muted, fontSize: 12, fontWeight: '600', lineHeight: 16 }}>
+              {trip.city} · {dateRange(trip.start_date, trip.end_date)}{phase === 'PLANNING' ? ' · 계획 중' : ''}</Text>}
           </View>
-          <Icon name="down" size={16} color={color.muted} />
-        </Pressable>
+          <Icon name="down" size={16} color={color.faint} />
+        </Press>
         <View style={{ flex: 1 }} />
-        <Pressable accessibilityRole="button" accessibilityLabel={`참여자 ${heroes.length}명 · 레벨 ${level?.rank ?? 1}. 전체 보기`}
-          onPress={() => game.focusAll()}
-          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', backgroundColor: color.surface, borderRadius: radius.pill,
-            paddingLeft: 4, paddingRight: 10, minHeight: touch, gap: 6, opacity: pressed ? 0.85 : 1, ...shadow.float })}>
+        <Press label={`참여자 ${heroes.length}명 · 레벨 ${level?.rank ?? 1}. 전체 보기`} onPress={() => game.focusAll()} scaleTo={0.94}
+          style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: color.surface, borderRadius: radius.lg,
+            paddingLeft: 5, paddingRight: compact ? 5 : 10, height: 52, gap: 6, ...shadow.float }}>
           <View style={{ flexDirection: 'row' }}>
-            {heroes.slice(0, 4).map((h, i) => (
-              <View key={h.id} style={{ width: 34, height: 34, borderRadius: 17, marginLeft: i ? -10 : 0, borderWidth: 2,
-                borderColor: h.accent, backgroundColor: h.me ? color.accentSoft : color.primarySoft, overflow: 'hidden',
+            {heroes.slice(0, compact ? 2 : 3).map((h, i) => (
+              <View key={h.id} style={{ width: 36, height: 36, borderRadius: 13, marginLeft: i ? (compact ? -16 : -12) : 0, borderWidth: 2,
+                borderColor: color.surface, backgroundColor: h.me ? color.accentSoft : color.secondarySoft, overflow: 'hidden',
                 alignItems: 'center', justifyContent: 'center' }}>
-                <Portrait model={h.model} look={h.look} mood={h.live ? 'happy' : 'basic'} size={32} />
+                <Portrait model={h.model} look={h.look} mood={h.live ? 'happy' : 'basic'} size={34} />
+                {h.live && <View style={{ position: 'absolute', right: 1, bottom: 1, width: 9, height: 9, borderRadius: 5,
+                  backgroundColor: '#3CC48A', borderWidth: 1.5, borderColor: '#FFFFFF' }} />}
               </View>
             ))}
           </View>
-          {heroes.length > 4 && <Text style={{ color: color.muted, fontSize: 12, fontWeight: '900' }}>+{heroes.length - 4}</Text>}
-          <Text style={{ color: color.text, fontSize: 12, fontWeight: '900' }}>Lv.{level?.rank ?? 1}</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={`알림${unread ? ` 읽지 않음 ${unread}개` : ''}`}
-          onPress={() => router.push('/notifications')}
-          style={({ pressed }) => ({ width: touch, height: touch, borderRadius: touch / 2, backgroundColor: color.surface,
-            alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.85 : 1, ...shadow.float })}>
+          {heroes.length > (compact ? 2 : 3) && <Text style={{ color: color.muted, fontSize: 12, fontWeight: '800' }}>
+            +{heroes.length - (compact ? 2 : 3)}</Text>}
+          {!compact && <Text style={{ color: color.primaryInk, fontSize: 12, fontWeight: '800' }}>Lv.{level?.rank ?? 1}</Text>}
+        </Press>
+        <Press label={`알림${unread ? ` 읽지 않음 ${unread}개` : ''}`} onPress={() => router.push('/notifications')} scaleTo={0.9}
+          style={{ width: compact ? 48 : 52, height: 52, borderRadius: radius.lg, backgroundColor: color.surface,
+            alignItems: 'center', justifyContent: 'center', ...shadow.float }}>
           <Icon name="bell" size={22} color={color.text} active={unread > 0} />
-          {unread > 0 && <View style={{ position: 'absolute', top: 4, right: 4, minWidth: 18, height: 18, borderRadius: 9,
-            backgroundColor: color.primaryInk, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4,
+          {unread > 0 && <View style={{ position: 'absolute', top: 8, right: 8, minWidth: 18, height: 18, borderRadius: 9,
+            backgroundColor: color.secondary, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4,
             borderWidth: 2, borderColor: color.surface }}>
-            <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '900' }}>{unread > 99 ? '99+' : unread}</Text>
+            <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '800' }}>{unread > 99 ? '99+' : unread}</Text>
           </View>}
-        </Pressable>
+        </Press>
       </View>
       <SearchField />
       <ConnectionBanner queued={game.ready?.queue?.length ?? 0} />
@@ -81,9 +95,11 @@ export function TopBar({ top, trip, heroes, level, unread }: { top: number; trip
   );
 }
 
+/** A small "장소 검색" button that opens into a field, so the map keeps its space until someone searches. */
 function SearchField() {
   const game = useGame();
   const [text, setText] = useState('');
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   async function run() {
     if (text.trim().length < 2 || busy) { if (text.trim()) game.toast('두 글자 이상 입력해 주세요'); return; }
@@ -91,24 +107,35 @@ function SearchField() {
     try { await game.search(text); } catch { game.toast('검색하지 못했어요. 연결을 확인하고 다시 시도해 주세요'); }
     finally { setBusy(false); }
   }
+  if (!open && !text) {
+    return <View pointerEvents="box-none" style={{ flexDirection: 'row' }}>
+      <Press label="장소 검색 열기" onPress={() => setOpen(true)} scaleTo={0.95}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 14, borderRadius: radius.md,
+          backgroundColor: 'rgba(255,255,255,0.94)', ...shadow.float }}>
+        <Icon name="search" size={17} color={color.text} />
+        <Text style={{ color: color.text, fontSize: 14, fontWeight: '700' }}>장소 검색</Text>
+      </Press>
+    </View>;
+  }
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: color.surface, borderRadius: radius.md,
-      minHeight: touch + 4, paddingLeft: 12, paddingRight: 4, gap: 8, ...shadow.float }}>
+    <Animated.View entering={FadeIn.duration(160)} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: color.surface,
+      borderRadius: radius.md, minHeight: touch + 2, paddingLeft: 12, paddingRight: 4, gap: 8, ...shadow.float }}>
       <Icon name="search" size={20} color={color.muted} />
-      <TextInput value={text} onChangeText={setText} onSubmitEditing={run} returnKeyType="search" maxLength={100}
+      <TextInput value={text} onChangeText={setText} onSubmitEditing={run} returnKeyType="search" maxLength={100} autoFocus
+        onBlur={() => { if (!text) setOpen(false); }}
         placeholder="장소 검색 · 도톤보리, 라멘…" placeholderTextColor={color.faint} accessibilityLabel="장소 검색"
         autoCorrect={false} style={{ flex: 1, color: color.text, fontSize: 16, paddingVertical: 10, minWidth: 0 }} />
       {busy ? <ActivityIndicator color={color.primary} style={{ width: 40 }} />
-        : !!text && <Pressable accessibilityRole="button" accessibilityLabel="검색어 지우기" hitSlop={6}
-          onPress={() => { setText(''); game.showResults([]); }}
+        : <Pressable accessibilityRole="button" accessibilityLabel={text ? '검색어 지우기' : '검색 닫기'} hitSlop={6}
+          onPress={() => { setText(''); setOpen(false); game.showResults([]); }}
           style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="close" size={18} color={color.muted} />
         </Pressable>}
       {!!text && !busy && <Pressable accessibilityRole="button" accessibilityLabel="검색" onPress={run}
         style={{ backgroundColor: color.primary, borderRadius: radius.sm, height: 38, paddingHorizontal: 14, justifyContent: 'center' }}>
-        <Text style={{ color: color.text, fontWeight: '800' }}>검색</Text>
+        <Text style={{ color: color.onPrimary, fontWeight: '700' }}>검색</Text>
       </Pressable>}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -141,7 +168,7 @@ export function SimControls({ stage, top }: { stage: Stage; top: number }) {
   const label = (text: string, on: boolean) => <Text style={{ color: on ? color.text : '#FFFFFF', fontWeight: '900', fontSize: 13 }}>{text}</Text>;
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', top, left: 0, right: 0, alignItems: 'center' }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: 'rgba(41,43,53,0.9)', padding: 4,
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: 'rgba(37,51,46,0.92)', padding: 4,
         borderRadius: radius.md, ...shadow.float }}>
         <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '800', paddingHorizontal: 8 }}>이동 미리보기</Text>
         {button('p', <Icon name={state.paused ? 'play' : 'pause'} size={18} color="#FFFFFF" filled={state.paused} />, false,
@@ -163,16 +190,18 @@ export function TabBar({ tab, onTab, bottom, badge }: { tab: Tab; onTab: (tab: T
         const on = t.id === tab;
         return (
           <Pressable key={t.id} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: on }}
-            onPress={() => onTab(t.id)} style={{ flex: 1, height: TAB_HEIGHT, alignItems: 'center', justifyContent: 'center', gap: 2 }}>
-            <View>
-              <Icon name={t.icon} size={24} color={on ? color.primaryInk : color.muted} active={on} />
-              {t.id === 'quests' && badge > 0 && <View style={{ position: 'absolute', top: -4, right: -10, minWidth: 18, height: 18,
-                borderRadius: 9, backgroundColor: color.primaryInk, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4,
+            onPress={() => { if (!on) tick(); onTab(t.id); }}
+            style={{ flex: 1, height: TAB_HEIGHT, alignItems: 'center', justifyContent: 'center', gap: 2 }}>
+            <View style={{ width: 52, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center',
+              backgroundColor: on ? color.primarySoft : 'transparent' }}>
+              <Icon name={t.icon} size={22} color={on ? color.primaryInk : color.faint} active={on} />
+              {t.id === 'quests' && badge > 0 && <View style={{ position: 'absolute', top: -2, right: 4, minWidth: 18, height: 18,
+                borderRadius: 9, backgroundColor: color.secondary, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4,
                 borderWidth: 2, borderColor: color.surface }}>
-                <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '900' }}>{badge > 99 ? '99+' : badge}</Text>
+                <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '800' }}>{badge > 99 ? '99+' : badge}</Text>
               </View>}
             </View>
-            <Text style={{ fontSize: 11, fontWeight: on ? '900' : '700', color: on ? color.primaryInk : color.muted }}>{t.label}</Text>
+            <Text style={{ fontSize: 11, fontWeight: on ? '800' : '600', color: on ? color.primaryInk : color.muted }}>{t.label}</Text>
           </Pressable>
         );
       })}

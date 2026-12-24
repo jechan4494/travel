@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Image, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { PhotoView } from '@/features/collection/Photos';
 import { confirmAction as confirm } from '@/lib/dialog';
@@ -13,7 +14,7 @@ import { metres } from '../motion';
 import { directionsUrl, reverseAddress } from '../network';
 import { photoKey, placeInfo, suggestions, type PlaceInfo } from '../place-info';
 import { categories, type Picked } from '../places';
-import { distanceLabel, duplicateOf, questKey, questTypes } from '../quests';
+import { distanceLabel, duplicateOf, phaseOf, questKey, questTypes } from '../quests';
 import { Btn, Card, Chip, Input, P, Row, Section } from '../ui';
 import { QuestLine } from './HomePanel';
 import { RecordCard } from './RecordForm';
@@ -46,17 +47,63 @@ function useDistance(lat: number | null, lng: number | null) {
   return me && lat != null && lng != null ? metres(me, [lng, lat]) : null;
 }
 
-function Facts({ category, address, distance, extra }: { category: Category; address: string; distance: number | null; extra?: string }) {
+function Facts({ category, address, distance, extra, bare }: { category: Category; address: string; distance: number | null; extra?: string;
+  bare?: boolean }) {
   const cat = categories[category];
   return <View style={{ gap: 4 }}>
-    <Row style={{ flexWrap: 'nowrap' }}>
+    {!bare && <Row style={{ flexWrap: 'nowrap' }}>
       <View style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: cat.color, alignItems: 'center', justifyContent: 'center' }}>
         <Icon name={cat.icon} size={16} color="#FFFFFF" active />
       </View>
       <Text style={{ color: color.muted, ...type.label }}>{cat.label}{distance != null ? ` · 여기서 ${distanceLabel(distance)}` : ''}</Text>
-    </Row>
+    </Row>}
     {!!address && <Text style={{ color: color.muted, ...type.caption }}>{address}</Text>}
     {!!extra && <Text style={{ color: color.muted, ...type.caption }}>{extra}</Text>}
+  </View>;
+}
+
+/**
+ * The top of a place sheet: the open-data photo when one exists, otherwise a calm block in the
+ * category's colour. Nothing here is invented: no photo means no photo.
+ */
+function Hero({ title, category, image, visited, favorite }: { title: string; category: Category; image: string | null;
+  visited: boolean; favorite: boolean }) {
+  const cat = categories[category];
+  return <View style={{ height: image ? 172 : 112, borderRadius: radius.lg + 2, overflow: 'hidden', backgroundColor: cat.color + '2A',
+    justifyContent: 'flex-end' }}>
+    {image ? <Image source={{ uri: image }} accessibilityLabel={`${title} 사진`} resizeMode="cover"
+      style={{ position: 'absolute', width: '100%', height: '100%' }} />
+      : <View style={{ position: 'absolute', right: -18, top: -18, opacity: 0.22 }}><Icon name={cat.icon} size={150} color={cat.color} active /></View>}
+    {!!image && <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 96, backgroundColor: 'rgba(20,28,25,0.42)' }} />}
+    <View style={{ position: 'absolute', top: 12, left: 12, flexDirection: 'row', gap: 6 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 26, paddingHorizontal: 9, borderRadius: 9,
+        backgroundColor: image ? 'rgba(255,255,255,0.92)' : color.surface }}>
+        <Icon name={cat.icon} size={13} color={cat.color} active />
+        <Text style={{ color: color.text, fontSize: 12, fontWeight: '700' }}>{cat.label}</Text>
+      </View>
+      {visited && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 26, paddingHorizontal: 9, borderRadius: 9,
+        backgroundColor: color.primary }}>
+        <Icon name="check" size={13} color="#FFFFFF" active />
+        <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>방문함</Text>
+      </View>}
+    </View>
+    {favorite && <View style={{ position: 'absolute', top: 12, right: 12, width: 30, height: 30, borderRadius: 10,
+      backgroundColor: image ? 'rgba(255,255,255,0.92)' : color.surface, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name="heart" size={16} color={color.secondary} active filled />
+    </View>}
+    <Text numberOfLines={2} accessibilityRole="header" style={{ margin: 14, color: image ? '#FFFFFF' : color.text, fontSize: 23, lineHeight: 29,
+      fontWeight: '800', letterSpacing: -0.6 }}>{title}</Text>
+  </View>;
+}
+
+/** Three quiet figures under the hero, read from the trip's own data. */
+function Stats({ items }: { items: [string, string][] }) {
+  return <View style={{ flexDirection: 'row', backgroundColor: color.surface, borderRadius: radius.lg, paddingVertical: 12 }}>
+    {items.map(([label, value], i) => <View key={label} style={{ flex: 1, alignItems: 'center', gap: 2,
+      borderLeftWidth: i ? 1 : 0, borderLeftColor: color.line }}>
+      <Text numberOfLines={1} style={{ color: color.text, fontSize: 17, fontWeight: '800', letterSpacing: -0.3 }}>{value}</Text>
+      <Text style={{ color: color.muted, ...type.caption }}>{label}</Text>
+    </View>)}
   </View>;
 }
 
@@ -77,17 +124,16 @@ function useInfo(place: { name: string | null; lat: number | null; lng: number |
   });
 }
 
-function About({ info, loading }: { info?: PlaceInfo; loading: boolean }) {
-  if (loading) return <Text style={{ color: color.faint, ...type.caption }}>어떤 곳인지 찾는 중…</Text>;
+function About({ info, loading, hero }: { info?: PlaceInfo; loading: boolean; hero?: boolean }) {
+  if (loading) return <Text style={{ color: color.muted, ...type.caption }}>어떤 곳인지 찾는 중…</Text>;
   if (!info) return null;
   const rows: [string, string][] = [];
   if (info.kind) rows.push(['flag', info.kind]);
   if (info.hours) rows.push(['clock', info.hours]);
   if (info.phone) rows.push(['users', info.phone]);
   if (!info.summary && !info.tagline && !rows.length && !info.website) return null;
-  return <View style={{ gap: spacing.sm, backgroundColor: color.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line,
-    padding: spacing.md }}>
-    {!!info.summary?.image && <Image source={{ uri: info.summary.image }} accessibilityLabel={`${info.summary.title} 사진`}
+  return <View style={{ gap: spacing.sm, backgroundColor: color.surface, borderRadius: radius.lg, padding: spacing.md }}>
+    {!hero && !!info.summary?.image && <Image source={{ uri: info.summary.image }} accessibilityLabel={`${info.summary.title} 사진`}
       resizeMode="cover" style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: radius.md, backgroundColor: color.line }} />}
     <Text style={{ color: color.text, ...type.heading }}>어떤 곳인가요</Text>
     {!!info.tagline && <Text style={{ color: color.text, ...type.body, fontWeight: '700' }}>{info.tagline}</Text>}
@@ -100,7 +146,7 @@ function About({ info, loading }: { info?: PlaceInfo; loading: boolean }) {
       {info.website && <Btn small tone="plain" icon="external" label="웹사이트" onPress={() => void Linking.openURL(info.website!)} />}
       {info.summary && <Btn small tone="plain" icon="external" label="위키백과에서 더 보기" onPress={() => void Linking.openURL(info.summary!.url)} />}
     </Row>
-    <Text style={{ color: color.faint, ...type.caption }}>
+    <Text style={{ color: color.muted, ...type.caption }}>
       {info.summary ? `출처: 위키백과(${info.summary.lang}) CC BY-SA · ` : ''}OpenStreetMap 기여자</Text>
   </View>;
 }
@@ -217,13 +263,19 @@ function SavedPlace({ place, arrived, simulated }: { place: Saved; arrived?: boo
     {photos.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
       {photos.map(p => <PhotoView key={p.id} photo={p} thumb />)}
     </ScrollView>}
+    <Hero title={title} category={place.category} image={info.data?.summary?.image ?? null} visited={mineVisited}
+      favorite={!!place.favorite} />
     <View style={{ gap: 6 }}>
-      <Text style={{ color: color.text, ...type.display }}>{title}</Text>
-      <Facts category={place.category} address={address} distance={distance}
+      <Facts bare category={place.category} address={address} distance={null}
         extra={visits.length ? '방문 ' + visits.map(v => member(data, v.user_id) + (v.simulated ? '(가상)' : '')).join(', ')
-          : '아직 아무도 방문하지 않았어요'} />
+          : undefined} />
     </View>
-    <About info={info.data} loading={info.isFetching && !info.data} />
+    <Stats items={[
+      ['거리', distance != null ? distanceLabel(distance) : '—'],
+      ['퀘스트', `${quests.filter(q => phaseOf(q, data.visits) === 'done').length}/${quests.length}`],
+      [place.planned_time ? '계획 시간' : '방문', place.planned_time ? place.planned_time.slice(0, 5) : `${visits.length}명`],
+    ]} />
+    <About info={info.data} loading={info.isFetching && !info.data} hero />
     <Row>
       {located && <Btn grow label="목적지로" icon="navigate" disabled={game.stage.busy}
         onPress={() => void game.headTo({ name: title, lat: place.lat!, lng: place.lng!, saved: place.id,

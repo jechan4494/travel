@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Text, TextInput } from '@/components/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/Icon';
 import { useUser } from '@/features/auth/user';
@@ -137,7 +138,7 @@ export default function Onboarding() {
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: !next.ok || busy }} disabled={!next.ok || busy}
           onPress={() => void next.run()} style={{ flex: 1, height: 52, borderRadius: radius.md, backgroundColor: color.primary,
             alignItems: 'center', justifyContent: 'center', opacity: !next.ok || busy ? 0.45 : 1 }}>
-          <Text style={{ color: color.text, ...type.heading }}>{busy ? '저장 중…' : next.label}</Text>
+          <Text style={{ color: color.onPrimary, ...type.heading }}>{busy ? '저장 중…' : next.label}</Text>
         </Pressable>
       </View>
     </KeyboardAvoidingView>

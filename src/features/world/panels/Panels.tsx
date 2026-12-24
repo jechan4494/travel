@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '@/components/Text';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Icon } from '@/components/Icon';
 import { pendingInvite } from '@/features/trips/invite';
@@ -10,7 +11,7 @@ import { located } from '../dex';
 import { rootOf, tabSnap, useGame, type Panel } from '../game';
 import { metres } from '../motion';
 import { distanceLabel, journey, needOf, phases, progressOf, type Phase } from '../quests';
-import { Meter, Pill } from '../ui';
+import { Meter, Press } from '../ui';
 import { DexPanel } from './DexPanel';
 import { HomePanel } from './HomePanel';
 import { MemoriesPanel } from './MemoriesPanel';
@@ -56,14 +57,13 @@ export function SheetHeader({ panel, nearby }: { panel: Panel; nearby: string | 
         style={{ width: 40, height: 40, marginLeft: -8, alignItems: 'center', justifyContent: 'center' }}>
         <Icon name="back" color={color.text} />
       </Pressable>}
-      <Text accessibilityRole="header" numberOfLines={1} style={{ flex: 1, color: color.text, ...type.title }}>{titleOf(panel)}</Text>
-      {panel.type === 'quests' && game.ready && <Pressable accessibilityRole="button" accessibilityLabel="새 퀘스트 만들기"
-        onPress={() => game.open({ type: 'quest-edit' }, 'full')}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: color.primary, borderRadius: radius.pill,
-          paddingHorizontal: 14, height: 38 }}>
-        <Icon name="plus" size={18} color={color.text} active />
-        <Text style={{ color: color.text, fontWeight: '800' }}>새 퀘스트</Text>
-      </Pressable>}
+      <Text accessibilityRole="header" numberOfLines={1} style={{ flex: 1, color: color.text, ...type.title, fontSize: 20 }}>{titleOf(panel)}</Text>
+      {panel.type === 'quests' && game.ready && <Press label="새 퀘스트 만들기" onPress={() => game.open({ type: 'quest-edit' }, 'full')}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: color.primary, borderRadius: radius.md,
+          paddingHorizontal: 14, height: 40 }}>
+        <Icon name="plus" size={18} color={color.onPrimary} active />
+        <Text style={{ color: color.onPrimary, fontWeight: '700' }}>새 퀘스트</Text>
+      </Press>}
     </View>
   );
 }
@@ -95,7 +95,7 @@ function Tracker({ nearby }: { nearby: string | null }) {
   const all = progressOf(data.quests);
   const day = progressOf(todays);
   const progress = <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-    <Meter value={all.fraction} color={color.secondary} height={6} />
+    <Meter value={todays.length ? day.fraction : all.fraction} color={color.secondary} height={7} />
     <Text style={{ color: color.muted, ...type.caption }}>
       {todays.length ? `오늘 ${day.done}/${day.total} · ` : ''}전체 {all.done}/{all.total}</Text>
   </View>;
@@ -117,20 +117,22 @@ function Tracker({ nearby }: { nearby: string | null }) {
   const phase: Phase = lead.phase;
   const away = place && located(place) && me ? metres(me, [place.lng, place.lat]) : null;
   const here = nearby != null && nearby === quest.saved_id;
+  // Walking pace of about 4.5 km/h, rounded up: "걸어서 4분".
+  const minutes = away != null ? Math.max(1, Math.ceil(away / 75)) : null;
+  const eyebrow = here ? '근처에 도착했어요' : current ? phases[phase].label : '다음 목적지';
   return (
-    <Animated.View entering={FadeIn.duration(200)} style={{ gap: 10, minHeight: 84, justifyContent: 'center' }}>
+    <Animated.View entering={FadeIn.duration(200)} style={{ gap: 12, minHeight: 84, justifyContent: 'center' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
         <Pressable accessibilityRole="button" accessibilityLabel={`퀘스트 ${quest.name} 열기`} style={{ flex: 1, flexDirection: 'row',
           alignItems: 'center', gap: spacing.md }}
           onPress={() => place ? game.open({ type: 'place', saved: place.id }) : game.setTab('quests')}>
-          <QuestThumb quest={quest} place={place} size={56} />
-          <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Pill label={here ? '근처 도착' : current ? phases[phase].label : '다음 목적지'} tone={here ? 'accent' : phases[phase].tone} />
-              {away != null && <Text style={{ color: color.muted, ...type.caption }}>{distanceLabel(away)}</Text>}
-            </View>
-            <Text numberOfLines={1} style={{ color: color.text, ...type.heading }}>{quest.name}</Text>
-            {place && <Text numberOfLines={1} style={{ color: color.muted, ...type.caption }}>{place.label || place.name}</Text>}
+          <QuestThumb quest={quest} place={place} size={58} />
+          <View style={{ flex: 1, gap: 1, minWidth: 0 }}>
+            <Text numberOfLines={1} style={{ color: here ? color.primaryInk : color.secondaryInk, ...type.eyebrow }}>
+              {eyebrow}{minutes != null && !here ? ` · 걸어서 ${minutes}분` : ''}</Text>
+            <Text numberOfLines={1} style={{ color: color.text, fontSize: 18, lineHeight: 24, fontWeight: '800', letterSpacing: -0.4 }}>{quest.name}</Text>
+            <Text numberOfLines={1} style={{ color: color.muted, ...type.caption }}>
+              {[place ? place.label || place.name : null, away != null ? distanceLabel(away) : null].filter(Boolean).join(' · ')}</Text>
           </View>
         </Pressable>
         <NextStep quest={quest} phase={phase} here={here} />
@@ -160,20 +162,23 @@ export function NextStep({ quest, phase, here }: { quest: Quest; phase: Phase; h
     label = '미리보기'; icon = 'play'; press = () => game.preview();
   } else if (place && located(place)) { label = phase === 'moving' ? '경로' : '목적지로'; icon = 'navigate'; press = () => void go(); }
   else { label = '완료'; icon = 'check'; press = () => void game.complete(quest); }
+  const warm = phase === 'arrived' || here;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={busy} onPress={press}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 5, height: 44, paddingHorizontal: 14,
-        borderRadius: radius.pill, backgroundColor: phase === 'arrived' ? color.secondary : color.primary,
-        opacity: busy ? 0.45 : pressed ? 0.85 : 1 })}>
-      <Icon name={icon} size={18} color={color.text} active filled={icon === 'play'} />
-      <Text style={{ color: color.text, fontWeight: '900', fontSize: 14 }}>{label}</Text>
-    </Pressable>
+    <View style={{ opacity: busy ? 0.45 : 1 }}>
+      <Press label={label} disabled={busy} onPress={press} scaleTo={0.93}
+        style={{ alignItems: 'center', justifyContent: 'center', gap: 1, minWidth: 64, height: 58, paddingHorizontal: 10,
+          borderRadius: radius.md + 2, backgroundColor: warm ? color.secondary : color.primary,
+          borderBottomWidth: 3, borderBottomColor: warm ? '#D9773A' : color.primaryInk }}>
+        <Icon name={icon} size={20} color={warm ? color.text : color.onPrimary} active filled={icon === 'play'} />
+        <Text style={{ color: warm ? color.text : color.onPrimary, fontWeight: '800', fontSize: 12 }}>{label}</Text>
+      </Press>
+    </View>
   );
 }
 
 function Badge({ icon, tint }: { icon: string; tint: string }) {
-  return <View style={{ width: 46, height: 46, borderRadius: 16, backgroundColor: tint, alignItems: 'center', justifyContent: 'center' }}>
-    <Icon name={icon} size={24} color="#FFFFFF" active />
+  return <View style={{ width: 52, height: 52, borderRadius: 17, backgroundColor: tint, alignItems: 'center', justifyContent: 'center' }}>
+    <Icon name={icon} size={24} color={tint === color.accent || tint === color.accentSoft ? color.accentInk : color.onPrimary} active />
   </View>;
 }
 
