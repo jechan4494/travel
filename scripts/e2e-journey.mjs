@@ -585,8 +585,26 @@ if (flags.includes('--places-gps')) {
     await page.waitForTimeout(2000);
     await btn('현재 위치 켜기 (실제 여행 모드)').click();
     await page.getByText('위치 권한이 꺼져 있어요', { exact: false }).first().waitFor({ timeout: 15000 });
+    // The help sheet says how to turn it on and can try again; "나중에" closes it.
+    await btn('다시 시도').waitFor({ timeout: 5000 });
+    await shot('P7-location-help');
+    await btn('나중에').click();
+    await btn('다시 시도').waitFor({ state: 'detached', timeout: 5000 });
   });
   await shot('P7-denied');
+  await step('P7b "같이 있어요" turns my location on, and says how when it is off', async () => {
+    await page.getByRole('tab', { name: '여행 일정' }).click();
+    await page.getByText('지금 우리는').first().waitFor({ timeout: 10000 });
+    await btn('같이 있어요').first().click();
+    await btn('다시 시도').waitFor({ timeout: 15000 });
+    await page.getByRole('heading', { name: '위치 권한이 꺼져 있어요' }).waitFor({ timeout: 5000 });
+    // Allowed now (as if changed in Settings): trying again starts real GPS and the sheet goes away.
+    await context.grantPermissions(['geolocation']);
+    await btn('다시 시도').click();
+    await btn('다시 시도').waitFor({ state: 'detached', timeout: 10000 });
+    await page.getByRole('tab', { name: '지도' }).click();
+    await btn('현재 위치 끄기').waitFor({ timeout: 10000 });
+  });
   console.log('xp', S.xp, 'operations', log.join(','));
 }
 
