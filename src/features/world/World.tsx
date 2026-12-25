@@ -40,6 +40,7 @@ import { useTripNotices } from './useTripNotices';
 import { worldStyle, worldTime } from './style';
 import { PEEK, Sheet, type Snap } from './ui';
 import WorldMap from './WorldMap';
+import { EVENING, hourIn } from './stays';
 import { QuestTracker } from './QuestTracker';
 import { ProposalBanner } from './panels/ProposalBanner';
 import { answerProposal, propose as sendProposal, questProblem, useProposals, useStays } from './quest-api';
@@ -298,6 +299,7 @@ export default function World() {
   }, [whereKey]);
   const myId = me || 'guest';
   const goalRef = useRef(goal);
+  const stayIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => { goalRef.current = goal; }, [goal]);
   // Nearby discovery reuses the GPS fixes already coming in: no extra location or Places requests.
   const heard = useRef<Heard>(new Map());
@@ -327,10 +329,20 @@ export default function World() {
     // Real travel: entering the check-in radius of the destination (or any open quest place) offers arrival.
     if (data && (fix.accuracy ?? 0) <= Math.max(60, data.radius)) {
       const open = openQuests(data);
-      const close = data.places.filter(located).filter(p => open.has(p.id) || p.id === goalRef.current?.saved)
+      const close = data.places.filter(located).filter(p => open.has(p.id) || p.id === goalRef.current?.saved || stayIdsRef.current.has(p.id))
         .map(p => ({ p, d: metres(point, [p.lng, p.lat]) })).filter(x => x.d <= data.radius).sort((a, b) => a.d - b.d)[0];
       const id = close?.p.id ?? null;
-      if (id && id !== nearby) {
+      if (id && id !== nearby && stayIdsRef.current.has(id) && trip) {
+        // Back at the 묵을곳 in the evening: offer to wrap up the day, once a day. Nothing ends by itself.
+        const day = tripToday(trip), key = 'day-end-' + trip.id;
+        const hour = hourIn(trip.timezone);
+        if (hour != null && hour >= EVENING && read<string>(key) !== day && phase === 'ACTIVE') {
+          remember(key, day);
+          stage.perform([myId], 'jump', 900);
+          setPanel({ type: 'day-end', day });
+          setSnap('half');
+        } else toast('묵을곳에 돌아왔어요');
+      } else if (id && id !== nearby) {
         const here = data.quests.find(q => q.saved_id === close!.p.id && isOpen(phaseOf(q, data.visits)));
         const kind = here ? typeOf(here, close!.p) : null;
         toast(`${close!.p.label || close!.p.name}에 도착했어요! ` + (kind === 'photo' ? '여기서 사진을 남겨볼까요?'
@@ -487,6 +499,7 @@ export default function World() {
   }, [data, me]);
   const stayIds = useMemo(() => new Set([...(stays.data ?? []).map(s => s.saved_id),
     ...(data?.places ?? []).filter(p => p.category === 'stay').map(p => p.id)]), [stays.data, data?.places]);
+  useEffect(() => { stayIdsRef.current = stayIds; }, [stayIds]);
   const places: MapPlace[] = useMemo(() => (data?.places ?? []).filter(located).map(p => {
     // The pin shows the place's photo once known, else the item of its first open (or any) quest.
     const quest = data!.quests.find(q => q.saved_id === p.id && isOpen(phaseOf(q, data!.visits)))
