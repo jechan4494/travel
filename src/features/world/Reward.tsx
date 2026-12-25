@@ -9,6 +9,7 @@ import type { Reward } from './game';
 import { extras } from './sprite-assets';
 import { Icon } from '@/components/Icon';
 import { color, shadow, type } from '@/theme/tokens';
+import { useGame } from './game';
 
 function Particle({ angle, icon, delay }: { angle: number; icon: number; delay: number }) {
   const t = useSharedValue(0);
@@ -61,10 +62,35 @@ function Stamp({ icon, gold, reduced }: { icon: string; gold: boolean; reduced: 
   </Animated.View>;
 }
 
+/** The XP bar fills from where it was to where it is now (a level up fills to the end). */
+function XpBar({ from, to, rank, reduced }: { from: number; to: number; rank: number; reduced: boolean }) {
+  const w = useSharedValue(reduced ? to : from);
+  useEffect(() => { if (!reduced) w.set(withDelay(450, withTiming(to, { duration: 700, easing: Easing.out(Easing.cubic) }))); }, [w, to, reduced]);
+  const style = useAnimatedStyle(() => ({ width: `${Math.round(w.get() * 100)}%` }));
+  return <View accessibilityLabel={`레벨 ${rank}, 경험치 ${Math.round(to * 100)}%`} style={{ alignSelf: 'stretch', gap: 3 }}>
+    <View style={{ height: 10, borderRadius: 5, backgroundColor: color.sunken, overflow: 'hidden' }}>
+      <Animated.View style={[{ height: 10, borderRadius: 5, backgroundColor: color.secondary }, style]} />
+    </View>
+    <Text style={{ color: color.muted, fontSize: 11, fontWeight: '700', textAlign: 'right' }}>Lv.{rank}</Text>
+  </View>;
+}
+
+/** The character hops once (skipped with reduced motion). */
+function Hop({ reduced, children }: { reduced: boolean; children: React.ReactNode }) {
+  const y = useSharedValue(0);
+  useEffect(() => {
+    if (!reduced) y.set(withDelay(250, withSequence(withTiming(-14, { duration: 170, easing: Easing.out(Easing.quad) }),
+      withSpring(0, { damping: 8, stiffness: 240 }))));
+  }, [reduced, y]);
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.get() }] }));
+  return <Animated.View style={style}>{children}</Animated.View>;
+}
+
 export function RewardBurst({ reward, onClose }: { reward: Reward; onClose: () => void }) {
   const reduced = useReducedMotion();
+  const game = useGame();
   useEffect(() => {
-    const timer = setTimeout(onClose, 3200);
+    const timer = setTimeout(onClose, reward.next ? 4200 : 3200);
     return () => clearTimeout(timer);
   }, [reward, onClose]);
   useEffect(() => {
@@ -84,11 +110,22 @@ export function RewardBurst({ reward, onClose }: { reward: Reward; onClose: () =
         <Animated.View entering={reduced ? FadeIn : ZoomIn.springify().damping(14)} exiting={FadeOut}
           style={{ backgroundColor: color.surface, borderRadius: 26, ...shadow.float, paddingTop: 24, paddingBottom: 20, paddingHorizontal: 28,
             alignItems: 'center', gap: 8, minWidth: 248, maxWidth: 320 }}>
-          <Stamp icon={gold ? 'trophy' : reward.kind === 'arrive' ? 'pin' : 'check'} gold={gold} reduced={reduced} />
+          <Hop reduced={reduced}><Stamp icon={gold ? 'trophy' : reward.kind === 'arrive' ? 'pin' : 'check'} gold={gold} reduced={reduced} /></Hop>
           <Text accessibilityRole="alert" style={{ color: color.text, fontSize: 20, lineHeight: 26, fontWeight: '800', letterSpacing: -0.4,
             textAlign: 'center', marginTop: 4 }}>{reward.title}</Text>
           {reward.lines.map(line => <Text key={line} style={{ color: color.muted, ...type.label, textAlign: 'center' }}>{line}</Text>)}
           {!!reward.xp && <CountUp to={reward.xp} reduced={reduced} />}
+          {reward.bar && <XpBar {...reward.bar} reduced={reduced} />}
+          {reward.progress && reward.progress.total > 0 && <Text style={{ color: color.primaryInk, ...type.label, fontWeight: '800' }}>
+            오늘의 모험 {reward.progress.done}/{reward.progress.total}</Text>}
+          {reward.next && <Pressable accessibilityRole="button" accessibilityLabel={`다음 퀘스트: ${reward.next.name}`}
+            onPress={() => { const next = reward.next!.id; onClose(); game.showQuest(next); }}
+            style={{ marginTop: 4, alignSelf: 'stretch', minHeight: 44, borderRadius: 12, backgroundColor: color.primarySoft,
+              flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12 }}>
+            <Icon name="star" size={15} color={color.primaryInk} active />
+            <Text numberOfLines={1} style={{ flex: 1, color: color.primaryInk, ...type.label, fontWeight: '800' }}>다음: {reward.next.name}</Text>
+            <Icon name="chevron" size={15} color={color.primaryInk} />
+          </Pressable>}
           {reward.levelUp && <Animated.View entering={reduced ? FadeIn : FadeInDown.delay(700).springify()}
             style={{ backgroundColor: color.accentSoft, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 5 }}>
             <Text style={{ color: color.accentInk, fontSize: 15, fontWeight: '800' }}>레벨 업!</Text>

@@ -24,7 +24,10 @@ import { UsPanel } from './UsPanel';
 import { WishPanel } from './WishPanel';
 import { FriendsPanel } from '@/features/social/Friends';
 import { MePanel } from './MePanel';
-import { PersonPanel } from './PersonPanel';
+import { PersonPanel, ProposeHint } from './PersonPanel';
+import { QuickQuest } from './QuickQuest';
+import { QuestDone, QuestSheet } from './QuestSheet';
+import { DayEnd, StayPanel } from './StayPanel';
 
 function titleOf(panel: Panel) {
   switch (panel.type) {
@@ -41,6 +44,11 @@ function titleOf(panel: Panel) {
     case 'friends': return '친구';
     case 'me': return '마이페이지';
     case 'person': return '여행 메이트';
+    case 'quest': return '퀘스트';
+    case 'quest-quick': return panel.to ? '퀘스트 제안하기' : '새 퀘스트';
+    case 'quest-done': return '퀘스트 완료';
+    case 'stay': return '묵을곳';
+    case 'day-end': return '오늘의 모험';
     default: return '';
   }
 }
@@ -58,7 +66,7 @@ export function SheetHeader({ panel, nearby }: { panel: Panel; nearby: string | 
         <Icon name="back" color={color.text} />
       </Pressable>}
       <Text accessibilityRole="header" numberOfLines={1} style={{ flex: 1, color: color.text, ...type.title, fontSize: 20 }}>{titleOf(panel)}</Text>
-      {panel.type === 'quests' && game.ready && <Press label="새 퀘스트 만들기" onPress={() => game.open({ type: 'quest-edit' }, 'full')}
+      {panel.type === 'quests' && game.ready && <Press label="새 퀘스트 만들기" onPress={() => game.open({ type: 'quest-quick' }, 'half')}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: color.primary, borderRadius: radius.md,
           paddingHorizontal: 14, height: 40 }}>
         <Icon name="plus" size={18} color={color.onPrimary} active />
@@ -101,7 +109,7 @@ function Tracker({ nearby }: { nearby: string | null }) {
   </View>;
   if (!lead) {
     return <View style={{ gap: 10, minHeight: 84, justifyContent: 'center' }}>
-      <Pressable accessibilityRole="button" onPress={() => game.open({ type: 'quest-edit' }, 'full')}
+      <Pressable accessibilityRole="button" onPress={() => game.open({ type: 'quest-quick' }, 'half')}
         style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
         <Badge icon="sparkle" tint={color.accent} />
         <View style={{ flex: 1, gap: 2 }}>
@@ -125,7 +133,7 @@ function Tracker({ nearby }: { nearby: string | null }) {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
         <Pressable accessibilityRole="button" accessibilityLabel={`퀘스트 ${quest.name} 열기`} style={{ flex: 1, flexDirection: 'row',
           alignItems: 'center', gap: spacing.md }}
-          onPress={() => place ? game.open({ type: 'place', saved: place.id }) : game.setTab('quests')}>
+          onPress={() => game.showQuest(quest.id)}>
           <QuestThumb quest={quest} place={place} size={58} />
           <View style={{ flex: 1, gap: 1, minWidth: 0 }}>
             <Text numberOfLines={1} style={{ color: here ? color.primaryInk : color.secondaryInk, ...type.eyebrow }}>
@@ -187,7 +195,8 @@ export function Panels(props: Parameters<typeof PanelBody>[0]) {
   const { panel } = props;
   const key = panel.type + ('saved' in panel ? panel.saved ?? '' : '') + ('picked' in panel ? panel.picked?.lat ?? '' : '')
     + (panel.type === 'record' ? panel.existing?.id ?? panel.quest?.id ?? '' : '') + (panel.type === 'quest-edit' ? panel.quest?.id ?? '' : '')
-    + (panel.type === 'person' ? panel.id : '');
+    + (panel.type === 'person' || panel.type === 'quest' || panel.type === 'quest-done' ? panel.id : '')
+    + (panel.type === 'quest-quick' ? (panel.kind ?? '') + (panel.to ?? '') + (panel.name ?? '') : '');
   return <Animated.View key={key} entering={FadeIn.duration(180)} style={{ gap: spacing.lg }}><PanelBody {...props} /></Animated.View>;
 }
 
@@ -206,6 +215,11 @@ function PanelBody({ panel, ...live }: { panel: Panel; sharing: boolean; setShar
     case 'wishes': return <WishPanel />;
     case 'friends': return <FriendsPanel />;
     case 'me': return <MePanel />;
-    case 'person': return <PersonPanel id={panel.id} />;
+    case 'person': return <><PersonPanel id={panel.id} /><ProposeHint id={panel.id} /></>;
+    case 'quest': return <QuestSheet id={panel.id} />;
+    case 'quest-quick': return <QuickQuest {...panel} />;
+    case 'quest-done': return <QuestDone id={panel.id} />;
+    case 'stay': return <StayPanel saved={panel.saved} />;
+    case 'day-end': return <DayEnd day={panel.day} />;
   }
 }

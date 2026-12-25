@@ -4,6 +4,8 @@ import { Map as MapLibre, setWorkerUrl, type ExpressionSpecification, type GeoJS
 import { useEffect, useRef } from 'react';
 import type { Category } from '@/types/adventure';
 import { installIcons, picturePin } from './map-icons';
+import { edgePoint } from './quest-flow';
+import { distanceLabel } from './quests';
 import { Puppet, glowMarker, injectPuppetCss, puppetScale } from './map-puppets';
 import type { WorldMapProps } from './map-types';
 import { metres, type LngLat } from './motion';
@@ -37,6 +39,7 @@ export default function WorldMap(props: WorldMapProps) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibre | null>(null);
   const ready = useRef(false);
+  const arrowRef = useRef<() => void>(() => {});
   const latest = useRef(props);
   useEffect(() => { latest.current = props; });
 
@@ -110,19 +113,28 @@ export default function WorldMap(props: WorldMapProps) {
         layout: { 'icon-image': 'search-pin', 'icon-allow-overlap': true, 'text-field': ['get', 'name'],
           'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-offset': [0, 1.4], 'text-anchor': 'top', 'text-optional': true },
         paint: { 'text-color': '#2B6150', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.8 } });
+      // The 묵을곳 stands as a lodge under its pin, from city zoom on.
+      map.addLayer({ id: 'stay-mark', type: 'symbol', source: 'saved', filter: ['all', single, ['==', ['get', 'stay'], true]],
+        layout: { 'icon-image': 'stay-mark', 'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.55, 15, 0.85, 17, 1],
+          'icon-anchor': 'bottom', 'icon-offset': [0, 8], 'icon-allow-overlap': true } });
       map.addLayer({ id: 'saved-pins', type: 'symbol', source: 'saved', filter: single,
         layout: { 'icon-image': ['get', 'icon'], 'icon-size': pinSize,
           'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'text-font': ['Noto Sans Bold'],
           'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 0.3], 'text-optional': true,
           'text-field': ['step', ['zoom'], '', 15, ['get', 'name']],
-          'symbol-sort-key': ['case', ['get', 'selected'], 1, 0] },
+          'symbol-sort-key': ['case', ['get', 'selected'], 2, ['==', ['get', 'marker'], 'tracked'], 1, 0] },
         paint: { 'text-color': '#25332E', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2 } });
-      // Quest state on each pin: yellow "!" while something is left to do there, green
-      // check once visited or done, and a heart for places marked special.
-      map.addLayer({ id: 'saved-quests', type: 'symbol', source: 'saved',
-        filter: ['all', single, ['any', ['>', ['get', 'quests'], 0], ['>', ['get', 'done'], 0], ['get', 'visited']]],
-        layout: { 'icon-image': ['case', ['>', ['get', 'quests'], 0], 'quest-mark', 'quest-done'], 'icon-size': pinSize,
-          'icon-anchor': 'bottom', 'icon-offset': [21, -48], 'icon-allow-overlap': true } });
+      // Quest state on each pin (quest-flow.markerOf): star for the tracked quest, gift when ready to complete, "!" new,
+      // camera / cutlery / flag by kind, check when all done; a heart for places marked special. Hidden when zoomed
+      // far out (clusters only), and the count of open quests shows from street level.
+      map.addLayer({ id: 'saved-quests', type: 'symbol', source: 'saved', minzoom: 12,
+        filter: ['all', single, ['any', ['has', 'marker'], ['get', 'visited']]],
+        layout: { 'icon-image': ['coalesce', ['get', 'badge'], 'quest-done'], 'icon-size': pinSize,
+          'icon-anchor': 'bottom', 'icon-offset': [21, -48], 'icon-allow-overlap': true,
+          'symbol-sort-key': ['case', ['==', ['get', 'marker'], 'tracked'], 1, 0],
+          'text-field': ['step', ['zoom'], '', 15.5, ['case', ['>', ['get', 'quests'], 1], ['to-string', ['get', 'quests']], '']],
+          'text-font': ['Noto Sans Bold'], 'text-size': 10, 'text-offset': [3.1, -4.6], 'text-allow-overlap': true },
+        paint: { 'text-color': '#25332E', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2 } });
       map.addLayer({ id: 'saved-heart', type: 'symbol', source: 'saved', filter: ['all', single, ['==', ['get', 'favorite'], true]],
         layout: { 'icon-image': 'fav-heart', 'icon-size': 0.42, 'icon-anchor': 'bottom', 'icon-offset': [-50, -112],
           'icon-allow-overlap': true } });
@@ -160,6 +172,37 @@ export default function WorldMap(props: WorldMapProps) {
       map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
     }
     map.on('dragstart', () => latest.current.onFollowChange(false));
+    // Floating UI shrinks while the person moves the map (only their own gestures, not camera animations).
+    map.on('movestart', e => { if ((e as { originalEvent?: unknown }).originalEvent) latest.current.onInteract?.(true); });
+    map.on('moveend', () => latest.current.onInteract?.(false));
+    // Off-screen goal: an arrow on the screen edge, turned with the map (project() already applies bearing and pitch).
+    const arrow = document.createElement('div');
+    arrow.setAttribute('role', 'img');
+    arrow.style.cssText = 'position:absolute;display:none;pointer-events:none;z-index:2;transform:translate(-50%,-50%)';
+    arrow.innerHTML = '<div data-a style="width:34px;height:34px;border-radius:17px;background:#FF9955;border:2.5px solid #fff;'
+      + 'box-shadow:0 2px 6px rgba(40,50,45,.3);display:flex;align-items:center;justify-content:center">'
+      + '<svg width="16" height="16" viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6" stroke="#fff" stroke-width="3" fill="none" '
+      + 'stroke-linecap="round" stroke-linejoin="round"/></svg></div><div data-l style="margin-top:3px;font:800 11px Pretendard,sans-serif;'
+      + 'color:#25332E;background:rgba(255,253,248,.95);border-radius:8px;padding:1px 6px;white-space:nowrap;text-align:center"></div>';
+    container.current!.appendChild(arrow);
+    const placeArrow = () => {
+      const edge = latest.current.edge;
+      const box = container.current;
+      if (!edge || !box) { arrow.style.display = 'none'; return; }
+      const at = map.project(edge.point);
+      const spot = edgePoint(box.clientWidth, box.clientHeight, at.x, at.y, edge.inset);
+      if (!spot) { arrow.style.display = 'none'; return; }
+      const centre = map.getCenter();
+      const away = metres([centre.lng, centre.lat], edge.point);
+      arrow.style.display = 'flex'; arrow.style.flexDirection = 'column'; arrow.style.alignItems = 'center';
+      arrow.style.left = spot.x + 'px'; arrow.style.top = spot.y + 'px';
+      (arrow.querySelector('[data-a]') as HTMLElement).style.transform = `rotate(${spot.angle}deg)`;
+      const text = `${edge.label} · 직선 ${distanceLabel(away)}`;
+      (arrow.querySelector('[data-l]') as HTMLElement).textContent = text;
+      arrow.setAttribute('aria-label', `화면 밖 목적지 ${text} 방향`);
+    };
+    map.on('move', placeArrow);
+    arrowRef.current = placeArrow;
     // Long press (touch) or right click opens the "new place" popup at that spot.
     let press: ReturnType<typeof setTimeout> | null = null;
     let pressAt = { x: 0, y: 0 };
@@ -233,7 +276,8 @@ export default function WorldMap(props: WorldMapProps) {
     const p = latest.current;
     (map.getSource('saved') as GeoJSONSource).setData(featureCollection(p.places.map(place => ({
       type: 'Feature', geometry: { type: 'Point', coordinates: [place.lng, place.lat] },
-      properties: { ...place, selected: place.id === p.selected,
+      properties: { ...place, selected: place.id === p.selected, marker: place.marker ?? undefined,
+        badge: place.marker ? 'qm-' + place.marker : undefined, stay: !!place.stay,
         icon: picturePin(place.category, place.visited, place.photo, place.art) },
     }))));
     (map.getSource('results') as GeoJSONSource).setData(featureCollection(p.results.map(r => ({
@@ -247,6 +291,7 @@ export default function WorldMap(props: WorldMapProps) {
     ] : []));
   }
   useEffect(sync, [props.places, props.results, props.selected, props.gps]);
+  useEffect(() => { arrowRef.current(); }, [props.edge]);
   useEffect(() => {
     const map = mapRef.current;
     if (map && ready.current) (map.getSource('plan') as GeoJSONSource | undefined)?.setData(line(props.plan));

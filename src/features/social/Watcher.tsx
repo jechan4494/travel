@@ -19,7 +19,7 @@ export function openNotice(n: Pick<Notice, 'kind' | 'trip_id' | 'ref_id'>, user:
   if (n.kind === 'trip_invite' && n.ref_id) { router.push({ pathname: '/invite', params: { id: n.ref_id } }); return; }
   if (n.trip_id) {
     select(user, n.trip_id);
-    const tab = n.kind === 'quest_created' || n.kind === 'quest_completed' ? 'quests'
+    const tab = n.kind === 'quest_created' || n.kind === 'quest_completed' || n.kind === 'quest_answered' ? 'quests'
       : n.kind === 'join_request' || n.kind === 'trip_joined' || n.kind === 'schedule_changed' ? 'trip' : 'map';
     router.push({ pathname: '/', params: { tab, at: String(Date.now()) } });
   }
@@ -53,6 +53,10 @@ export function SocialWatcher() {
           show(noticeText(full));
         });
         if (row.trip_id) void client.invalidateQueries({ queryKey: ['adventure', row.trip_id] });
+        // A quest suggested to me (or my suggestion answered) shows on the map at once.
+        if (row.trip_id && (row.kind === 'quest_proposed' || row.kind === 'quest_answered'))
+          void client.invalidateQueries({ queryKey: ['proposals', row.trip_id] });
+        if (row.trip_id && row.kind === 'place_added') void client.invalidateQueries({ queryKey: ['stays', row.trip_id] });
         if (row.kind === 'trip_joined' || row.kind === 'trip_invite' || row.kind === 'trip_ended' || row.kind === 'trip_started')
           void client.invalidateQueries({ queryKey: ['trips', user] });
       });

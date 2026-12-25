@@ -169,6 +169,39 @@ function QuickQuests({ category, info, taken, busy, onPick }: { category: Catego
   </View>;
 }
 
+/**
+ * What to do with a place, one tap each: go now, make a quest (pre-filled from the place), leave a photo, eat,
+ * suggest it to a mate, or open turn-by-turn directions in the phone's map app.
+ */
+function PlaceActions({ saved, picked, name, lat, lng, category, before }: { saved?: string; picked?: Pick; name: string;
+  lat: number | null; lng: number | null; category: Category; before?: (then: (id: string) => void) => void }) {
+  const game = useGame();
+  const data = game.ready?.data;
+  const mate = data?.members.find(m => m.user_id !== game.me);
+  const at = (then: (id: string) => void) => saved ? then(saved) : before?.(then);
+  const quick = (kind?: QuestType, to?: string) => game.open({ type: 'quest-quick', saved, picked: saved ? undefined : picked, kind, to }, 'half');
+  const items: { label: string; icon: string; run: () => void; hide?: boolean }[] = [
+    { label: '여기 가자!', icon: 'navigate', hide: lat == null || lng == null,
+      run: () => at(id => void game.headTo({ name: name || '목적지', lat: lat!, lng: lng!, saved: id,
+        quest: data?.quests.find(q => q.saved_id === id && (q.status === 'NOT_STARTED' || q.status === 'IN_PROGRESS')) })) },
+    { label: '퀘스트 만들기', icon: 'plus', run: () => quick() },
+    { label: '사진 남기기', icon: 'camera', run: () => quick('photo') },
+    { label: '먹으러 가기', icon: 'food', hide: !(category === 'food' || category === 'cafe'), run: () => quick('food') },
+    { label: '친구에게 제안', icon: 'share', hide: !mate, run: () => quick(undefined, mate!.user_id) },
+    { label: '묵을곳으로 정하기', icon: 'bed', hide: category !== 'stay' || !saved, run: () => game.open({ type: 'stay', saved }, 'full') },
+    { label: '길찾기', icon: 'external', hide: lat == null || lng == null, run: () => openDirections(lat!, lng!, name || '목적지') },
+  ];
+  return <View accessibilityRole="toolbar" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+    {items.filter(i => !i.hide).map((item, i) => <Pressable key={item.label} accessibilityRole="button" accessibilityLabel={item.label}
+      onPress={item.run} style={({ pressed }) => ({ flexGrow: 1, flexBasis: '30%', minHeight: 56, borderRadius: radius.md, alignItems: 'center',
+        justifyContent: 'center', gap: 3, paddingHorizontal: 6, backgroundColor: i === 0 ? color.primary : pressed ? color.primarySoft : color.surface,
+        borderWidth: i === 0 ? 0 : 1, borderColor: color.line })}>
+      <Icon name={item.icon} size={19} color={i === 0 ? color.onPrimary : color.text} active={i === 0} />
+      <Text style={{ color: i === 0 ? color.onPrimary : color.text, fontSize: 12, fontWeight: '800' }}>{item.label}</Text>
+    </Pressable>)}
+  </View>;
+}
+
 const CHECK_IN = '묵을곳 체크인하기';
 
 /** Create a quest at a saved place straight from a suggestion. */
@@ -197,8 +230,12 @@ function NewPlace({ picked }: { picked: Pick }) {
     try {
       const id = await game.saveSpot(draft);
       if (!id) return;
-      // A place to stay comes with its own quest: checking in there (proven by a real arrival).
-      if (category === 'stay' && !duplicateOf(game.ready?.data.quests ?? [], CHECK_IN, id)) await quickQuest(game, id, CHECK_IN, 'visit');
+      // A place to stay opens the 묵을곳 sheet: dates, times and the quests it can start, each only if ticked.
+      // (Before 202612260001 there is no 묵을곳 sheet: the check-in quest is added as before.)
+      if (category === 'stay' && !then) {
+        if ((game.ready?.data.schema ?? 0) >= 4) { game.open({ type: 'stay', saved: id }, 'full'); return; }
+        if (!duplicateOf(game.ready?.data.quests ?? [], CHECK_IN, id)) await quickQuest(game, id, CHECK_IN, 'visit');
+      }
       if (then) then(id); else { game.toast('여행 지도에 추가했어요'); game.open({ type: 'place', saved: id }); }
     } finally { setBusy(false); }
   }
@@ -214,15 +251,12 @@ function NewPlace({ picked }: { picked: Pick }) {
     {!game.ready ? <P soft>여행을 선택하면 이 장소를 저장하고 퀘스트를 만들 수 있어요.</P> : <>
       {!!draft.name && <QuickQuests category={category} info={info.data} busy={busy}
         onPick={(quest, kind) => void save(async id => { if (await quickQuest(game, id, quest, kind)) game.open({ type: 'place', saved: id }); })} />}
+      {!!draft.name && <PlaceActions picked={draft} name={draft.name} lat={picked.lat} lng={picked.lng} category={category}
+        before={then => void save(then)} />}
       <Row>
+        <Btn grow tone="plain" label="여행에 추가" icon="plus" disabled={busy || !draft.name} onPress={() => save()} />
         <Btn grow tone="plain" label="직접 퀘스트 쓰기" icon="edit" disabled={busy || !draft.name}
           onPress={() => save(id => game.open({ type: 'quest-edit', saved: id }, 'full'))} />
-        <Btn grow tone="plain" label="여행에 추가" icon="plus" disabled={busy || !draft.name} onPress={() => save()} />
-      </Row>
-      <Row>
-        <Btn grow small tone="sky" label="목적지로" icon="navigate" disabled={busy || !draft.name}
-          onPress={() => save(id => void game.headTo({ name: draft.name, lat: picked.lat, lng: picked.lng, saved: id }))} />
-        <Btn grow small tone="plain" label="길찾기" icon="external" onPress={() => openDirections(picked.lat, picked.lng, draft.name || '목적지')} />
       </Row>
     </>}
   </>;
@@ -236,7 +270,6 @@ function SavedPlace({ place, arrived, simulated }: { place: Saved; arrived?: boo
   const [label, setLabel] = useState(place.label ?? '');
   const [category, setCategory] = useState(place.category);
   const title = place.label || place.name || '저장 장소';
-  const located = place.lat != null && place.lng != null;
   const address = useAddress(place.lat, place.lng);
   const distance = useDistance(place.lat, place.lng);
   const visits = data.visits.filter(v => v.saved_id === place.id);
@@ -276,14 +309,9 @@ function SavedPlace({ place, arrived, simulated }: { place: Saved; arrived?: boo
       [place.planned_time ? '계획 시간' : '방문', place.planned_time ? place.planned_time.slice(0, 5) : `${visits.length}명`],
     ]} />
     <About info={info.data} loading={info.isFetching && !info.data} hero />
+    <PlaceActions saved={place.id} name={title} lat={place.lat} lng={place.lng} category={place.category} />
     <Row>
-      {located && <Btn grow label="목적지로" icon="navigate" disabled={game.stage.busy}
-        onPress={() => void game.headTo({ name: title, lat: place.lat!, lng: place.lng!, saved: place.id,
-          quest: quests.find(q => q.status === 'NOT_STARTED' || q.status === 'IN_PROGRESS') })} />}
-      <Btn grow tone="plain" label="퀘스트 추가" icon="plus" onPress={() => game.open({ type: 'quest-edit', saved: place.id }, 'full')} />
-    </Row>
-    <Row>
-      {located && <Btn grow small tone="plain" label="길찾기" icon="external" onPress={() => openDirections(place.lat!, place.lng!, title)} />}
+      <Btn grow small tone="plain" label="자세히 퀘스트 쓰기" icon="edit" onPress={() => game.open({ type: 'quest-edit', saved: place.id }, 'full')} />
       {!mineVisited && !arrived && <Btn grow small tone="plain" label="도착 기록" icon="pin" disabled={busy}
         onPress={() => confirm('도착을 기록할까요?', '위치를 켜고 장소 근처에 있으면 실제 도착으로, 아니면 방문 도장만 찍어요. 이 장소의 퀘스트는 실제 도착해야 완료돼요.', () => void game.arrive(place.id, false))} />}
       <Btn grow small tone="plain" label="기록 쓰기" icon="edit"

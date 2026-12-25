@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import { create } from 'zustand';
-import type { Experience, Quest, RecordKind, Saved } from '@/types/adventure';
+import type { Experience, Quest, QuestType, RecordKind, Saved } from '@/types/adventure';
 import type { Adventure, Ready } from '@/features/trips/useAdventure';
 import type { LngLat } from './motion';
 import type { Picked } from './places';
@@ -8,6 +8,8 @@ import type { Stage } from './stage';
 import type { Snap } from './ui';
 import type { BackgroundState } from './background-policy';
 import type { Spot } from './locations';
+import type { Draft, Proposal } from './quest-api';
+import type { Stay } from './stays';
 
 export type Tab = 'map' | 'trip' | 'quests' | 'friends' | 'me';
 export const tabs: { id: Tab; label: string; icon: 'map' | 'itinerary' | 'flag' | 'friends' | 'user' }[] = [
@@ -37,7 +39,17 @@ export type Panel =
   | { type: 'friends' }
   | { type: 'me' }
   /** Someone's character was tapped on the map. */
-  | { type: 'person'; id: string };
+  | { type: 'person'; id: string }
+  /** One quest, small: where it is, who is in it, and the next step. Opened from the tracker or a pin. */
+  | { type: 'quest'; id: string }
+  /** The one-tap quest sheet: pre-filled from a place; `to` suggests it to a mate instead of creating it. */
+  | { type: 'quest-quick'; saved?: string; picked?: Picked & { address?: string }; kind?: QuestType; to?: string; name?: string }
+  /** Finishing a quest the quick way, fitted to its kind. */
+  | { type: 'quest-done'; id: string }
+  /** Choosing or editing a 묵을곳 (place to stay). */
+  | { type: 'stay'; saved?: string }
+  /** "오늘의 모험을 마칠까요?" */
+  | { type: 'day-end'; day?: string };
 
 /** The tab a panel belongs to (detail panels keep the tab they were opened from). */
 export const rootOf: Record<Tab, Panel> = {
@@ -46,7 +58,10 @@ export const rootOf: Record<Tab, Panel> = {
 
 export const tabSnap: Record<Tab, Snap> = { map: 'peek', trip: 'full', quests: 'half', friends: 'full', me: 'full' };
 
-export type Reward = { title: string; lines: string[]; xp?: number; levelUp?: boolean; kind?: 'quest' | 'arrive' | 'level' | 'badge' };
+export type Reward = { title: string; lines: string[]; xp?: number; levelUp?: boolean; kind?: 'quest' | 'arrive' | 'level' | 'badge';
+  /** Quests: my XP bar before and after, today's progress after, the quest to do next, and two characters together. */
+  bar?: { from: number; to: number; rank: number }; progress?: { done: number; total: number };
+  next?: { id: string; name: string }; record?: Quest; together?: boolean };
 
 /** The destination the couple is heading to, with the way there drawn on the map. */
 export type Goal = { quest?: string; saved?: string; name: string; point: LngLat; routed: boolean; metres: number };
@@ -101,6 +116,24 @@ export type Game = {
   celebrate: (reward: Reward) => void;
   toast: (message: string) => void;
   savedPlace: (id: string | null | undefined) => Saved | undefined;
+  /** The quest the tracker follows (pinned, else the first in order) and the pinned one, if any. */
+  tracked: string | null;
+  pinned: string | null;
+  pin: (id: string | null) => void;
+  /** Follow another quest in the tracker (swipe or ‹ ›). */
+  track: (id: string) => void;
+  /** Show a quest: the map goes to its place, the pin is highlighted, and a small sheet opens. */
+  showQuest: (id: string) => void;
+  /** Suggest a quest to a mate: nothing is assigned until they accept. */
+  propose: (to: string, draft: Draft) => Promise<boolean>;
+  proposals: Proposal[];
+  answer: (proposal: Proposal, accept: boolean) => Promise<void>;
+  /** The trip's 묵을곳 with their dates. */
+  stays: Stay[];
+  /** Quests seen in the tracker or the book (a pin's "!" means one not seen yet). */
+  seen: Set<string>;
+  /** Map is being dragged or zoomed: floating UI shrinks. */
+  interacting: boolean;
 };
 
 export type Where = 'together' | 'apart';

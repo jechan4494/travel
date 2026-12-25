@@ -89,6 +89,63 @@ function questDone() {
   return c;
 }
 
+/** Quest state badges: a rounded tag with a tail, each state its own shape and colour (never colour alone). */
+const BADGE: Record<string, { fill: string; ink: string; glyph: string | null }> = {
+  tracked: { fill: '#FF9955', ink: '#FFFFFF', glyph: 'star' }, ready: { fill: BUTTER, ink: INK, glyph: null },
+  new: { fill: BUTTER, ink: INK, glyph: null }, photo: { fill: '#F28CA8', ink: '#FFFFFF', glyph: 'camera' },
+  food: { fill: '#E8A23A', ink: '#FFFFFF', glyph: 'food' }, goal: { fill: GREEN, ink: '#FFFFFF', glyph: 'flag' },
+};
+function questBadge(state: string) {
+  if (state === 'done') return questDone();
+  const spec = BADGE[state];
+  if (!spec) return null;
+  const { c, ctx } = canvas(28, 32);
+  ctx.fillStyle = spec.fill; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  if (state === 'tracked') {
+    // A round medal for the one being followed, so it differs in shape too.
+    ctx.arc(14, 13, 11.5, 0, Math.PI * 2);
+    ctx.moveTo(10, 23); ctx.lineTo(14, 30); ctx.lineTo(18, 23);
+  } else {
+    ctx.roundRect(2, 2, 24, 22, 8);
+    ctx.moveTo(10, 24); ctx.lineTo(14, 30); ctx.lineTo(18, 24);
+  }
+  ctx.fill(); ctx.stroke();
+  if (state === 'new') {
+    ctx.fillStyle = INK; ctx.font = '800 16px Pretendard, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('!', 14, 13.5);
+  } else if (state === 'ready') {
+    // A small gift box: ready to complete and collect.
+    ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.rect(7.5, 10, 13, 9); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.rect(6.5, 7, 15, 3.5); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(14, 7); ctx.lineTo(14, 19); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(14, 7); ctx.quadraticCurveTo(10, 2.5, 9.5, 6.5); ctx.moveTo(14, 7); ctx.quadraticCurveTo(18, 2.5, 18.5, 6.5); ctx.stroke();
+  } else if (spec.glyph) glyph(ctx, spec.glyph, 14, 13, 14, spec.ink);
+  return c;
+}
+
+/** The 묵을곳: a little lodge with a roof, chimney and lit door, unlike any place pin. */
+function stayMark() {
+  const { c, ctx } = canvas(56, 60);
+  ctx.fillStyle = 'rgba(40,50,45,0.22)';
+  ctx.beginPath(); ctx.ellipse(28, 56, 16, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.save();
+  ctx.shadowColor = 'rgba(40,50,45,0.3)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 2;
+  ctx.fillStyle = '#FFF4DE'; ctx.strokeStyle = '#7A5A3A'; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.roundRect(11, 25, 34, 29, 4); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  ctx.strokeStyle = '#7A5A3A'; ctx.lineWidth = 2.2; ctx.lineJoin = 'round';
+  ctx.fillStyle = '#7A5A3A'; ctx.fillRect(36, 8, 5, 12);
+  ctx.fillStyle = '#D9694A';
+  ctx.beginPath(); ctx.moveTo(5, 28); ctx.lineTo(28, 6); ctx.lineTo(51, 28); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#FFD978'; ctx.strokeStyle = '#7A5A3A'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.roundRect(23, 38, 10, 16, [5, 5, 0, 0]); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(14.5, 32, 7, 7, 1.5); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(34.5, 32, 7, 7, 1.5); ctx.fill(); ctx.stroke();
+  return c;
+}
+
 function searchPin() {
   const { c, ctx } = canvas(30, 30);
   ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = GREEN; ctx.lineWidth = 3;
@@ -119,6 +176,8 @@ function draw(id: string): HTMLCanvasElement | null {
   if (id === 'quest-mark') return questMark();
   if (id === 'quest-done') return questDone();
   if (id === 'search-pin') return searchPin();
+  if (id === 'stay-mark') return stayMark();
+  if (id.startsWith('qm-')) return questBadge(id.slice(3));
   const poiMatch = id.match(/^poi-(\w+)$/);
   if (poiMatch && cats.includes(poiMatch[1] as Category)) return poi(poiMatch[1] as Category);
   const pinMatch = id.match(/^pin-(\w+?)(-done)?$/);

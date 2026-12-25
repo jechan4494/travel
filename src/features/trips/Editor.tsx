@@ -160,6 +160,11 @@ function Form({ current }: { current?: Trip }) {
             notify('친구를 초대했어요', `${invited}명에게 초대 알림을 보냈어요. 수락하면 같은 지도에 나타나요.`);
           } catch (reason) { notify('초대를 보내지 못했어요', socialProblem(reason) + ' 여행 탭에서 다시 초대할 수 있어요.'); }
         }
+        // A trip with at least one night starts with the 묵을곳 question ("나중에 정할게요" is always there).
+        if (created && clean.end_date > clean.start_date) {
+          router.replace({ pathname: '/', params: { tab: 'map', stay: 'new', at: String(Date.now()) } });
+          return;
+        }
         if (router.canGoBack()) router.back(); else router.replace('/');
       })
       .catch((reason: unknown) => setError(reason instanceof Error && reason.message === 'HTTP 409'
