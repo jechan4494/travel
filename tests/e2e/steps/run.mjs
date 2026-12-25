@@ -175,6 +175,14 @@ export default async d => {
   ear.send(JSON.stringify({ topic: 'realtime:trip:' + trip, event: 'phx_join', ref: '1', join_ref: '1',
     payload: { config: { private: true, broadcast: { self: false } }, access_token: await token(b) } }));
   await d.wait(1000);
+  // A mate who opens the map later says hello; A, sharing but standing still, answers with where A is now
+  // (browsers send no new GPS fix while a phone lies still, so waiting for A's next move showed nothing).
+  ear.send(JSON.stringify({ topic: 'realtime:trip:' + trip, event: 'broadcast', ref: '2', join_ref: '1',
+    payload: { type: 'broadcast', event: 'hello', payload: { user: bId } } }));
+  await d.wait(4000);
+  const answered = heard.filter(h => h.event === 'pos');
+  expect(answered.length > 0, 'a mate who joins later gets A\'s position without A moving', answered.length);
+  heard.length = 0;
   await a.bringToFront();
   const moved = Date.now();
   await d.geo(a, 34.6713, 135.5013);

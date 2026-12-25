@@ -35,9 +35,11 @@ const anonTrips = await anon.from('trips').select('id');
 check(!!anonTrips.error || !anonTrips.data?.length, 'RLS: signed-out callers read no trips', anonTrips.error?.code);
 
 // ---- a trip, joined with a "join at once" code
-const today = new Date().toISOString().slice(0, 10);
-const made = await a.db.from('trips').insert({ name: 'official ' + stamp, country: '일본', city: 'Osaka', start_date: today,
-  end_date: today, timezone: 'Asia/Tokyo', relation: 'friends' });
+// Under way in Tokyo whenever this runs: a UTC "today" is already yesterday there from 15:00 UTC, which made the
+// trip finished, so the mate could not join and every check after that tested nothing.
+const tokyoDay = offset => new Date(Date.now() + 9 * 3600000 + offset * 86400000).toISOString().slice(0, 10);
+const made = await a.db.from('trips').insert({ name: 'official ' + stamp, country: '일본', city: 'Osaka', start_date: tokyoDay(-1),
+  end_date: tokyoDay(1), timezone: 'Asia/Tokyo', relation: 'friends' });
 check(!made.error, 'RLS: an account creates its own trip', made.error?.message);
 const own = await a.db.from('trips').select('id').eq('name', 'official ' + stamp).single();
 const trip = own.data?.id;
@@ -45,7 +47,7 @@ check(!!trip, 'RLS: the owner sees the trip they made', own.error?.message);
 const code = await a.db.rpc('make_trip_code', { target: trip, hours: 24, max_uses: 2, approval: false });
 check(!code.error && code.data?.code, 'trip code: the owner makes a code', code.error?.message);
 const joined = await b.db.rpc('join_trip_code', { code: code.data?.code });
-check(!joined.error, 'trip code: a mate joins with it', joined.error?.message);
+check(!joined.error && joined.data?.joined === true, 'trip code: a mate joins with it', joined.error?.message ?? JSON.stringify(joined.data));
 const bSees = await b.db.from('trips').select('id').eq('id', trip);
 check(bSees.data?.length === 1, 'RLS: the mate now sees the trip');
 const cSees = await c.db.from('trips').select('id').eq('id', trip);

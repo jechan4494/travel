@@ -321,6 +321,10 @@ export default function World() {
     else if (hidden.length) toast(`${names}의 실제 위치는 몰라요. ${names}도 위치 공유를 켜면 지도에서 움직여요`);
   });
   const gpsOn = gps.on;
+  // GPS lost (permission taken away, no signal source): stop repeating my last position to mates.
+  const gpsLost = gps.state === 'denied' || gps.state === 'unavailable' || gps.state === 'insecure' || gps.state === 'unsupported';
+  const pauseLive = live.pause;
+  useEffect(() => { if (gpsLost) pauseLive(); }, [gpsLost, pauseLive]);
   // A partner who joins while my location is on is not here unless we said so: fade them where they start.
   useEffect(() => {
     if (gpsOn) placePartners(true);
@@ -328,6 +332,7 @@ export default function World() {
   const switchGps = (on: boolean) => {
     if (on) { gps.start(); return; }
     gps.stop();
+    live.pause();
     stage.release(myId);
     placePartners(false);
     setNearby(null);
