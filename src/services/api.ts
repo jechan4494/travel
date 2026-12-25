@@ -63,6 +63,29 @@ export async function api<T>(path: string, options: {
   }
 }
 
+let waking: Promise<boolean> | null = null;
+/**
+ * Knock on /health (no login needed) so a sleeping Render Free server starts booting the moment the app
+ * opens, before any screen asks it for data. Feeds the same status banner as api(). Resolves true once
+ * the server answers; one knock at a time.
+ */
+export function wakeServer(): Promise<boolean> {
+  if (!configured) return Promise.resolve(false);
+  if (waking) return waking;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 75000);
+  const finished = useConnection.getState().started();
+  waking = fetch(base + '/health', { signal: controller.signal })
+    .then(response => {
+      const up = response.ok;
+      useConnection.getState().answered(up);
+      return up;
+    })
+    .catch(() => { useConnection.getState().answered(false); return false; })
+    .finally(() => { clearTimeout(timer); finished(); waking = null; });
+  return waking;
+}
+
 /**
  * Retry policy for reads: refusals (4xx) are final; no answer, or a server that is starting (5xx), is tried
  * again up to 3 times with growing waits (2 s, 4 s, 8 s), so a sleeping server or a roaming hiccup recovers

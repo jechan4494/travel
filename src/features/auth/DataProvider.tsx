@@ -9,6 +9,7 @@ import { OnboardingGate } from '@/features/social/Gate';
 import { SocialWatcher } from '@/features/social/Watcher';
 import { User } from './user';
 import { wireConnectivity } from '@/services/online';
+import { ServerWaker } from '@/services/ServerWaker';
 import { retryDelay, retryRead } from '@/services/api';
 
 wireConnectivity();
@@ -24,7 +25,7 @@ function Scope({ id, children }: { id: string; children: ReactNode }) {
   useEffect(() => () => client.clear(), [client]);
   return (
     <User.Provider value={id}>
-      <QueryClientProvider client={client}>{id && <><Sync /><InviteJoiner /><JoinWatcher /><SocialWatcher /><OnboardingGate /></>}{children}</QueryClientProvider>
+      <QueryClientProvider client={client}><ServerWaker />{id &&<><Sync /><InviteJoiner /><JoinWatcher /><SocialWatcher /><OnboardingGate /></>}{children}</QueryClientProvider>
     </User.Provider>
   );
 }
