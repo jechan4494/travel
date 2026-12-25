@@ -621,10 +621,9 @@ if (flags.includes('--edge-cases')) {
     await shot('edge-offline');
     await context.setOffline(false);
   });
-  await step('duplicate completion is celebrated once', async () => {
-    const q = S.quests.find(x => x.status !== 'COMPLETED' && !x.saved_id) ?? S.quests[0];
-    console.log('  (checked by unit/server tests: replayed request ids answer replayed:true, the client keeps a celebrated set)', q?.name);
-  });
+  // Not exercised here: a Realtime duplicate of a completion. The server replays request ids (SQL tests) and the
+  // client keeps a set of celebrated quests, but no browser test drives a duplicate event yet.
+  console.log('  NOT TESTED in the browser: duplicate completion event (see SQL replay tests)');
   await audit('edge-end');
 }
 
