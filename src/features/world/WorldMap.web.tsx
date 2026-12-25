@@ -198,7 +198,12 @@ export default function WorldMap(props: WorldMapProps) {
       arrow.style.left = spot.x + 'px'; arrow.style.top = spot.y + 'px';
       (arrow.querySelector('[data-a]') as HTMLElement).style.transform = `rotate(${spot.angle}deg)`;
       const text = `${edge.label} · 직선 ${distanceLabel(away)}`;
-      (arrow.querySelector('[data-l]') as HTMLElement).textContent = text;
+      const label = arrow.querySelector('[data-l]') as HTMLElement;
+      label.textContent = text;
+      // Keep the label on screen: slide it inward when the arrow sits near a side.
+      const half = label.offsetWidth / 2;
+      const x = Math.min(Math.max(spot.x, half + 6), box.clientWidth - half - 6);
+      label.style.transform = `translateX(${Math.round(x - spot.x)}px)`;
       arrow.setAttribute('aria-label', `화면 밖 목적지 ${text} 방향`);
     };
     map.on('move', placeArrow);

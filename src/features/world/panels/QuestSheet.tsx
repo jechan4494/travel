@@ -1,5 +1,6 @@
 // A quest, small: what it is, where, who is in it, and the one next step. Opened from the tracker or a pin without
 // leaving the map. QuestDone is the quick way to finish one, fitted to its kind.
+import { useState } from 'react';
 import { View } from 'react-native';
 import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
@@ -10,7 +11,7 @@ import { located } from '../dex';
 import { useGame } from '../game';
 import { metres } from '../motion';
 import { distanceLabel, needOf, phaseOf, phases, proofLabel, questTypes, typeOf } from '../quests';
-import { Btn, Card, P, Pill, Row } from '../ui';
+import { Btn, Card, Input, P, Pill, Row, Stars } from '../ui';
 import { Portrait } from './AvatarView';
 import { NextStep } from './Panels';
 
@@ -93,6 +94,9 @@ export function QuestSheet({ id }: { id: string }) {
 export function QuestDone({ id }: { id: string }) {
   const game = useGame();
   const ready = game.ready;
+  const [line, setLine] = useState('');
+  const [stars, setStars] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
   const quest = ready?.data.quests.find(q => q.id === id);
   if (!ready || !quest) return <P soft>이 퀘스트를 찾을 수 없어요.</P>;
   const place = game.savedPlace(quest.saved_id);
@@ -112,8 +116,26 @@ export function QuestDone({ id }: { id: string }) {
     <Text accessibilityRole="header" style={{ color: color.text, fontSize: 18, fontWeight: '800' }}>{quest.name}</Text>
     <P soft>{hint}</P>
     {need === 'photo' && <Btn label="사진 올리고 완료" icon="camera" disabled={busy} onPress={() => record(kind === 'food' ? 'food' : 'sight', 'photo')} />}
-    {need === 'record' && <Btn label={kind === 'food' ? '별점 남기고 완료' : kind === 'shop' ? '산 물건 적고 완료' : '한 줄 남기고 완료'}
-      icon="edit" disabled={busy} onPress={() => record(kind === 'food' ? 'food' : kind === 'shop' ? 'shop' : 'other', 'record')} />}
+    {need === 'record' && <>
+      {/* The record is the proof: one line (or stars) saved here completes the quest; the full diary stays one tap away. */}
+      {kind === 'food' && <Stars label="별점" value={stars} onChange={setStars} />}
+      <Input label={kind === 'shop' ? '산 물건 (선택)' : '한 줄 기록 (선택)'} value={line} onChangeText={setLine} maxLength={300}
+        placeholder={kind === 'shop' ? '예: 손목시계' : '예: 푸딩이 최고였다'} />
+      <Btn label="기록하고 완료" icon="check" disabled={busy || saving} onPress={async () => {
+        setSaving(true);
+        try {
+          const k = kind === 'food' ? 'food' : kind === 'shop' ? 'shop' : 'other';
+          const result = await ready.act('record', { kind: k, together: ready.data.members.length > 1, rating: stars,
+            title: k === 'shop' && line.trim() ? line.trim().slice(0, 80) : null, body: k !== 'shop' && line.trim() ? line.trim() : null,
+            amount: null, currency: null, visited_at: new Date().toISOString(), saved_id: quest.saved_id, quest_id: quest.id, manual: true,
+            simulated: false });
+          if (!result) return;
+          if (result.queued) { game.toast('오프라인이라 기록을 보관했어요. 연결되면 완료돼요'); return; }
+          await game.complete(quest, true, true);
+        } finally { setSaving(false); }
+      }} />
+      <Btn small tone="plain" icon="edit" label="자세히 쓰기" onPress={() => record(kind === 'food' ? 'food' : kind === 'shop' ? 'shop' : 'other', 'record')} />
+    </>}
     {need === null && <>
       <Btn label="완료하기" icon="check" disabled={busy} onPress={() => void game.complete(quest)} />
       <P soft>완료하면 기록 화면이 열려요. 지금 쓰지 않고 ‘나중에 쓰기’를 눌러도 돼요.</P>

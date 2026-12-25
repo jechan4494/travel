@@ -44,7 +44,8 @@ export function QuickQuest({ saved, picked, kind: initialKind, to, name: initial
     if (!edited) setTitle(quickTitle(next, placeInfo));
   };
   const placeKey = place?.id ?? null;
-  const duplicate = !picked ? duplicateOf(data.quests, title, placeKey) : undefined;
+  // A suggestion is not a quest yet (they may already have one like it): only creating checks for duplicates.
+  const duplicate = !picked && !to ? duplicateOf(data.quests, title, placeKey) : undefined;
   const photoRequired = proof === 'photo';
   const valid = title.trim().length > 0 && title.trim().length <= 80 && !duplicate && (proof !== 'gps' || !!(place?.lat ?? picked));
   const description = [details.trim(), ...goals.split('\n').map(g => g.trim()).filter(Boolean).map(g => '□ ' + g)].filter(Boolean).join('\n');

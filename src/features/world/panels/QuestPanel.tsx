@@ -213,7 +213,9 @@ function QuestCard({ quest: q, phase, ordering, prev, next }: { quest: Quest; ph
           </View>
         </View>
       </Pressable>
-      {canComplete ? <Press label={completeLabel} disabled={busy} onPress={() => void game.complete(q)} scaleTo={0.88}
+      {canComplete ? <Press label={completeLabel} disabled={busy} scaleTo={0.88}
+        // Proof by record or photo: the quick sheet (one line, stars or a photo); otherwise complete at once.
+        onPress={() => need === 'record' ? game.open({ type: 'quest-done', id: q.id }, 'half') : void game.complete(q)}
         style={{ width: 44, height: 44, borderRadius: 15, borderWidth: 2.5, borderColor: color.lineStrong,
           alignItems: 'center', justifyContent: 'center', backgroundColor: color.raised }}>
         <Icon name={need === 'photo' ? 'camera' : 'check'} size={20} color={color.faint} active />

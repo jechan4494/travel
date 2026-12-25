@@ -50,16 +50,16 @@ export function ProposalBanner({ bottom }: { bottom: number }) {
         </View>
       </View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Press label="같이 하자!" disabled={busy} onPress={() => void answer(true)} scaleTo={0.95}
-          style={{ flex: 1, height: 46, borderRadius: radius.md, backgroundColor: color.primary, alignItems: 'center', justifyContent: 'center',
+        <View style={{ flex: 1 }}><Press label="같이 하자!" disabled={busy} onPress={() => void answer(true)} scaleTo={0.95}
+          style={{ height: 46, borderRadius: radius.md, backgroundColor: color.primary, alignItems: 'center', justifyContent: 'center',
             flexDirection: 'row', gap: 6 }}>
           <Icon name="heart" size={16} color={color.onPrimary} active filled />
           <Text style={{ color: color.onPrimary, fontWeight: '800', fontSize: 15 }}>같이 하자!</Text>
-        </Press>
-        <Press label="나중에" disabled={busy} onPress={() => void answer(false)} scaleTo={0.95}
-          style={{ flex: 1, height: 46, borderRadius: radius.md, backgroundColor: color.sunken, alignItems: 'center', justifyContent: 'center' }}>
+        </Press></View>
+        <View style={{ flex: 1 }}><Press label="나중에" disabled={busy} onPress={() => void answer(false)} scaleTo={0.95}
+          style={{ height: 46, borderRadius: radius.md, backgroundColor: color.sunken, alignItems: 'center', justifyContent: 'center' }}>
           <Text style={{ color: color.text, fontWeight: '800', fontSize: 15 }}>나중에</Text>
-        </Press>
+        </Press></View>
       </View>
       {answered.length > 0 && <Text style={{ color: color.muted, fontSize: 12 }}>
         {answered.map(p => `${member(data, p.to_user)}: ${p.status === 'accepted' ? '수락' : '다음에'} · ${p.draft.name}`).join('\n')}</Text>}

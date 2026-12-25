@@ -110,7 +110,7 @@ export type Game = {
   /** Mark arrival at a place: a check-in (real or simulated), a jump and sparkles. */
   arrive: (saved: string, simulated: boolean) => Promise<boolean>;
   /** fresh: re-read the snapshot first (right after uploading the proof photo). */
-  complete: (quest: Quest, fresh?: boolean) => Promise<void>;
+  complete: (quest: Quest, fresh?: boolean, quick?: boolean) => Promise<void>;
   setStatus: (quest: Quest, status: Quest['status']) => Promise<void>;
   clearGoal: () => void;
   celebrate: (reward: Reward) => void;

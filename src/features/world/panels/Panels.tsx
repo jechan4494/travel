@@ -96,8 +96,9 @@ function Tracker({ nearby }: { nearby: string | null }) {
   }
   const { data, trip } = ready;
   const me = game.stage.get(game.me)?.point ?? null;
-  const { current, upcoming } = journey(data, me);
-  const lead = current ?? upcoming[0];
+  const { current, upcoming, rows } = journey(data, me);
+  // The same quest the tracker on the map follows, so the two never disagree.
+  const lead = rows.find(r => r.quest.id === game.tracked) ?? current ?? upcoming[0];
   const today = tripToday(trip);
   const todays = data.quests.filter(q => q.due === today);
   const all = progressOf(data.quests);
@@ -127,7 +128,7 @@ function Tracker({ nearby }: { nearby: string | null }) {
   const here = nearby != null && nearby === quest.saved_id;
   // Walking pace of about 4.5 km/h, rounded up: "걸어서 4분".
   const minutes = away != null ? Math.max(1, Math.ceil(away / 75)) : null;
-  const eyebrow = here ? '근처에 도착했어요' : current ? phases[phase].label : '다음 목적지';
+  const eyebrow = here ? '근처에 도착했어요' : phase === 'moving' || phase === 'arrived' ? phases[phase].label : '추적 중인 퀘스트';
   return (
     <Animated.View entering={FadeIn.duration(200)} style={{ gap: 12, minHeight: 84, justifyContent: 'center' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>

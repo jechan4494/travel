@@ -345,7 +345,7 @@ export default function World() {
       } else if (id && id !== nearby) {
         const here = data.quests.find(q => q.saved_id === close!.p.id && isOpen(phaseOf(q, data.visits)));
         const kind = here ? typeOf(here, close!.p) : null;
-        toast(`${close!.p.label || close!.p.name}에 도착했어요! ` + (kind === 'photo' ? '여기서 사진을 남겨볼까요?'
+        toast(`도착했어요! ${close!.p.label || close!.p.name} 근처에 왔어요. ` + (kind === 'photo' ? '여기서 사진을 남겨볼까요?'
           : kind === 'food' ? '맛있게 먹고 기록을 남겨볼까요?' : '도착을 기록할 수 있어요'));
         stage.perform([myId], 'jump', 900);
         buzz();
@@ -669,7 +669,7 @@ export default function World() {
         lines: [place.label || place.name || '장소', simulated ? '미리보기 방문이라 경험치는 없어요' : '스탬프를 찍었어요'] });
       return true;
     },
-    async complete(quest: Quest, fresh?: boolean) {
+    async complete(quest: Quest, fresh?: boolean, quick?: boolean) {
       // Right after a photo upload the snapshot in this closure is stale.
       const now = fresh ? (await state.query.refetch()).data ?? data : data;
       if (!now) return;
@@ -726,6 +726,8 @@ export default function World() {
       buzz();
       // The record with the proof photo already exists: show it rather than a blank form.
       const written = now.experiences.find(e => e.quest_id === quest.id);
+      // Finished the quick way: back to the map, the record is already saved (and editable in 추억).
+      if (quick) { open({ type: 'home' }, 'peek'); return; }
       if (written) { open({ type: 'record', existing: written }, 'full'); return; }
       const place = quest.saved_id ? now.places.find(p => p.id === quest.saved_id) : undefined;
       open({ type: 'record', saved: quest.saved_id, quest, kind: place ? categories[place.category].record : 'other' }, 'full');
@@ -854,8 +856,9 @@ export default function World() {
           }}
           onTapEmpty={() => { if (panel.type === 'place' || panel.type === 'search' || panel.type === 'quest') open(rootOf[tab], snapFor[tab]); }}
           onInteract={setInteracting}
-          edge={tab === 'map' && trackedPoint && trackedRow ? { point: trackedPoint, label: trackedRow.quest.name.slice(0, 14),
-            inset: { top: topBar + 64, right: 24, left: 24, bottom: tabBar + (snap === 'peek' ? PEEK : 360) + 24 } } : null} />
+          edge={tab === 'map' && snap === 'peek' && trackedPoint && trackedRow ? { point: trackedPoint, label: trackedRow.quest.name.slice(0, 14),
+            inset: { top: topBar + 64, right: 24, left: 24, bottom: tabBar + PEEK + 24
+              + ((proposals.data ?? []).some(p => p.status === 'pending' && p.to_user === me) ? 150 : 0) } } : null} />
 
         <TopBar top={insets.top} trip={trip} heroes={heroes} level={data ? level(data.xp) : null} unread={profile.data?.unread ?? 0}
           tracker={ready && tab === 'map' && snap !== 'full' ? <QuestTracker nearby={nearby} /> : undefined} />

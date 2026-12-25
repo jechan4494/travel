@@ -102,10 +102,11 @@ export function RewardBurst({ reward, onClose }: { reward: Reward; onClose: () =
   })), []);
   const gold = !!reward.levelUp || reward.kind === 'badge';
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="보상 닫기" onPress={onClose}
-      style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center',
-        backgroundColor: 'rgba(20,32,28,0.28)' }}>
-      <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
+      {/* The backdrop closes it (skippable at any moment); the card's own buttons sit beside it, never inside it. */}
+      <Pressable accessibilityRole="button" accessibilityLabel="보상 닫기" onPress={onClose}
+        style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(20,32,28,0.28)' }} />
+      <View pointerEvents="box-none" style={{ alignItems: 'center', justifyContent: 'center' }}>
         {!reduced && particles.map((p, i) => <Particle key={i} {...p} />)}
         <Animated.View entering={reduced ? FadeIn : ZoomIn.springify().damping(14)} exiting={FadeOut}
           style={{ backgroundColor: color.surface, borderRadius: 26, ...shadow.float, paddingTop: 24, paddingBottom: 20, paddingHorizontal: 28,
@@ -132,6 +133,6 @@ export function RewardBurst({ reward, onClose }: { reward: Reward; onClose: () =
           </Animated.View>}
         </Animated.View>
       </View>
-    </Pressable>
+    </View>
   );
 }

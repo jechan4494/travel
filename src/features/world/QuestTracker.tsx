@@ -78,8 +78,8 @@ export function QuestTracker({ nearby }: { nearby: string | null }) {
       accessibilityLabel="퀘스트 추적" style={{ width: maxWidth, backgroundColor: 'rgba(255,253,248,0.97)', borderRadius: radius.lg,
         paddingHorizontal: 12, paddingTop: 8, paddingBottom: compact ? 8 : 6, gap: 6, ...shadow.float }}>
       <Pressable accessibilityRole="button" accessibilityLabel={`오늘의 모험 ${progress.done}/${progress.total}. 퀘스트 추적 ${open ? '접기' : '펼치기'}`}
-        accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} hitSlop={6}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 28 }}>
+        accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} hitSlop={8}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 }}>
         <Text style={{ color: color.text, fontSize: 13, fontWeight: '800', letterSpacing: -0.2 }}>
           {progress.today ? '오늘의 모험' : '이번 여행'}</Text>
         <View style={{ flex: 1 }}><Meter value={progress.total ? progress.done / progress.total : 0} color={color.secondary} height={6} /></View>
@@ -120,7 +120,8 @@ function TrackerRow({ row, first, compact, here, onSwipe, count }: { row: Row; f
   const crew = quest.together ? quest.crew ?? [] : [];
   const done = quest.done_by ?? [];
   const where = distance != null ? `${routed ? '도보' : '직선'} ${distanceLabel(distance)}` : place ? '' : '장소 없음';
-  const action = row.phase === 'arrived' || here
+  // Arrived (or a quest with no place, done anywhere): the next tap finishes it right here.
+  const action = row.phase === 'arrived' || here || (!place && need !== 'arrival')
     ? need === 'arrival' ? { label: '도착', icon: 'pin', run: () => void (place && game.arrive(place.id, false)) }
       : { label: '완료', icon: 'check', run: () => game.open({ type: 'quest-done', id: quest.id }, 'half') }
     : null;
