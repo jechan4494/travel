@@ -33,6 +33,7 @@ import { categories, type Picked } from './places';
 import { Panels, SheetHeader } from './panels/Panels';
 import { distanceLabel, isOpen, needOf, phaseOf, planLine, questArt, typeOf, verified } from './quests';
 import { photoKey } from './place-info';
+import { LocationHelp, type LocationProblem } from './LocationHelp';
 import { RewardBurst } from './Reward';
 import { Stage } from './stage';
 import { useTripNotices } from './useTripNotices';
@@ -325,12 +326,24 @@ export default function World() {
   const gpsLost = gps.state === 'denied' || gps.state === 'unavailable' || gps.state === 'insecure' || gps.state === 'unsupported';
   const pauseLive = live.pause;
   useEffect(() => { if (gpsLost) pauseLive(); }, [gpsLost, pauseLive]);
+  // GPS asked for but the permission or the phone's location is off: say which, and open that settings screen.
+  const [helpClosed, setHelpClosed] = useState(false);
+  const gpsWorking = gps.state === 'on' || gps.state === 'weak' || gps.state === 'asking';
+  const startGps = () => { setHelpClosed(false); gps.start(); };
+  const locationProblem: LocationProblem | null = !helpClosed && (gps.state === 'denied' || gps.state === 'unavailable') ? gps.state : null;
+  const gpsStart = gps.start;
+  // Back from Settings: try again at once, so turning it on there is all it takes.
+  useEffect(() => {
+    if (!locationProblem) return;
+    const sub = AppState.addEventListener('change', next => { if (next === 'active') gpsStart(); });
+    return () => sub.remove();
+  }, [locationProblem, gpsStart]);
   // A partner who joins while my location is on is not here unless we said so: fade them where they start.
   useEffect(() => {
     if (gpsOn) placePartners(true);
   }, [data?.members.length, gpsOn]); // eslint-disable-line react-hooks/exhaustive-deps
   const switchGps = (on: boolean) => {
-    if (on) { gps.start(); return; }
+    if (on) { startGps(); return; }
     gps.stop();
     live.pause();
     stage.release(myId);
@@ -364,14 +377,16 @@ export default function World() {
   /** Turn on my side of location sharing (and GPS, which it needs). */
   const shareMine = () => {
     setSharing(true);
-    if (!gpsOn) gps.start();
+    if (!gpsWorking) startGps();
   };
   /** "같이 있어요" / "따로 있어요". Apart goes straight to the location-sharing consent and asks the partner too. */
   const chooseWhere = (next: Where) => {
     setWhere(next);
     placePartners(gpsOn);
     if (next === 'together') {
-      toast(gpsOn ? `${partnerName}도 내 옆에서 같이 걸어요` : `같이 다니는 중이에요. 내 위치를 켜면 함께 움직여요`);
+      // Walking together needs my own location: turn it on now (inside the tap, so iOS shows its prompt).
+      if (!gpsWorking) startGps();
+      toast(`${partnerName}도 내 옆에서 같이 걸어요`);
       return;
     }
     const ask = () => {
@@ -724,6 +739,7 @@ export default function World() {
         <TabBar tab={tab} onTab={setTab} bottom={insets.bottom}
           badge={data ? data.quests.filter(q => q.status === 'NOT_STARTED' || q.status === 'IN_PROGRESS').length : 0} />
         {reward && <RewardBurst reward={reward} onClose={closeReward} />}
+        {locationProblem && <LocationHelp problem={locationProblem} onRetry={startGps} onClose={() => setHelpClosed(true)} />}
       </View>
     </GameContext.Provider>
   );
