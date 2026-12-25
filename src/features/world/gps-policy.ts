@@ -32,9 +32,15 @@ export function shouldSend(lastSent: Sample | null, next: Sample) {
   if (!lastSent) return true;
   const since = next.at - lastSent.at;
   const moved = distance(lastSent, next);
-  if (moved >= 8 && since >= 5000) return true;
-  return since >= 30000;
+  if (moved >= MIN_MOVE && since >= MOVE_GAP) return true;
+  return since >= HEARTBEAT;
 }
+
+/** A move worth sending, and the shortest gap between two sends while moving. */
+export const MIN_MOVE = 8;
+export const MOVE_GAP = 5000;
+/** While sharing, my position goes out at least this often, moving or not. */
+export const HEARTBEAT = 30000;
 
 /** How long until someone's position counts as stale (faded on the map). */
 export const STALE_AFTER = 120000;
