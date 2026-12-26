@@ -30,6 +30,8 @@ jobs:
           done
       - name: Friends, invitations, notifications, location consent, photos and shared plans
         run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/social.sql
+      - name: Quest proposals, stays and the day summary
+        run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/quest_experience.sql
       - uses: actions/setup-node@v4
         with:
           node-version: 24
