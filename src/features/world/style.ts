@@ -11,7 +11,25 @@ export const poiCategory = ['match', ['get', 'class'],
   ['cafe', 'ice_cream', 'bakery'], 'cafe',
   ['attraction', 'museum', 'castle', 'monument', 'art_gallery', 'zoo', 'theatre', 'place_of_worship',
     'viewpoint', 'aquarium', 'theme_park', 'park'], 'sight',
+  'lodging', 'stay',
   'shop'];
+
+/**
+ * Which background places are on the map and can be tapped. Tiles rank a dense city's places from 1 to 600 and more, so
+ * the limits rise with zoom; icons never overlap, which keeps the count per screen modest. While someone chooses a
+ * place (`picking`) more of them show, and choosing a 묵을곳 shows lodging only.
+ */
+export type Picking = 'stay' | 'quest' | null;
+const bigShops = ['electronics', 'department_store', 'mall', 'variety_store', 'toys', 'books', 'cosmetics'];
+export function poiFilter(picking: Picking) {
+  if (picking === 'stay') return ['==', ['get', 'class'], 'lodging'];
+  const rank = picking ? ['step', ['zoom'], 40, 16, 200, 17, 9999] : ['step', ['zoom'], 12, 16, 90, 17, 9999];
+  return ['all', ['in', ['get', 'class'], ['literal', tilePoiClasses]], ['<=', ['to-number', ['get', 'rank'], 9999], rank],
+    // Small shops (mostly convenience stores) wait for street level; the ones people travel for show earlier.
+    ['any', ['!=', poiCategory, 'shop'], ['>=', ['zoom'], 18], ['all', ['>=', ['zoom'], 16], ['in', ['get', 'subclass'], ['literal', bigShops]]],
+      ['all', ['>=', ['zoom'], 17], ['!=', ['get', 'subclass'], 'convenience']]]];
+}
+export const poiSize = (picking: Picking) => ['interpolate', ['linear'], ['zoom'], 14, picking ? 0.7 : 0.6, 18, picking ? 1 : 0.9];
 
 /** Cream journal map: quiet ground, soft greens and pale roads so pins, routes and the characters stay the loudest things. */
 const day = {
@@ -110,20 +128,18 @@ export function worldStyle(time: WorldTime = 'day') {
         layout: { 'symbol-placement': 'line', 'text-field': name, 'text-font': ['Noto Sans Regular'], 'text-size': 11 },
         paint: { 'text-color': c.roadText, 'text-halo-color': c.halo, 'text-halo-width': 1.6 } },
       // Background places stay small and faint so the couple's own pins are what stands out.
-      // Few and prominent at street level; shops (mostly convenience stores) only when zoomed right in.
-      // Filters see the tile's whole zoom level, so thresholds are integers.
-      { id: 'poi', type: 'symbol', source: 'osm', 'source-layer': 'poi', minzoom: 15.5,
-        filter: ['all', ['in', ['get', 'class'], ['literal', tilePoiClasses]],
-          ['<=', ['to-number', ['get', 'rank'], 99], ['step', ['zoom'], 3, 16, 6, 17, 16, 18, 99]],
-          ['any', ['!=', poiCategory, 'shop'], ['>=', ['zoom'], 18]]],
-        layout: {
-          'icon-image': ['concat', 'poi-', poiCategory], 'icon-size': ['interpolate', ['linear'], ['zoom'], 15.5, 0.6, 18, 0.85],
-          'icon-allow-overlap': false, 'icon-padding': 14,
-          'text-field': ['step', ['zoom'], '', 17, name], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 1.2],
-          'text-anchor': 'top', 'text-optional': true, 'text-max-width': 7, 'symbol-sort-key': ['get', 'rank'],
-        },
-        paint: { 'icon-opacity': 0.75, 'text-color': c.poiText, 'text-halo-color': c.halo, 'text-halo-width': 1.6,
-          'text-opacity': 0.85 } },
+      // Filters see the tile's whole zoom level, so thresholds are integers (see poiFilter).
+      // Names sit in a layer below the icons: MapLibre places upper layers first, so a long name never pushes out the icon of
+      // the place next door (the Glico sign used to vanish behind the bridge's label).
+      { id: 'poi-label', type: 'symbol', source: 'osm', 'source-layer': 'poi', minzoom: 17, filter: poiFilter(null),
+        layout: { 'text-field': name, 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 1.2], 'text-anchor': 'top',
+          'text-max-width': 7, 'symbol-sort-key': ['get', 'rank'] },
+        paint: { 'text-color': c.poiText, 'text-halo-color': c.halo, 'text-halo-width': 1.6, 'text-opacity': 0.9 } },
+      { id: 'poi', type: 'symbol', source: 'osm', 'source-layer': 'poi', minzoom: 15,
+        filter: poiFilter(null),
+        layout: { 'icon-image': ['concat', 'poi-', poiCategory], 'icon-size': poiSize(null), 'icon-allow-overlap': false, 'icon-padding': 3,
+          'symbol-sort-key': ['get', 'rank'] },
+        paint: { 'icon-opacity': 0.9 } },
       { id: 'place-label', type: 'symbol', source: 'osm', 'source-layer': 'place',
         // City and district names orient at a distance; block names ("…2丁目") only add noise up close.
         filter: ['any', ['all', ['in', ['get', 'class'], ['literal', ['city', 'town', 'village']]], ['<', ['zoom'], 15]],

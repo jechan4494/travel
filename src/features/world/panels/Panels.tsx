@@ -8,7 +8,7 @@ import { tripToday } from '@/features/trips/model';
 import { color, radius, spacing, type } from '@/theme/tokens';
 import type { Quest } from '@/types/adventure';
 import { located } from '../dex';
-import { rootOf, tabSnap, useGame, type Panel } from '../game';
+import { rootOf, useGame, type Game, type Panel } from '../game';
 import { metres } from '../motion';
 import { distanceLabel, journey, needOf, phases, progressOf, type Phase } from '../quests';
 import { Meter, Press } from '../ui';
@@ -16,6 +16,7 @@ import { DexPanel } from './DexPanel';
 import { HomePanel } from './HomePanel';
 import { MemoriesPanel } from './MemoriesPanel';
 import { PlacePanel } from './PlacePanel';
+import { SchedulePanel } from './SchedulePanel';
 import { QuestEditor, QuestPanel } from './QuestPanel';
 import { RecordForm } from './RecordForm';
 import { SearchPanel } from './SearchPanel';
@@ -29,9 +30,9 @@ import { QuickQuest } from './QuickQuest';
 import { QuestDone, QuestSheet } from './QuestSheet';
 import { DayEnd, StayPanel } from './StayPanel';
 
-function titleOf(panel: Panel) {
+function titleOf(panel: Panel, game: Pick<Game, 'picking'>) {
   switch (panel.type) {
-    case 'search': return '검색 결과';
+    case 'search': return game.picking === 'stay' ? '묵을곳 검색' : '장소 검색';
     case 'place': return panel.saved ? '장소' : panel.picked?.name ? '장소' : '새 장소';
     case 'quests': return '퀘스트';
     case 'quest-edit': return panel.quest ? '퀘스트 고치기' : '퀘스트 만들기';
@@ -47,7 +48,8 @@ function titleOf(panel: Panel) {
     case 'quest': return '퀘스트';
     case 'quest-quick': return panel.to ? '퀘스트 제안하기' : '새 퀘스트';
     case 'quest-done': return '퀘스트 완료';
-    case 'stay': return '묵을곳';
+    case 'stay': return panel.picked ? '여기에서 묵을까요?' : '묵을곳';
+    case 'schedule': return '일정에 추가';
     case 'day-end': return '오늘의 모험';
     default: return '';
   }
@@ -61,11 +63,11 @@ export function SheetHeader({ panel, nearby }: { panel: Panel; nearby: string | 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 4 }}>
       {!root && <Pressable accessibilityRole="button" accessibilityLabel="뒤로" hitSlop={8}
-        onPress={() => game.open(rootOf[game.tab], tabSnap[game.tab])}
+        onPress={game.back}
         style={{ width: 40, height: 40, marginLeft: -8, alignItems: 'center', justifyContent: 'center' }}>
         <Icon name="back" color={color.text} />
       </Pressable>}
-      <Text accessibilityRole="header" numberOfLines={1} style={{ flex: 1, color: color.text, ...type.title, fontSize: 20 }}>{titleOf(panel)}</Text>
+      <Text accessibilityRole="header" numberOfLines={1} style={{ flex: 1, color: color.text, ...type.title, fontSize: 20 }}>{titleOf(panel, game)}</Text>
       {panel.type === 'quests' && game.ready && <Press label="새 퀘스트 만들기" onPress={() => game.open({ type: 'quest-quick' }, 'half')}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: color.primary, borderRadius: radius.md,
           paddingHorizontal: 14, height: 40 }}>
@@ -110,12 +112,12 @@ function Tracker({ nearby }: { nearby: string | null }) {
   </View>;
   if (!lead) {
     return <View style={{ gap: 10, minHeight: 84, justifyContent: 'center' }}>
-      <Pressable accessibilityRole="button" onPress={() => game.open({ type: 'quest-quick' }, 'half')}
+      <Pressable accessibilityRole="button" onPress={() => game.startPick('quest')}
         style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
         <Badge icon="sparkle" tint={color.accent} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={{ color: color.text, ...type.heading }}>{data.quests.length ? '열린 퀘스트를 모두 끝냈어요' : '첫 퀘스트를 만들어요'}</Text>
-          <Text style={{ color: color.muted, ...type.caption }}>장소를 검색하거나 지도를 길게 눌러 시작해요</Text>
+          <Text style={{ color: color.muted, ...type.caption }}>지도에서 가고 싶은 장소를 눌러 시작해요</Text>
         </View>
         <Icon name="plus" color={color.text} />
       </Pressable>
@@ -220,7 +222,8 @@ function PanelBody({ panel, ...live }: { panel: Panel; sharing: boolean; setShar
     case 'quest': return <QuestSheet id={panel.id} />;
     case 'quest-quick': return <QuickQuest {...panel} />;
     case 'quest-done': return <QuestDone id={panel.id} />;
-    case 'stay': return <StayPanel saved={panel.saved} />;
+    case 'stay': return <StayPanel saved={panel.saved} picked={panel.picked} />;
+    case 'schedule': return <SchedulePanel saved={panel.saved} />;
     case 'day-end': return <DayEnd day={panel.day} />;
   }
 }

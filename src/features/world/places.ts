@@ -18,6 +18,7 @@ const tileClasses: Record<string, Category> = {
   attraction: 'sight', museum: 'sight', castle: 'sight', monument: 'sight', art_gallery: 'sight',
   zoo: 'sight', theatre: 'sight', place_of_worship: 'sight', viewpoint: 'sight', aquarium: 'sight',
   theme_park: 'sight', park: 'sight',
+  lodging: 'stay',
   shop: 'shop', clothing_store: 'shop', grocery: 'shop', books: 'shop', gift: 'shop', jewelry: 'shop',
   music: 'shop', furniture: 'shop', mobile_phone: 'shop', shoe: 'shop', alcohol_shop: 'shop',
   department_store: 'shop', electronics: 'shop', mall: 'shop', toys: 'shop', cosmetics: 'shop',
@@ -123,9 +124,57 @@ export function mergeResults<T extends Picked>(lists: T[][], limit = 15): T[] {
   return kept.slice(0, limit);
 }
 
-/** Stable reference for a tile POI. Tiles do not always carry OSM ids, so fall back to the spot itself. */
+/** Tile feature ids are the OSM id with its type as the last digit (1 node, 2 way, 3 relation). */
+const fromTileId = (id: number) => {
+  const type = ['', 'N', 'W', 'R'][id % 10], osm = Math.floor(id / 10);
+  return type && osm > 0 ? `osm:${type}:${osm}` : null;
+};
+/**
+ * Stable reference for a tile POI: the OSM object itself, so a place tapped on the map and the same place found by
+ * searching are one place. Tiles do not always carry ids, so fall back to the spot itself.
+ */
 export function tileRef(id: unknown, name: string, lat: number, lng: number) {
-  if (typeof id === 'number' && Number.isSafeInteger(id) && id > 0) return 'tile:' + id;
+  if (typeof id === 'number' && Number.isSafeInteger(id) && id > 0) return fromTileId(id) ?? 'tile:' + id;
   const safe = name.replace(/[^A-Za-z0-9]/g, '').slice(0, 20);
   return `pt:${lat.toFixed(5)},${lng.toFixed(5)}${safe ? ':' + safe : ''}`;
+}
+
+/** Older saves kept the raw tile id ("tile:35075456141"); read as the OSM object it stands for. */
+const plainRef = (ref: string) => /^tile:\d+$/.test(ref) ? fromTileId(Number(ref.slice(5))) ?? ref : ref;
+/** The trip's own copy of a picked place, if it was saved before (by tapping or by searching). */
+export function savedMatch<T extends { osm_ref: string | null }>(places: T[], picked: Pick<Picked, 'osm_ref'>): T | undefined {
+  if (!picked.osm_ref) return undefined;
+  const ref = plainRef(picked.osm_ref);
+  return places.find(p => p.osm_ref != null && plainRef(p.osm_ref) === ref);
+}
+
+type Near = Picked & { address: string; street: boolean; line?: boolean; };
+/** One Photon reverse hit, named or not: a street or a house number still tells where the point is. */
+export function fromReverse(feature: PhotonFeature & { properties?: Record<string, unknown> }): Near | null {
+  const p = (feature.properties ?? {}) as Record<string, unknown>;
+  const coords = feature.geometry?.coordinates;
+  if (!Array.isArray(coords) || typeof coords[0] !== 'number' || typeof coords[1] !== 'number') return null;
+  const words = (list: unknown[]) => list.filter((v): v is string => typeof v === 'string' && !!v.trim()).join(' · ');
+  const street = typeof p.street === 'string' ? [p.street, p.housenumber].filter(Boolean).join(' ') : p.osm_key === 'highway' ? p.name : '';
+  return {
+    name: typeof p.name === 'string' ? p.name.trim().slice(0, 80) : '', street: p.osm_key === 'highway' || p.osm_key === 'place' || p.osm_key === 'boundary',
+    category: fromOsm(String(p.osm_key ?? ''), String(p.osm_value ?? '')), lat: coords[1], lng: coords[0], osm_ref: null,
+    // A metro line, river or neighbourhood outline passes by; it is not what stands here.
+    line: ['route', 'waterway', 'landuse'].includes(String(p.osm_key)) || (p.osm_key === 'railway' && !/station|halt|tram_stop|entrance/.test(String(p.osm_value))),
+    address: words([street, p.district, p.city]),
+  };
+}
+/** What a tapped point most likely is: the nearest named place within `reach` metres (a 묵을곳 first when choosing one). */
+export function nameOfPoint(near: Near[], lat: number, lng: number, stay: boolean, reach = 40) {
+  const away = (n: Near) => Math.hypot((n.lat - lat) * 111320, (n.lng - lng) * 111320 * Math.cos(lat * Math.PI / 180));
+  const named = near.filter(n => n.name && !n.street && !n.line && away(n) <= reach).sort((a, b) => away(a) - away(b));
+  const best = (stay ? named.find(n => n.category === 'stay') : undefined) ?? named[0];
+  const address = (best ?? near.find(n => n.address))?.address ?? '';
+  return { name: best?.name ?? '', category: best?.category ?? null, address };
+}
+
+/** "빅카메라 난바점" → "빅카메라": map data rarely names the branch in Korean. Null when there is no branch to drop. */
+export function withoutBranch(query: string) {
+  const words = query.trim().split(/\s+/);
+  return words.length > 1 && /점$/.test(words.at(-1)!) ? words.slice(0, -1).join(' ') : null;
 }

@@ -8,6 +8,7 @@ import { Icon } from '@/components/Icon';
 import { color, radius, spacing, type } from '@/theme/tokens';
 import { member, placeName, type Audience, type Proof, type QuestType } from '@/types/adventure';
 import { useGame } from '../game';
+import { clearDrafts, useDraft } from '../drafts';
 import type { Picked } from '../places';
 import { categories } from '../places';
 import { finishLine, kindFor, quickKinds, quickTitle } from '../quest-flow';
@@ -19,20 +20,21 @@ export function QuickQuest({ saved, picked, kind: initialKind, to, name: initial
   kind?: QuestType; to?: string; name?: string }) {
   const game = useGame();
   const ready = game.ready;
-  const savedPlace = game.savedPlace(saved);
-  const [placeId, setPlaceId] = useState<string | null>(saved ?? null);
+  // Half-made quests survive going back to the map or the place, one draft per place.
+  const key = `quick:${ready?.trip.id}:${saved ?? (picked ? `${picked.lat},${picked.lng}` : '')}:${to ?? ''}:${initialKind ?? ''}:${initialName ?? ''}:`;
+  const [placeId, setPlaceId] = useDraft<string | null>(key + 'place', saved ?? null);
   const place = placeId ? game.savedPlace(placeId) : undefined;
   const placeInfo = place ? { name: place.label || place.name || '', category: place.category }
     : picked ? { name: picked.name, category: picked.category } : null;
-  const [kind, setKindState] = useState<QuestType>(initialKind ?? kindFor(placeInfo?.category));
-  const [title, setTitle] = useState(initialName ?? quickTitle(initialKind ?? kindFor(placeInfo?.category), placeInfo));
-  const [edited, setEdited] = useState(!!initialName);
+  const [kind, setKindState] = useDraft<QuestType>(key + 'kind', initialKind ?? kindFor(placeInfo?.category));
+  const [title, setTitle] = useDraft(key + 'title', initialName ?? quickTitle(initialKind ?? kindFor(placeInfo?.category), placeInfo));
+  const [edited, setEdited] = useDraft(key + 'edited', !!initialName);
   const [more, setMore] = useState(false);
-  const [day, setDay] = useState('');
-  const [details, setDetails] = useState('');
-  const [goals, setGoals] = useState('');
-  const [audience, setAudience] = useState<Audience>('all');
-  const [proof, setProof] = useState<Exclude<Proof, 'manual'>>('auto');
+  const [day, setDay] = useDraft(key + 'day', '');
+  const [details, setDetails] = useDraft(key + 'details', '');
+  const [goals, setGoals] = useDraft(key + 'goals', '');
+  const [audience, setAudience] = useDraft<Audience>(key + 'audience', 'all');
+  const [proof, setProof] = useDraft<Exclude<Proof, 'manual'>>(key + 'proof', 'auto');
   const [busy, setBusy] = useState(false);
   if (!ready) return <P soft>여행을 선택하면 퀘스트를 만들 수 있어요.</P>;
   const { data, trip } = ready;
@@ -61,7 +63,7 @@ export function QuickQuest({ saved, picked, kind: initialKind, to, name: initial
       }
       const draft = { name: title.trim(), category: kind, proof, saved_id: where, day: day || null, description };
       if (proposing) {
-        if (await game.propose(to!, draft)) game.open({ type: 'home' }, 'peek');
+        if (await game.propose(to!, draft)) { clearDrafts(key); if (game.picking) game.stopPick(); game.open({ type: 'home' }, 'peek'); }
         return;
       }
       const shared = (data.schema ?? 0) >= 4;
@@ -69,10 +71,8 @@ export function QuickQuest({ saved, picked, kind: initialKind, to, name: initial
         budget: null, budget_currency: null,
         ...(shared ? { target: audience, assignees: [], together: audience !== 'me' && together && mates.length > 0 } : {}) });
       if (!result?.id) return;
-      game.toast(`새 퀘스트: ${draft.name}`);
-      game.stage.perform(game.stage.frame().actors.map(a => a.id), 'love', 1400);
-      game.track(result.id);
-      game.showQuest(result.id);
+      clearDrafts(key);
+      game.questAdded(result.id, draft.name);
     } finally { setBusy(false); }
   }
 
@@ -107,6 +107,7 @@ export function QuickQuest({ saved, picked, kind: initialKind, to, name: initial
       <Line icon="check" label="완료 방식" value={photoRequired ? '사진을 올리면 완료' : finishLine(kind, !!(place?.lat != null || picked))} />
       <Line icon="star" label="보상" value="+100 XP" />
     </View>
+    {!place && !picked && !proposing && <Btn small tone="mint" icon="map" label="지도에서 장소 고르기" onPress={() => game.startPick('quest')} />}
     {!place && !picked && data.places.length > 0 && <Section title="장소 고르기 (선택)">
       <Row>{data.places.slice(-8).reverse().map(p => <Chip key={p.id} icon={categories[p.category].icon} label={placeName(data, p.id)}
         active={placeId === p.id} onPress={() => { setPlaceId(placeId === p.id ? null : p.id);
@@ -143,7 +144,7 @@ export function QuickQuest({ saved, picked, kind: initialKind, to, name: initial
     </>}
     <Row>
       <Btn grow label={proposing ? '제안 보내기' : '퀘스트 만들기'} icon={proposing ? 'share' : 'check'} disabled={busy || !valid} onPress={() => void save()} />
-      <Btn tone="plain" label="취소" onPress={() => game.open(savedPlace ? { type: 'place', saved: savedPlace.id } : { type: 'home' }, savedPlace ? 'half' : 'peek')} />
+      <Btn tone="plain" label="취소" onPress={game.back} />
     </Row>
     {!proposing && mates.length > 0 && <Btn small tone="lilac" icon="share" label={`${mates.length === 1 ? member(data, mates[0]!.user_id) + '님' : '메이트'}에게 제안하기`}
       disabled={busy || !valid} onPress={() => game.open({ type: 'quest-quick', saved: placeKey ?? undefined, picked, kind, name: title,

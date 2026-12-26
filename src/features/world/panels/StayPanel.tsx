@@ -16,7 +16,10 @@ import { located } from '../dex';
 import { useGame } from '../game';
 import { measure, metres } from '../motion';
 import { searchPlaces } from '../network';
-import type { Picked } from '../places';
+import { savedMatch, type Picked } from '../places';
+import { openNights, openRange } from '../guide';
+import { clearDrafts, useDraft } from '../drafts';
+import { useSpot } from '../useSpot';
 import { deleteStay, questProblem, saveStay, useDaySummary } from '../quest-api';
 import { distanceLabel, duplicateOf } from '../quests';
 import { dayPlan, nightsOf, stayFor, stayIdeas, staysWithPlaces, tripDays, type Stay } from '../stays';
@@ -24,15 +27,22 @@ import { Btn, Card, Chip, Input, P, Row, Section } from '../ui';
 
 const time = (text: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(text.trim());
 
-export function StayPanel({ saved }: { saved?: string }) {
+type Pick = Picked & { address?: string };
+
+export function StayPanel({ saved, picked: spot }: { saved?: string; picked?: Pick }) {
   const game = useGame();
   const ready = game.ready;
   const [picked, setPicked] = useState<string | null>(saved ?? null);
   const [adding, setAdding] = useState(false);
+  const [questsFor, setQuestsFor] = useState<Stay | null>(null);
   if (!ready) return <P soft>여행을 고르면 묵을곳을 정할 수 있어요.</P>;
   const { data, trip } = ready;
   const list = staysWithPlaces(game.stays, data.places);
   const nights = nightsOf(trip.start_date, trip.end_date);
+  const open = openNights(trip.start_date, trip.end_date, game.stays);
+  if (questsFor) return <StayQuests stay={questsFor} onDone={() => setQuestsFor(null)} />;
+  // Not on the trip map yet: check its name, address and nights first. Nothing is saved until then.
+  if (spot) return <StayForm key={spot.lat + ',' + spot.lng} picked={spot} stay={null} onDone={() => game.open({ type: 'stay' }, 'full')} />;
   const editing = picked ? list.find(s => s.place.id === picked)?.stay ?? null : null;
   if (picked && game.savedPlace(picked)) return <StayForm key={picked} saved={picked} stay={editing} onDone={() => setPicked(null)} />;
   const me = data.members.find(m => m.user_id === game.me);
@@ -48,21 +58,24 @@ export function StayPanel({ saved }: { saved?: string }) {
         </View>
       </View>
       <Text accessibilityRole="header" style={{ color: color.text, ...type.display, textAlign: 'center' }}>
-        {list.length ? '우리의 묵을곳' : '이번 여행에서 어디에 머물까요?'}</Text>
+        {list.length ? '우리의 묵을곳' : '이번 여행은 어디에서 묵을까요?'}</Text>
       <Text style={{ color: color.muted, ...type.label, textAlign: 'center' }}>
         {list.length ? '여행을 마치고 돌아올 곳이에요.' : `우리의 묵을곳을 정해봐요! ${nights ? `${nights}박 동안 ` : ''}여행을 마치고 돌아올 곳이에요.`}</Text>
     </View>
     {list.map(({ stay, place }) => <StayCard key={stay.id} stay={stay} name={place.label || place.name || '묵을곳'}
-      point={located(place) ? [place.lng, place.lat] : null} onEdit={() => setPicked(place.id)} />)}
-    {(adding || !list.length) && <StayPicker onPick={setPicked} />}
-    {list.length > 0 && !adding && nights > 1 && <Btn tone="plain" icon="plus" label="다른 날짜의 묵을곳 추가" onPress={() => setAdding(true)} />}
+      point={located(place) ? [place.lng, place.lat] : null} onEdit={() => setPicked(place.id)} onQuests={() => setQuestsFor(stay)} />)}
+    {list.length > 0 && open.length > 0 && <Card tone="butter"><P bold>묵을곳이 없는 밤이 {open.length}박 있어요</P>
+      <P soft>{open.map(d => d.slice(5).replace('-', '/')).join(', ')} 밤에 묵을 곳을 더 정할 수 있어요.</P></Card>}
+    {(adding || !list.length || open.length > 0) && <StayPicker onPick={setPicked} />}
+    {list.length > 0 && !adding && !open.length && nights > 1 && <Btn tone="plain" icon="plus" label="다른 날짜의 묵을곳 추가" onPress={() => setAdding(true)} />}
     {list.length > 0 && <DayPlan stays={game.stays} name={s => { const p = list.find(x => x.stay.id === s?.id)?.place; return p ? p.label || p.name || '묵을곳' : '묵을곳'; }} />}
-    {!list.length && <Btn tone="plain" label="나중에 정할게요" onPress={() => game.open({ type: 'home' }, 'peek')} />}
+    {!list.length && <Btn tone="plain" label="나중에 정하기" onPress={() => game.open({ type: 'home' }, 'peek')} />}
     <P soft>묵을곳의 정확한 위치와 예약 정보는 이 여행의 메이트에게만 보여요. 친구에게는 보이지 않아요.</P>
   </>;
 }
 
-function StayCard({ stay, name, point, onEdit }: { stay: Stay; name: string; point: [number, number] | null; onEdit: () => void }) {
+function StayCard({ stay, name, point, onEdit, onQuests }: { stay: Stay; name: string; point: [number, number] | null; onEdit: () => void;
+  onQuests: () => void }) {
   const game = useGame();
   const me = game.stage.get(game.me)?.point;
   const away = me && point ? metres(me, point) : null;
@@ -86,6 +99,7 @@ function StayCard({ stay, name, point, onEdit }: { stay: Stay; name: string; poi
       {point && <Btn small tone="plain" icon="search" label="주변 탐험" onPress={() => { game.focus(point, 16); game.open({ type: 'home' }, 'peek');
         game.toast('묵을곳 주변이에요. 가게나 장소를 눌러 퀘스트를 만들어 보세요'); }} />}
       <Btn small tone="plain" icon="edit" label="고치기" onPress={onEdit} />
+      <Btn small tone="plain" icon="flag" label="묵을곳 퀘스트" onPress={onQuests} />
     </Row>
   </Card>;
 }
@@ -94,7 +108,7 @@ function StayCard({ stay, name, point, onEdit }: { stay: Stay; name: string; poi
 function StayPicker({ onPick }: { onPick: (saved: string) => void }) {
   const game = useGame();
   const { data, trip } = game.ready!;
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft('stay-search:' + trip.id, '');
   const [results, setResults] = useState<(Picked & { address?: string })[]>([]);
   const [busy, setBusy] = useState(false);
   const candidates = data.places.filter(p => p.category === 'stay');
@@ -105,21 +119,19 @@ function StayPicker({ onPick }: { onPick: (saved: string) => void }) {
     try { setResults((await searchPlaces(text.trim(), game.center, trip.country)).slice(0, 6)); }
     catch { game.toast('검색하지 못했어요. 연결을 확인해 주세요'); } finally { setBusy(false); }
   };
-  const choose = async (picked: Picked) => {
-    setBusy(true);
-    try {
-      const id = await game.saveSpot({ ...picked, category: 'stay' });
-      if (id) onPick(id);
-    } finally { setBusy(false); }
+  const choose = (picked: Pick) => {
+    const known = savedMatch(data.places, picked);
+    game.focus([picked.lng, picked.lat], 17, true);
+    game.open(known ? { type: 'stay', saved: known.id } : { type: 'stay', picked }, 'half');
   };
   return <Section title="묵을곳 고르기">
     <Row style={{ flexWrap: 'nowrap', alignItems: 'flex-end' }}>
-      <View style={{ flex: 1 }}><Input label="호텔·숙소 이름으로 검색" value={text} onChangeText={setText} placeholder="예: 난바 호텔"
+      <View style={{ flex: 1 }}><Input label="호텔·묵을곳 이름으로 검색" value={text} onChangeText={setText} placeholder="예: 난바 호텔"
         returnKeyType="search" onSubmitEditing={() => void find()} /></View>
       <View style={{ paddingBottom: 4 }}><Btn small icon="search" label="찾기" disabled={busy || !text.trim()} onPress={() => void find()} /></View>
     </Row>
     {results.map(r => <Pressable key={r.lat + ',' + r.lng} accessibilityRole="button" accessibilityLabel={`묵을곳으로: ${r.name}`} disabled={busy}
-      onPress={() => void choose(r)} style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12,
+      onPress={() => choose(r)} style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12,
         borderRadius: radius.md, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface }}>
       <Icon name="bed" size={18} color={color.primaryInk} />
       <View style={{ flex: 1 }}>
@@ -131,38 +143,51 @@ function StayPicker({ onPick }: { onPick: (saved: string) => void }) {
       {[...candidates, ...others].map(p => <Chip key={p.id} icon={p.category === 'stay' ? 'bed' : undefined} label={placeName(data, p.id)}
         onPress={() => onPick(p.id)} />)}
     </Row>}
-    <Btn small tone="plain" icon="map" label="지도에서 고르기" onPress={() => { game.open({ type: 'home' }, 'peek');
-      game.toast('지도를 길게 눌러 위치를 고르고, 분류를 ‘숙소’로 저장하세요'); }} />
+    <Btn small tone="plain" icon="map" label="지도에서 선택하기" onPress={() => game.startPick('stay')} />
   </Section>;
 }
 
-function StayForm({ saved, stay, onDone }: { saved: string; stay: Stay | null; onDone: () => void }) {
+function StayForm({ saved, picked, stay, onDone }: { saved?: string; picked?: Pick; stay: Stay | null; onDone: () => void }) {
   const game = useGame();
   const client = useQueryClient();
-  const { trip } = game.ready!;
+  const { trip, data } = game.ready!;
   const days = tripDays(trip.start_date, trip.end_date);
-  const [checkIn, setCheckIn] = useState(stay?.check_in ?? (days.length > 1 ? days[0]! : ''));
-  const [checkOut, setCheckOut] = useState(stay?.check_out ?? (days.length > 1 ? days.at(-1)! : ''));
-  const [inTime, setInTime] = useState(stay?.check_in_time ?? '15:00');
-  const [outTime, setOutTime] = useState(stay?.check_out_time ?? '11:00');
-  const [booking, setBooking] = useState(stay?.booking ?? '');
-  const [memo, setMemo] = useState(stay?.memo ?? '');
+  // What was typed stays if the sheet is closed and the same place is opened again.
+  const draft = `stay:${trip.id}:${saved ?? `${picked?.lat},${picked?.lng}`}:`;
+  // A second 묵을곳 is most likely for the nights that have none yet.
+  const range = openRange(trip.start_date, trip.end_date, game.stays);
+  const [checkIn, setCheckIn] = useDraft(draft + 'in', stay?.check_in ?? range?.from ?? '');
+  const [checkOut, setCheckOut] = useDraft(draft + 'out', stay?.check_out ?? range?.to ?? '');
+  const [inTime, setInTime] = useDraft(draft + 'inTime', stay?.check_in_time ?? '15:00');
+  const [outTime, setOutTime] = useDraft(draft + 'outTime', stay?.check_out_time ?? '11:00');
+  const [booking, setBooking] = useDraft(draft + 'booking', stay?.booking ?? '');
+  const [memo, setMemo] = useDraft(draft + 'memo', stay?.memo ?? '');
+  const [typed, setTyped] = useDraft<string | null>(draft + 'name', null);
+  const [more, setMore] = useState(!!(stay?.booking || stay?.memo));
   const [busy, setBusy] = useState(false);
   const [saved2, setSaved] = useState<Stay | null>(null);
-  const place = game.savedPlace(saved)!;
+  const place = game.savedPlace(saved);
+  const point: Pick = picked ?? { name: place?.label || place?.name || '묵을곳', category: 'stay', lat: place?.lat ?? 0, lng: place?.lng ?? 0, osm_ref: null };
+  const spot = useSpot(picked || place?.lat != null ? point : undefined, true);
+  const name = typed ?? spot.name;
   const datesOk = !checkIn || !checkOut || checkOut > checkIn;
   const timesOk = (!inTime || time(inTime)) && (!outTime || time(outTime));
   const save = async () => {
     setBusy(true);
     try {
-      const result = await saveStay(client, trip.id, { saved_id: saved, check_in: checkIn || null, check_out: checkIn ? checkOut || null : null,
+      const id = saved ?? await game.saveSpot({ ...picked!, name: name.trim().slice(0, 80), category: 'stay' });
+      if (!id) return;
+      const result = await saveStay(client, trip.id, { saved_id: id, check_in: checkIn || null, check_out: checkIn ? checkOut || null : null,
         check_in_time: inTime || null, check_out_time: outTime || null, booking: booking.trim() || null, memo: memo.trim() || null,
         revision: stay?.revision });
-      const fresh: Stay = { id: result.id, saved_id: saved, check_in: checkIn || null, check_out: checkOut || null, check_in_time: inTime || null,
+      clearDrafts(draft);
+      const fresh: Stay = { id: result.id, saved_id: id, check_in: checkIn || null, check_out: checkOut || null, check_in_time: inTime || null,
         check_out_time: outTime || null, booking: booking || null, memo: memo || null, revision: result.revision };
-      game.toast('묵을곳을 정했어요! 지도에 우리 숙소가 생겼어요');
-      if (located(place)) game.focus([place.lng, place.lat], 16.5);
+      game.toast('묵을곳을 정했어요! 지도에 우리의 묵을곳이 생겼어요');
       game.stage.perform(game.stage.frame().actors.map(a => a.id), 'celebrate', 1600);
+      // In a new trip's guide the first quest comes next; the 묵을곳's own quests wait on its card.
+      if (!stay && game.guiding && !data.quests.length) { game.stayAdded([point.lng, point.lat]); return; }
+      if (picked || (place && located(place))) game.focus([point.lng, point.lat], undefined, true);
       if (stay) onDone(); else setSaved(fresh);
     } catch (error) {
       game.toast(questProblem(error));
@@ -170,7 +195,14 @@ function StayForm({ saved, stay, onDone }: { saved: string; stay: Stay | null; o
   };
   if (saved2) return <StayQuests stay={saved2} onDone={onDone} />;
   return <>
-    <Text accessibilityRole="header" style={{ color: color.text, ...type.display }}>{place.label || place.name || '묵을곳'}</Text>
+    {picked && !picked.name ? <Input label="묵을곳 이름" value={name} maxLength={80} onChangeText={setTyped}
+      placeholder={spot.loading ? '이름을 찾는 중…' : '예: 우리 호텔'} />
+      : <Text accessibilityRole="header" style={{ color: color.text, ...type.display }}>{name}</Text>}
+    <View style={{ flexDirection: 'row', gap: 6, marginTop: -8 }}>
+      <Icon name="pin" size={15} color={color.muted} />
+      <Text accessibilityLabel={`주소 ${spot.address || '없음'}`} style={{ flex: 1, color: color.muted, ...type.label }}>
+        {spot.address || (spot.loading ? '주소를 찾는 중…' : '주소 정보가 없어요. 지도의 표시 위치를 확인해 주세요.')}</Text>
+    </View>
     {days.length > 1 && <Section title="체크인 · 체크아웃 날짜">
       <Row>{days.slice(0, -1).map((d, i) => <Chip key={d} label={`체크인 Day ${i + 1}`} active={checkIn === d}
         onPress={() => { setCheckIn(d); if (checkOut <= d) setCheckOut(days[i + 1]!); }} />)}</Row>
@@ -178,18 +210,23 @@ function StayForm({ saved, stay, onDone }: { saved: string; stay: Stay | null; o
         onPress={() => setCheckOut(d)} />)}</Row>
       {!datesOk && <P soft>체크아웃은 체크인 다음 날 이후여야 해요.</P>}
     </Section>}
-    <Row style={{ flexWrap: 'nowrap' }}>
+    <Row>
+      <Btn grow label="이곳을 묵을곳으로" icon="check" disabled={busy || !datesOk || !timesOk || !name.trim()} onPress={() => void save()} />
+      <Btn tone="plain" label="취소" onPress={picked ? game.back : onDone} />
+    </Row>
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: more }} onPress={() => setMore(!more)}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }}>
+      <Icon name={more ? 'up' : 'down'} size={16} color={color.muted} />
+      <Text style={{ color: color.muted, ...type.label }}>시간 · 예약 정보 · 메모 (선택)</Text>
+    </Pressable>
+    {more && <><Row style={{ flexWrap: 'nowrap' }}>
       <View style={{ flex: 1 }}><Input label="체크인 시간" value={inTime} onChangeText={setInTime} placeholder="15:00" maxLength={5} /></View>
       <View style={{ flex: 1 }}><Input label="체크아웃 시간" value={outTime} onChangeText={setOutTime} placeholder="11:00" maxLength={5} /></View>
     </Row>
     {!timesOk && <P soft>시간은 15:00처럼 적어 주세요.</P>}
     <Input label="예약 정보 (선택)" value={booking} onChangeText={setBooking} maxLength={300} placeholder="예: 예약번호 끝 4자리, 예약한 사이트" />
     <Input label="메모 (선택)" value={memo} onChangeText={setMemo} maxLength={1000} multiline placeholder="예: 1층 편의점, 짐 보관 가능" />
-    <P soft>예약번호 전체나 결제 정보는 적지 않는 것을 권해요. 이 여행의 메이트에게만 보여요.</P>
-    <Row>
-      <Btn grow label="이곳을 묵을곳으로" icon="check" disabled={busy || !datesOk || !timesOk} onPress={() => void save()} />
-      <Btn tone="plain" label="취소" onPress={onDone} />
-    </Row>
+    <P soft>예약번호 전체나 결제 정보는 적지 않는 것을 권해요. 이 여행의 메이트에게만 보여요.</P></>}
     {stay && <Btn small tone="plain" icon="trash" label="묵을곳에서 빼기" disabled={busy} onPress={() => confirmAction('묵을곳에서 뺄까요?',
       '장소는 지도에 남고, 날짜·예약 정보만 지워져요.', () => void deleteStay(client, trip.id, stay.id).then(onDone).catch(e => game.toast(questProblem(e))))} />}
   </>;

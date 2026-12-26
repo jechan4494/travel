@@ -1,6 +1,7 @@
 import { Jua_400Regular } from '@expo-google-fonts/jua';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
+import { DialogHost } from '@/components/DialogHost';
 import { DataProvider } from '@/features/auth/DataProvider';
 // Registers the background location task at launch, so iOS can wake the app with new positions.
 import '@/features/world/background';
@@ -41,6 +42,7 @@ export default function Root() {
         <Stack.Screen name="scan" options={{ presentation: 'modal' }} />
         <Stack.Screen name="character" options={{ presentation: 'modal' }} />
       </Stack>
+      <DialogHost />
       </DataProvider>
     </GestureHandlerRootView>
   );

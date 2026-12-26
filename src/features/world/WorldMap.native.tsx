@@ -40,8 +40,9 @@ export default function WorldMap(props: WorldMapProps) {
     }
   }), [props.stage]);
 
-  useEffect(() => props.stage.onCamera(({ center, zoom = 16 }) =>
-    map.current?.animateToRegion({ ...coord(center), latitudeDelta: delta(zoom), longitudeDelta: delta(zoom) }, 800)),
+  useEffect(() => props.stage.onCamera(({ center, zoom = 16, lift }) =>
+    map.current?.animateToRegion({ ...coord([center[0], center[1] - (lift ? delta(zoom) * 0.2 : 0)]), latitudeDelta: delta(zoom),
+      longitudeDelta: delta(zoom) }, 800)),
   [props.stage]);
 
   if (Platform.OS === 'android' && !androidKey) return (
@@ -59,9 +60,21 @@ export default function WorldMap(props: WorldMapProps) {
       onRegionChangeComplete={r => latest.current.onMove([r.longitude, r.latitude])}
       onPress={e => {
         if ((e.nativeEvent as { action?: string }).action === 'marker-press') return;
-        // A single tap on empty map only closes things; long press creates a place (matches web).
-        latest.current.onTapEmpty();
+        latest.current.onTapEmpty(e.nativeEvent.coordinate.latitude, e.nativeEvent.coordinate.longitude);
+      }}
+      onPoiClick={e => {
+        // Google Maps only: Apple Maps does not say which of its places was tapped (there, World asks OSM about the point).
+        const { name, coordinate } = e.nativeEvent;
+        latest.current.onPickPlace({ name: name.replace(/\s+/g, ' ').trim().slice(0, 80), category: 'other', lat: coordinate.latitude,
+          lng: coordinate.longitude, osm_ref: null });
       }}>
+      {props.draft && <Marker key={'draft' + props.draft.lat + ',' + props.draft.lng} coordinate={{ latitude: props.draft.lat, longitude: props.draft.lng }}
+        anchor={{ x: 0.5, y: 1 }} tracksViewChanges={false}>
+        <View style={{ width: 40, height: 40, borderRadius: 14, borderWidth: 3, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center',
+          backgroundColor: props.draft.stay ? '#D9694A' : color.secondary }}>
+          <Icon name={props.draft.stay ? 'bed' : 'plus'} size={20} color="#FFFFFF" active />
+        </View>
+      </Marker>}
       {props.plan.length > 1 && <Polyline coordinates={props.plan.map(coord)} strokeColor={color.plan} strokeWidth={3}
         lineDashPattern={[2, 8]} />}
       {frame.trail.length > 1 && <Polyline coordinates={frame.trail.map(coord)} strokeColor={color.gps} strokeWidth={4} />}
@@ -106,7 +119,7 @@ const Pins = memo(function Pins({ places, selected, onPick }: { places: MapPlace
     const cat = categories[p.category];
     const on = selected === p.id;
     return (
-      <Marker key={p.id + (on ? 's' : '') + p.quests + p.done + (p.visited ? 'v' : '')} coordinate={{ latitude: p.lat, longitude: p.lng }}
+      <Marker key={p.id + (on ? 's' : '') + p.quests + p.done + (p.visited ? 'v' : '') + (p.stay ? 'b' : '')} coordinate={{ latitude: p.lat, longitude: p.lng }}
         anchor={{ x: 0.5, y: 1 }} tracksViewChanges={false} onPress={() => onPick(p.id)}>
         <View style={{ alignItems: 'center' }}>
           {(p.quests > 0 || p.done > 0) && <View style={{ backgroundColor: p.quests > 0 ? color.accent : color.secondary,
@@ -114,9 +127,9 @@ const Pins = memo(function Pins({ places, selected, onPick }: { places: MapPlace
             <Text style={{ fontWeight: '900', color: p.quests > 0 ? color.text : '#FFFFFF', fontSize: 11 }}>
               {p.quests > 0 ? p.quests : '✓'}</Text>
           </View>}
-          <View style={{ backgroundColor: p.visited ? color.accent : cat.color, borderRadius: 20, padding: 6,
+          <View style={{ backgroundColor: p.stay ? '#D9694A' : p.visited ? color.accent : cat.color, borderRadius: p.stay ? 10 : 20, padding: p.stay ? 8 : 6,
             borderWidth: on ? 3 : 2, borderColor: on ? color.primary : '#FFFFFF' }}>
-            <Icon name={cat.icon} size={18} color={p.visited ? color.text : '#FFFFFF'} active />
+            <Icon name={p.stay ? 'bed' : cat.icon} size={p.stay ? 22 : 18} color={p.visited && !p.stay ? color.text : '#FFFFFF'} active />
           </View>
           <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '800', color: color.text, maxWidth: 110,
             textShadowColor: '#FFFFFF', textShadowRadius: 3 }}>{p.name}</Text>

@@ -47,7 +47,9 @@ export type Panel =
   /** Finishing a quest the quick way, fitted to its kind. */
   | { type: 'quest-done'; id: string }
   /** Choosing or editing a 묵을곳 (place to stay). */
-  | { type: 'stay'; saved?: string }
+  | { type: 'stay'; saved?: string; picked?: Picked & { address?: string } }
+  /** "일정에 추가": a day and a time for a saved place. */
+  | { type: 'schedule'; saved: string }
   /** "오늘의 모험을 마칠까요?" */
   | { type: 'day-end'; day?: string };
 
@@ -96,7 +98,7 @@ export type Game = {
   spots: Spot[];
   open: (panel: Panel, snap?: Snap) => void;
   setTab: (tab: Tab) => void;
-  focus: (point: LngLat, zoom?: number) => void;
+  focus: (point: LngLat, zoom?: number, lift?: boolean) => void;
   /** Fit everyone on the trip into view. */
   focusAll: () => void;
   search: (text: string) => Promise<void>;
@@ -121,7 +123,7 @@ export type Game = {
   pinned: string | null;
   pin: (id: string | null) => void;
   /** Follow another quest in the tracker (swipe or ‹ ›). */
-  track: (id: string) => void;
+  track: (id: string, still?: boolean) => void;
   /** Show a quest: the map goes to its place, the pin is highlighted, and a small sheet opens. */
   showQuest: (id: string) => void;
   /** Suggest a quest to a mate: nothing is assigned until they accept. */
@@ -132,6 +134,18 @@ export type Game = {
   stays: Stay[];
   /** Quests seen in the tracker or the book (a pin's "!" means one not seen yet). */
   seen: Set<string>;
+  /** Choosing on the map: any building or place tapped becomes the 묵을곳, or the place to make a quest at. */
+  picking: 'stay' | 'quest' | null;
+  startPick: (kind: 'stay' | 'quest', search?: boolean) => void;
+  stopPick: () => void;
+  /** A new trip's guide is still running (so saving the 묵을곳 leads on to the first quest). */
+  guiding: boolean;
+  /** After a 묵을곳 is saved in the guide: back to the map, then the first quest is offered. */
+  stayAdded: (point: LngLat | null) => void;
+  /** After a quest is registered: the map stays where it is and asks what next. */
+  questAdded: (id: string, name: string) => void;
+  /** Close the open sheet one step: to the place it was opened from, else the tab's own page. */
+  back: () => void;
   /** Map is being dragged or zoomed: floating UI shrinks. */
   interacting: boolean;
 };

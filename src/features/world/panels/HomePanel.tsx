@@ -125,7 +125,7 @@ export function HomePanel() {
     <Row>
       <Btn small tone="lilac" icon="heart" label={`가고 싶은 곳 ${wishesOf(data.places).length}`}
         onPress={() => game.open({ type: 'wishes' }, 'full')} />
-      <Btn small tone="plain" icon="plus" label="퀘스트 만들기" onPress={() => game.open({ type: 'quest-edit' }, 'full')} />
+      <Btn small tone="plain" icon="plus" label="퀘스트 만들기" onPress={() => game.startPick('quest')} />
       <Btn small tone="plain" icon="calendar" label="일정표" onPress={() => router.push('/itinerary')} />
       <Btn small tone="plain" icon="expenses" label="경비" onPress={() => router.push('/expenses')} />
     </Row>

@@ -577,7 +577,7 @@ if (flags.includes('--tour-after')) {
     await step('묵을곳 등록', async () => {
       await page.getByRole('tab', { name: '퀘스트' }).click();
       await page.getByRole('button', { name: '묵을곳' }).click();
-      await page.getByText('이번 여행에서 어디에 머물까요?').waitFor({ timeout: 10000 });
+      await page.getByText('이번 여행은 어디에서 묵을까요?').waitFor({ timeout: 10000 });
       await shot('after-15-stay-start');
       await page.getByRole('button', { name: '난바 오리엔탈 호텔' }).click();
       await btn('이곳을 묵을곳으로').waitFor();
@@ -662,6 +662,16 @@ if (flow) {
     await page.getByText('글리코상 앞에서 커플 사진 찍기').first().waitFor({ timeout: 15000 });
     if (!log.includes('spot') || !log.includes('quest_create')) throw Error('spot/quest_create not sent: ' + log);
     if (S.quests[0].category !== 'photo') throw Error('category not saved');
+    // Back to the map from "새로운 퀘스트가 등록됐어요!", then the new quest's own marker.
+    await page.getByText('새로운 퀘스트가 등록됐어요!').waitFor({ timeout: 10000 });
+    await btn('지도 돌아가기').click();
+    await page.waitForTimeout(1000);
+    await page.evaluate(([lng, lat]) => globalThis.__tripquestMap.jumpTo({ center: [lng, lat - 0.0006], zoom: 17 }), [S.places[0].lng, S.places[0].lat]);
+    await page.waitForTimeout(1500);
+    const at = await page.evaluate(([lng, lat]) => { const m = globalThis.__tripquestMap, p = m.project([lng, lat]), r = m.getCanvas().getBoundingClientRect();
+      return { x: r.x + p.x - 16, y: r.y + p.y - 26 }; }, [S.places[0].lng, S.places[0].lat]);
+    await page.mouse.click(at.x, at.y);
+    await btn('여기가자!').waitFor({ timeout: 10000 });
   });
   await shot('05-place-with-quest');
   await step('4b the same quest at the same place cannot be made twice', async () => {
@@ -819,6 +829,7 @@ if (flags.includes('--places-gps')) {
     await page.getByText('타코야키 먹고 별점 남기기').first().waitFor({ timeout: 15000 });
     const q = S.quests.at(-1);
     if (q?.name !== '타코야키 먹고 별점 남기기' || q.category !== 'food') throw Error('quick quest wrong: ' + JSON.stringify(q));
+    await btn('지도 돌아가기').click();
     await btn('퀘스트 등록: 타코야키 먹고 별점 남기기').waitFor({ state: 'detached', timeout: 5000 });
   });
   await step('P3 long-press (right-click) creates a custom place', async () => {
@@ -869,8 +880,6 @@ if (flags.includes('--places-gps')) {
   await shot('P5-arrived');
   await step('P5b "같이 있어요" makes her walk beside me; "따로 있어요" asks for location sharing', async () => {
     const asked = [];
-    const onDialog = d => { asked.push(d.message()); void d.accept(); };
-    page.on('dialog', onDialog);
     await page.getByRole('tab', { name: '여행 일정' }).click();
     await page.getByText('지금 우리는').first().waitFor({ timeout: 10000 });
     await btn('같이 있어요').first().click();
@@ -879,8 +888,10 @@ if (flags.includes('--places-gps')) {
     const near = await partnerPair();
     if (near.mode !== 'follow' || near.stale || near.apart > 15) throw Error('partner did not walk with me: ' + JSON.stringify(near));
     await btn('따로 있어요').first().click();
-    for (let i = 0; i < 20 && !asked.length; i++) await page.waitForTimeout(250);
-    page.off('dialog', onDialog);
+    // The app's own popup, not a browser dialog.
+    await page.getByTestId('app-dialog').waitFor({ timeout: 5000 });
+    asked.push(await page.getByTestId('app-dialog').innerText());
+    await page.getByTestId('app-dialog-ok').click();
     if (!asked.some(m => m.includes('이 여행에서 내 위치를 공유할까요?'))) throw Error('no sharing consent: ' + JSON.stringify(asked));
     await btn('위치 공유 끄기').waitFor({ timeout: 5000 });
     // She is drawn at her last shared location (Gumi, three hours old: faded), and the map goes there.

@@ -1,5 +1,5 @@
 import { metres, straight, type LngLat } from './motion';
-import { fromNominatim, fromPhoton, hasHangul, languageOf, mergeResults } from './places';
+import { fromNominatim, fromPhoton, fromReverse, hasHangul, languageOf, mergeResults, nameOfPoint, withoutBranch, type Picked } from './places';
 
 async function getJson(url: string, ms: number, signal?: AbortSignal) {
   const controller = new AbortController();
@@ -70,6 +70,17 @@ async function translate(text: string, to: string, signal?: AbortSignal) {
  * so "도톤보리" or "오사카성" finds the place in Japan. Each source is optional: whatever answers is merged.
  */
 export async function searchPlaces(query: string, near: LngLat | null, country?: string, signal?: AbortSignal) {
+  const rows = await searchOnce(query, near, country, signal);
+  const close = (r: Picked) => !near || metres(near, [r.lng, r.lat]) < 60_000;
+  // A branch name in Korean ("빅카메라 난바점") finds noise, or other shops near that station. Unless the branch itself was
+  // found, look for the shop around here and put it first.
+  const plain = (s: string) => s.replace(/\s+/g, '').toLowerCase();
+  const shorter = near && !rows.some(r => close(r) && plain(r.name).includes(plain(query))) ? withoutBranch(query) : null;
+  const found = shorter ? mergeResults([await searchOnce(shorter, near, country, signal), rows]) : rows;
+  return [...found.filter(close), ...found.filter(r => !close(r))];
+}
+
+async function searchOnce(query: string, near: LngLat | null, country?: string, signal?: AbortSignal) {
   const korean = hasHangul(query);
   const lang = languageOf(country);
   const local = korean ? translate(query, lang, signal).catch(() => null) : Promise.resolve(null);
@@ -102,6 +113,14 @@ export async function reverseAddress(lat: number, lng: number, signal?: AbortSig
   const p = data.features?.[0]?.properties ?? {};
   return [p.street && [p.street, p.housenumber].filter(Boolean).join(' '), p.district, p.city]
     .filter(v => typeof v === 'string' && v.trim()).join(' · ');
+}
+
+/** What stands at a tapped point: the nearest named place, else just the address. Free OSM data (Photon). */
+export async function lookupPoint(lat: number, lng: number, stay: boolean, signal?: AbortSignal) {
+  const params = new URLSearchParams({ lat: lat.toFixed(6), lon: lng.toFixed(6), limit: '12', radius: '0.08' });
+  const data = await getJson('https://photon.komoot.io/reverse?' + params, 6000, signal) as { features?: unknown[] };
+  const near = (data.features ?? []).map(f => fromReverse(f as Parameters<typeof fromReverse>[0])).filter(n => !!n);
+  return nameOfPoint(near, lat, lng, stay);
 }
 
 /** Opens turn-by-turn directions in the phone's map app (Apple Maps on iOS, Google Maps elsewhere). */
