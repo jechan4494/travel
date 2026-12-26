@@ -9,7 +9,8 @@ import type { Relation } from '@/types/adventure';
 export type Gender = 'male' | 'female' | 'none';
 export type Style = 'couple' | 'friends' | 'family' | 'solo' | 'other';
 export type NotificationKind = 'friend_request' | 'friend_accepted' | 'trip_invite' | 'trip_joined' | 'join_request'
-  | 'place_added' | 'schedule_changed' | 'quest_created' | 'quest_completed' | 'trip_started' | 'trip_ended';
+  | 'place_added' | 'schedule_changed' | 'quest_created' | 'quest_completed' | 'trip_started' | 'trip_ended'
+  | 'quest_proposed' | 'quest_answered';
 export type Profile = {
   user_id: string; nickname: string | null; gender: Gender; travel_style: Style | null; photo_path: string | null;
   onboarded: boolean; look: Look | null; code: string | null; unread: number;
@@ -25,7 +26,7 @@ export type Preview = { trip_id: string; name: string; country: string; city: st
   relation: string | null; cover_path: string | null; status: string; owner: Card; members: Card[] };
 export type Invitation = { id: string; created_at: string; inviter: Card; trip: Preview; status?: string };
 export type Notice = { id: string; kind: NotificationKind; trip_id: string | null; ref_id: string | null;
-  payload: { name?: string; status?: string; together?: boolean; part?: boolean; category?: string };
+  payload: { name?: string; status?: string; together?: boolean; part?: boolean; category?: string; accepted?: boolean };
   read_at: string | null; created_at: string; actor: Card | null; trip_name: string | null };
 
 export const relations: { id: Relation; label: string }[] = [
@@ -184,6 +185,9 @@ export function noticeText(n: Notice) {
     case 'quest_created': return `새 퀘스트: ${n.payload.name ?? ''}`;
     case 'quest_completed': return n.payload.part ? `${who}님이 「${n.payload.name ?? ''}」 퀘스트에서 자기 몫을 완료했어요.`
       : `여행 메이트가 「${n.payload.name ?? ''}」 퀘스트를 완료했어요!`;
+    case 'quest_proposed': return `${who}님이 새로운 퀘스트를 제안했어요! ${n.payload.name ?? ''}`;
+    case 'quest_answered': return n.payload.accepted ? `${who}님이 「${n.payload.name ?? ''}」 제안을 수락했어요. 같이 해요!`
+      : `${who}님이 「${n.payload.name ?? ''}」 제안을 다음으로 미뤘어요.`;
     case 'trip_started': return `「${n.trip_name ?? '여행'}」 여행이 시작됐어요!`;
     case 'trip_ended': return `「${n.trip_name ?? '여행'}」 여행이 끝났어요. 위치 공유도 멈췄어요.`;
   }
@@ -192,4 +196,5 @@ export const kindLabels: Record<NotificationKind, string> = {
   friend_request: '친구 요청', friend_accepted: '친구 수락', trip_invite: '여행 초대', trip_joined: '여행 참여',
   join_request: '참여 요청', place_added: '새 장소', schedule_changed: '일정 변경', quest_created: '새 퀘스트',
   quest_completed: '퀘스트 완료', trip_started: '여행 시작', trip_ended: '여행 종료',
+  quest_proposed: '퀘스트 제안', quest_answered: '제안 답장',
 };

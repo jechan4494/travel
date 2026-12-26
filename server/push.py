@@ -43,6 +43,11 @@ def text(item: dict) -> tuple[str, str]:
         return trip, f"새 퀘스트: {name}"
     if kind == "quest_completed":
         return trip, f"여행 메이트가 {name} 퀘스트를 완료했어요!"
+    if kind == "quest_proposed":
+        return trip, f"{who}님이 새로운 퀘스트를 제안했어요: {name}"
+    if kind == "quest_answered":
+        accepted = (item.get("payload") or {}).get("accepted")
+        return trip, f"{who}님이 「{name}」 제안을 " + ("수락했어요. 같이 해요!" if accepted else "다음으로 미뤘어요.")
     if kind == "trip_started":
         return trip, "여행이 시작됐어요! 지도를 열어 보세요."
     if kind == "trip_ended":

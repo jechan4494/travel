@@ -17,7 +17,8 @@ Style = Literal["couple", "friends", "family", "solo", "other"]
 SLOTS = ("base", "hair", "hairColor", "skin", "face", "top", "topColor", "bottom", "bottomColor",
          "shoes", "hat", "accessory", "bag")
 NOTIFICATION_KINDS = ("friend_request", "friend_accepted", "trip_invite", "trip_joined", "join_request",
-                      "place_added", "schedule_changed", "quest_created", "quest_completed", "trip_started", "trip_ended")
+                      "place_added", "schedule_changed", "quest_created", "quest_completed", "trip_started", "trip_ended",
+                      "quest_proposed", "quest_answered")
 
 
 class Input(BaseModel):

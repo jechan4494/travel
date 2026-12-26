@@ -72,6 +72,10 @@ await scenario(`rollback ${SPLIT} and re-apply`, async () => {
   const before = await fresh('tq_before'); await apply(before, all.filter(f => f < SPLIT));
   const beforeAcl = await privileges(before); await before.end();
   const db = await fresh('tq_rollback'); await apply(db, all);
+  // Later migrations come off first, newest first (each has its own down file next to the social one).
+  const downs = readdirSync(join(repo, 'supabase', 'rollback')).filter(f => f.endsWith('_down.sql') && f > SPLIT + '_social_down.sql')
+    .sort().reverse();
+  for (const f of downs) await db.query(readFileSync(join(repo, 'supabase', 'rollback', f), 'utf8'));
   await db.query(readFileSync(join(repo, 'supabase', 'rollback', `${SPLIT}_social_down.sql`), 'utf8'));
   const afterAcl = await privileges(db); await db.end();
   const lines = n => schema(n).split('\n').map(l => l.replace(/,$/, ''));

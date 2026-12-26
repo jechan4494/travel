@@ -96,6 +96,8 @@ export default async d => {
   await d.click(a, '퀘스트 추가').catch(async () => { await d.click(a, '퀘스트 만들기'); });
   await d.wait(1000);
   await d.type(a, '퀘스트 이름', '벤치에서 사진 찍기');
+  // The quick quest sheet keeps the day and the proof under "더 설정하기".
+  await d.click(a, '더 설정하기').catch(() => {});
   await d.click(a, 'Day 1 · ');
   await d.click(a, '기록 작성', { exact: true });
   await d.shot(a, '08-A-quest-form');
@@ -117,10 +119,11 @@ export default async d => {
   await d.see(b, '완료 조건 · 기록 인증', 10000);
   expect(true, 'the quest card says what finishes it');
   await d.click(b, '기록하고 완료', { exact: true });
-  await d.see(b, '무엇을 했는지 기록을 남기면 퀘스트가 완료돼요', 10000);
-  expect(true, 'pressing it opens the record form instead of finishing the quest');
-  await d.type(b, '한 줄 감상', '벤치에서 쉬었다');
-  await d.click(b, '기록하고 퀘스트 완료', { exact: true });
+  // The quick completion sheet: the record is still required (it cannot be skipped), one line is enough.
+  await d.see(b, '기록이 완료 조건이라 건너뛸 수 없어요', 10000);
+  expect(true, 'pressing it asks for a record instead of finishing the quest');
+  await d.type(b, '한 줄 기록', '벤치에서 쉬었다');
+  await d.click(b, '기록하고 완료', { exact: true });
   await d.wait(2500);
   await d.shot(b, '09-B-quest-done');
   console.log('B after complete', (await d.text(b)).slice(0, 500).replace(/\n/g, ' | '));

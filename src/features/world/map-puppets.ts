@@ -124,6 +124,11 @@ export class Puppet {
     this.fx.forEach((img, i) => { img.style.left = (i ? 20 : 84) + 'px'; img.style.top = '22px'; });
     const tap = (event: Event) => { event.stopPropagation(); onTap(actor.id); };
     this.sprite.addEventListener('click', tap);
+    // A screen reader (and a keyboard) can reach each character: it opens the same card as a tap.
+    this.sprite.setAttribute('role', 'button');
+    this.sprite.setAttribute('tabindex', '0');
+    this.sprite.setAttribute('aria-label', `${actor.me ? '나' : actor.name} 캐릭터`);
+    this.sprite.addEventListener('keydown', event => { if ((event as KeyboardEvent).key === 'Enter') tap(event); });
     this.sprite.addEventListener('pointerdown', event => event.stopPropagation());
     this.marker = new Marker({ element: this.root, anchor: 'bottom', pitchAlignment: 'viewport' }).setLngLat(actor.point).addTo(map);
   }

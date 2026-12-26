@@ -282,6 +282,89 @@ def action(trip: UUID, body: Command, db: DB, tasks: BackgroundTasks):
     return result
 
 
+class Draft(Input):
+    """A quest one member suggests to another. The reward is the server's, never the proposer's."""
+    name: str = Field(min_length=1, max_length=80)
+    category: Literal["visit", "food", "photo", "shop", "experience", "free"] = "free"
+    proof: Literal["auto", "gps", "photo", "record"] = "auto"
+    saved_id: UUID | None = None
+    day: date | None = None
+    description: str = Field(default="", max_length=2000)
+
+
+class Proposal(Input):
+    to: UUID
+    draft: Draft
+
+
+@app.get("/v1/trips/{trip}/proposals")
+def proposals(trip: UUID, db: DB):
+    return db.call("POST", "rpc/trip_proposals", body={"target": str(trip)})
+
+
+@app.post("/v1/trips/{trip}/proposals")
+def propose(trip: UUID, body: Proposal, db: DB, tasks: BackgroundTasks):
+    tasks.add_task(push.flush)
+    return db.call("POST", "rpc/propose_quest", body={
+        "target": str(trip), "recipient": str(body.to), "draft": body.draft.model_dump(mode="json", exclude_none=True)})
+
+
+@app.post("/v1/proposals/{proposal}")
+def answer_proposal(proposal: UUID, body: Answer, db: DB, tasks: BackgroundTasks):
+    """Yes makes a together quest for both people; no leaves nothing behind."""
+    tasks.add_task(push.flush)
+    return db.call("POST", "rpc/answer_quest_proposal", body={"proposal": str(proposal), "accept": body.accept})
+
+
+@app.delete("/v1/proposals/{proposal}")
+def cancel_proposal(proposal: UUID, db: DB):
+    return db.call("POST", "rpc/cancel_quest_proposal", body={"proposal": str(proposal)})
+
+
+def clock():
+    return Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+class Stay(Input):
+    """The trip's 묵을곳: dates and times, booking number and memo. Members of the trip only."""
+    saved_id: UUID
+    check_in: date | None = None
+    check_out: date | None = None
+    check_in_time: str | None = clock()
+    check_out_time: str | None = clock()
+    booking: str | None = Field(default=None, max_length=300)
+    memo: str | None = Field(default=None, max_length=1000)
+    revision: int | None = Field(default=None, ge=1)
+
+    @model_validator(mode="after")
+    def check_dates(self):
+        if self.check_in and self.check_out and self.check_out <= self.check_in:
+            raise ValueError("check-out must be after check-in")
+        return self
+
+
+@app.get("/v1/trips/{trip}/stays")
+def stays(trip: UUID, db: DB):
+    return db.call("POST", "rpc/trip_stays", body={"target": str(trip)})
+
+
+@app.put("/v1/trips/{trip}/stays")
+def save_stay(trip: UUID, body: Stay, db: DB, tasks: BackgroundTasks):
+    tasks.add_task(push.flush)
+    return db.call("POST", "rpc/stay_save", body={"target": str(trip), "changes": body.model_dump(mode="json", exclude_none=True)})
+
+
+@app.delete("/v1/trips/{trip}/stays/{stay}")
+def delete_stay(trip: UUID, stay: UUID, db: DB):
+    return db.call("POST", "rpc/stay_delete", body={"target": str(trip), "stay": str(stay)})
+
+
+@app.get("/v1/trips/{trip}/days/{day}")
+def day_summary(trip: UUID, day: date, db: DB):
+    """My day on the trip (trip time zone): arrivals, quests, XP, photos and spending."""
+    return db.call("POST", "rpc/day_summary", body={"target": str(trip), "day": day.isoformat()})
+
+
 NOTIFYING = {"spot", "place_plan", "schedule", "reorder", "item_edit", "item_delete", "quest_create",
              "quest_status", "quest_done"}
 app.include_router(social.router(authenticated))

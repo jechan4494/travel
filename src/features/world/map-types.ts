@@ -10,6 +10,10 @@ export type MapPlace = {
   visited: boolean; quests: number; done: number; favorite: boolean;
   /** Picture inside the pin: the place's photo URL when known, else a sprite item name (see quests.questArt). */
   photo: string | null; art: string;
+  /** Quest state badge (quest-flow.markerOf): tracked star, ready gift, new "!", camera, cutlery, flag, check. */
+  marker?: 'tracked' | 'ready' | 'new' | 'photo' | 'food' | 'goal' | 'done' | null;
+  /** A 묵을곳 (basecamp): drawn as a building, not an ordinary pin. */
+  stay?: boolean;
 };
 
 export type WorldMapProps = {
@@ -35,4 +39,8 @@ export type WorldMapProps = {
   active: LngLat[];
   /** Planned order of open quest places: a dashed plan line, never a road route. */
   plan: LngLat[];
+  /** The tracked quest's place: when it is off screen an arrow at the screen edge points to it (web map). */
+  edge?: { point: LngLat; label: string; inset: { top: number; right: number; bottom: number; left: number } } | null;
+  /** The person started (true) or stopped (false) dragging or zooming the map. */
+  onInteract?: (moving: boolean) => void;
 };
