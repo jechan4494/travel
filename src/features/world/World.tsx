@@ -18,7 +18,7 @@ import { avatarOf } from './characters';
 import { backgroundUntil, type BackgroundState } from './background-policy';
 import { backgroundConfig, backgroundState, foregroundSent, startBackground, stopBackground, updateBackground } from './background';
 import { locationPrefs, myRoute, socialProblem, useProfile } from '@/features/social/api';
-import { phaseOf as tripPhase } from '@/features/trips/model';
+import { phaseOf as tripPhase, tripToday } from '@/features/trips/model';
 import { MapControls, SimControls, TabBar, TopBar, TAB_HEIGHT, type Hero } from './Chrome';
 import { doneQuests, lastSpot, located, openQuests, stamps } from './dex';
 import { GameContext, rootOf, tabAlias, tabSnap as snapFor, tabs, useReward, useToast, type Game, type Goal, type Panel, type Tab, type Where } from './game';
@@ -40,6 +40,11 @@ import { useTripNotices } from './useTripNotices';
 import { worldStyle, worldTime } from './style';
 import { PEEK, Sheet, type Snap } from './ui';
 import WorldMap from './WorldMap';
+import { EVENING, hourIn } from './stays';
+import { QuestTracker } from './QuestTracker';
+import { ProposalBanner } from './panels/ProposalBanner';
+import { answerProposal, propose as sendProposal, questProblem, useProposals, useStays } from './quest-api';
+import { discover, markerOf, rowsOf, speedOf, todayProgress, trackerOrder, type Heard } from './quest-flow';
 
 const SEOUL: LngLat = [126.978, 37.5665];
 /** Pin picture for a place with no quest yet. */
@@ -59,7 +64,7 @@ export default function World() {
   const { trip, data } = state;
   const insets = useSafeAreaInsets();
   const stage = useMemo(() => new Stage(), []);
-  const params = useLocalSearchParams<{ place?: string; tab?: string; at?: string }>();
+  const params = useLocalSearchParams<{ place?: string; tab?: string; at?: string; stay?: string }>();
   const reduced = useReducedMotion();
   useEffect(() => stage.setReduced(reduced), [stage, reduced]);
   // Development-only handle for driving the stage from browser devtools (and exporting the style).
@@ -77,8 +82,15 @@ export default function World() {
   const [center, setCenter] = useState<LngLat | null>(null);
   const [nearby, setNearby] = useState<string | null>(null);
   const [goal, setGoal] = useState<Goal | null>(null);
+  // The quest tracker: a pinned quest (kept per trip on this device), the one chosen by swiping, and quests seen.
+  const [pins, setPins] = useState<Record<string, string | null>>({});
+  const [trackChoice, setTrackChoice] = useState<string | null>(null);
+  const [interacting, setInteracting] = useState(false);
+  const [seenTick, setSeenTick] = useState(0);
   const toast = useToast(s => s.show);
   const reward = useReward(s => s.reward);
+  /** Quests already celebrated on this device: a replayed answer or a Realtime duplicate never plays it twice. */
+  const celebrated = useRef(new Set<string>());
   const showReward = useReward(s => s.show);
   const closeReward = useReward(s => s.clear);
   // Location sharing is a per-trip consent kept by the server (202612240001): it is on only while the trip is
@@ -287,9 +299,25 @@ export default function World() {
   }, [whereKey]);
   const myId = me || 'guest';
   const goalRef = useRef(goal);
+  const stayIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => { goalRef.current = goal; }, [goal]);
+  // Nearby discovery reuses the GPS fixes already coming in: no extra location or Places requests.
+  const heard = useRef<Heard>(new Map());
+  const lastFix = useRef<{ point: LngLat; at: number } | null>(null);
   const gps = useGps((fix, first) => {
     const point: LngLat = [fix.longitude, fix.latitude];
+    const speed = speedOf(lastFix.current, { point, at: Date.now() });
+    lastFix.current = { point, at: Date.now() };
+    if (data && trip && me && read<boolean>('discovery-off-' + me) !== true) {
+      const found = discover(rowsOf(data, me, point), heard.current, Date.now(), fix.accuracy ?? null, data.radius, speed, tripToday(trip));
+      if (found) {
+        heard.current.set(found.row.quest.id, { stage: found.stage, at: Date.now() });
+        const name = found.row.place?.label || found.row.place?.name || found.row.quest.name;
+        // Arrival has its own message below (with the check-in radius); near and close speak here.
+        if (found.stage === 'near') toast(`근처에 진행할 수 있는 퀘스트가 있어요 · ${found.row.quest.name} (${distanceLabel(found.row.distance ?? 0)})`);
+        if (found.stage === 'close') { toast(`거의 도착했어요! ${name}까지 ${distanceLabel(found.row.distance ?? 0)}`); tap(); }
+      }
+    }
     stage.gps(myId, point, fix.accuracy);
     placePartners(true);
     live.publish(point, fix.accuracy);
@@ -301,11 +329,24 @@ export default function World() {
     // Real travel: entering the check-in radius of the destination (or any open quest place) offers arrival.
     if (data && (fix.accuracy ?? 0) <= Math.max(60, data.radius)) {
       const open = openQuests(data);
-      const close = data.places.filter(located).filter(p => open.has(p.id) || p.id === goalRef.current?.saved)
+      const close = data.places.filter(located).filter(p => open.has(p.id) || p.id === goalRef.current?.saved || stayIdsRef.current.has(p.id))
         .map(p => ({ p, d: metres(point, [p.lng, p.lat]) })).filter(x => x.d <= data.radius).sort((a, b) => a.d - b.d)[0];
       const id = close?.p.id ?? null;
-      if (id && id !== nearby) {
-        toast(`${close!.p.label || close!.p.name} 근처에 왔어요. 도착을 기록할 수 있어요`);
+      if (id && id !== nearby && stayIdsRef.current.has(id) && trip) {
+        // Back at the 묵을곳 in the evening: offer to wrap up the day, once a day. Nothing ends by itself.
+        const day = tripToday(trip), key = 'day-end-' + trip.id;
+        const hour = hourIn(trip.timezone);
+        if (hour != null && hour >= EVENING && read<string>(key) !== day && phase === 'ACTIVE') {
+          remember(key, day);
+          stage.perform([myId], 'jump', 900);
+          setPanel({ type: 'day-end', day });
+          setSnap('half');
+        } else toast('묵을곳에 돌아왔어요');
+      } else if (id && id !== nearby) {
+        const here = data.quests.find(q => q.saved_id === close!.p.id && isOpen(phaseOf(q, data.visits)));
+        const kind = here ? typeOf(here, close!.p) : null;
+        toast(`도착했어요! ${close!.p.label || close!.p.name} 근처에 왔어요. ` + (kind === 'photo' ? '여기서 사진을 남겨볼까요?'
+          : kind === 'food' ? '맛있게 먹고 기록을 남겨볼까요?' : '도착을 기록할 수 있어요'));
         stage.perform([myId], 'jump', 900);
         buzz();
       }
@@ -427,9 +468,38 @@ export default function World() {
   useEffect(() => queryClient.getQueryCache().subscribe(event => {
     if (event.type === 'updated' && event.action.type === 'success' && event.query.queryKey[0] === 'place-info') setPhotoTick(n => n + 1);
   }), [queryClient]);
+  const today = trip ? tripToday(trip) : '';
+  const pinKey = 'pin-' + me + '-' + trip?.id;
+  const pinnedRaw = pinKey in pins ? pins[pinKey]! : read<string>(pinKey) ?? null;
+  const seenKey = 'seen-' + me + '-' + trip?.id;
+  const seen = useMemo(() => new Set(read<string[]>(seenKey) ?? []), [seenKey, seenTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const markSeen = useCallback((ids: string[]) => {
+    const now = new Set(read<string[]>(seenKey) ?? []);
+    if (ids.every(id => now.has(id))) return;
+    ids.forEach(id => now.add(id));
+    remember(seenKey, [...now].slice(-500));
+    setSeenTick(n => n + 1);
+  }, [seenKey]);
+  const order = useMemo(() => data && me ? trackerOrder(rowsOf(data, me, stage.get(me)?.point ?? null), pinnedRaw, today) : [],
+    [data, me, pinnedRaw, today, stage, goal]); // eslint-disable-line react-hooks/exhaustive-deps -- goal: re-read my point after moving
+  const pinned = pinnedRaw && order.some(r => r.quest.id === pinnedRaw) ? pinnedRaw : null;
+  const tracked = pinned ?? (trackChoice && order.some(r => r.quest.id === trackChoice) ? trackChoice : order[0]?.quest.id ?? null);
+  const trackedRow = order.find(r => r.quest.id === tracked);
+  const proposals = useProposals(trip && data ? trip.id : undefined);
+  // Opening the quest book counts as seeing every quest in it: their "!" badges turn into kind badges.
+  const stays = useStays(trip && data ? trip.id : undefined);
   const visited = useMemo(() => new Set(data ? stamps(data).filter(s => !s.simulated).map(s => s.place.id) : []), [data]);
   const quests = useMemo(() => data ? openQuests(data) : new Map<string, number>(), [data]);
   const finished = useMemo(() => data ? doneQuests(data) : new Map<string, number>(), [data]);
+  const byPlace = useMemo(() => {
+    const out = new Map<string, ReturnType<typeof rowsOf>>();
+    if (!data || !me) return out;
+    for (const row of rowsOf(data, me, null)) if (row.quest.saved_id) out.set(row.quest.saved_id, [...out.get(row.quest.saved_id) ?? [], row]);
+    return out;
+  }, [data, me]);
+  const stayIds = useMemo(() => new Set([...(stays.data ?? []).map(s => s.saved_id),
+    ...(data?.places ?? []).filter(p => p.category === 'stay').map(p => p.id)]), [stays.data, data?.places]);
+  useEffect(() => { stayIdsRef.current = stayIds; }, [stayIds]);
   const places: MapPlace[] = useMemo(() => (data?.places ?? []).filter(located).map(p => {
     // The pin shows the place's photo once known, else the item of its first open (or any) quest.
     const quest = data!.quests.find(q => q.saved_id === p.id && isOpen(phaseOf(q, data!.visits)))
@@ -440,9 +510,13 @@ export default function World() {
       done: finished.get(p.id) ?? 0, favorite: p.favorite,
       photo: p.osm_ref ? read<string>(photoKey(p.osm_ref)) ?? null : null,
       art: quest ? questArt(quest.id, typeOf(quest, p)) : placeArt[p.category],
+      marker: markerOf(byPlace.get(p.id) ?? [], tracked, seen, data!, me), stay: stayIds.has(p.id),
     };
-  }), [data, visited, quests, finished, photoTick]); // eslint-disable-line react-hooks/exhaustive-deps -- photoTick re-reads stored photos
-  const active: LngLat[] = useMemo(() => goal ? [goal.point] : [], [goal]);
+  }), [data, visited, quests, finished, photoTick, byPlace, tracked, seen, me, stayIds]); // eslint-disable-line react-hooks/exhaustive-deps -- photoTick re-reads stored photos
+  // Glow (a gentle pulse) on the destination and on the tracked quest's place.
+  const trackedPoint: LngLat | null = trackedRow?.place && located(trackedRow.place) ? [trackedRow.place.lng, trackedRow.place.lat] : null;
+  const active: LngLat[] = useMemo(() => [...(goal ? [goal.point] : []),
+    ...(trackedPoint && (!goal || metres(goal.point, trackedPoint) > 5) ? [trackedPoint] : [])], [goal, trackedPoint?.[0], trackedPoint?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
   const plan = useMemo(() => data ? planLine(data) : [], [data]);
 
   // Deep link from other screens (e.g. the itinerary) shows that place until the player opens something else.
@@ -463,14 +537,18 @@ export default function World() {
     tap();
     setLinkSeen(params.place);
     setTabState(next);
+    // Opening the quest book counts as seeing every quest in it: their "!" badges turn into kind badges.
+    if (next === 'quests' && data) markSeen(data.quests.map(q => q.id));
     setPanel(rootOf[next]);
     setSnap(snapFor[next]);
-  }, [params.place]);
+  }, [params.place, data, markSeen]);
   // Other screens can open a tab (the trip list opens 우리 to invite and approve the partner).
   useEffect(() => {
     // A navigation request, not derived state: it runs once per request (params.at).
     const wanted = params.tab ? tabAlias[params.tab] ?? tabs.find(t => t.id === params.tab)?.id : undefined;
     if (wanted) setTab(wanted); // eslint-disable-line react-hooks/set-state-in-effect
+    // A new trip with nights: "이번 여행에서 어디에 머물까요?"
+    if (params.stay === 'new') { setPanel({ type: 'stay' }); setSnap('full'); }
   }, [params.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Owner: someone asked to join. Checked often while I have no partner yet.
@@ -591,7 +669,7 @@ export default function World() {
         lines: [place.label || place.name || '장소', simulated ? '미리보기 방문이라 경험치는 없어요' : '스탬프를 찍었어요'] });
       return true;
     },
-    async complete(quest: Quest, fresh?: boolean) {
+    async complete(quest: Quest, fresh?: boolean, quick?: boolean) {
       // Right after a photo upload the snapshot in this closure is stale.
       const now = fresh ? (await state.query.refetch()).data ?? data : data;
       if (!now) return;
@@ -635,11 +713,21 @@ export default function World() {
       const ids = stage.frame().actors.map(a => a.id);
       pop(ids, result.delta);
       setTimeout(() => ids.filter(id => id !== myId).forEach(id => stage.perform([id], 'love', 2400)), 800);
+      if (celebrated.current.has(quest.id)) return;
+      celebrated.current.add(quest.id);
+      const after = todayProgress(now.quests.map(q => q.id === quest.id ? { ...q, status: 'COMPLETED' as const } : q), today);
+      const nextRow = order.find(r => r.quest.id !== quest.id);
+      const before = level(myXp), gained = level(myXp + (result.delta ?? 0));
       showReward({ title: '퀘스트 완료!', lines: [quest.name], xp: result.delta, kind: 'quest',
-        levelUp: !!result.delta && level(myXp + result.delta).rank > level(myXp).rank });
+        levelUp: !!result.delta && gained.rank > before.rank, together: ids.length > 1,
+        bar: { from: before.fraction, to: gained.rank > before.rank ? 1 : gained.fraction, rank: gained.rank },
+        progress: { done: after.done, total: after.total }, next: nextRow ? { id: nextRow.quest.id, name: nextRow.quest.name } : undefined });
+      if (nextRow) setTrackChoice(nextRow.quest.id);
       buzz();
       // The record with the proof photo already exists: show it rather than a blank form.
       const written = now.experiences.find(e => e.quest_id === quest.id);
+      // Finished the quick way: back to the map, the record is already saved (and editable in 추억).
+      if (quick) { open({ type: 'home' }, 'peek'); return; }
       if (written) { open({ type: 'record', existing: written }, 'full'); return; }
       const place = quest.saved_id ? now.places.find(p => p.id === quest.saved_id) : undefined;
       open({ type: 'record', saved: quest.saved_id, quest, kind: place ? categories[place.category].record : 'other' }, 'full');
@@ -652,6 +740,55 @@ export default function World() {
         ? (quest.status === 'COMPLETED' ? '완료를 취소했어요' : '방문 예정으로 돌려놨어요') : '이동 중으로 바꿨어요');
     },
     clearGoal() { setGoal(null); stage.guide(null); stage.stop(); },
+    tracked, pinned, interacting, seen,
+    stays: stays.data ?? [],
+    proposals: proposals.data ?? [],
+    pin(id) {
+      remember(pinKey, id ?? undefined);
+      setPins(prev => ({ ...prev, [pinKey]: id }));
+      if (id) setTrackChoice(id);
+      toast(id ? '이 퀘스트를 고정했어요. 지도 위에서 계속 보여요' : '고정을 풀었어요');
+    },
+    track(id) {
+      setTrackChoice(id);
+      if (pinned && pinned !== id) { remember(pinKey, undefined); setPins(prev => ({ ...prev, [pinKey]: null })); }
+      markSeen([id]);
+      const row = order.find(r => r.quest.id === id);
+      if (row?.place && located(row.place)) focusOn([row.place.lng, row.place.lat]);
+      tap();
+    },
+    showQuest(id) {
+      const quest = data?.quests.find(q => q.id === id);
+      if (!quest) return;
+      markSeen([id]);
+      const place = quest.saved_id ? data!.places.find(p => p.id === quest.saved_id) : undefined;
+      setTabState('map');
+      if (place && located(place)) { setFollow(false); focusOn([place.lng, place.lat], 16.5); }
+      open({ type: 'quest', id }, 'half');
+    },
+    async propose(to, draft) {
+      if (!trip) return false;
+      try {
+        const result = await sendProposal(trip.id, to, draft);
+        void queryClient.invalidateQueries({ queryKey: ['proposals', trip.id] });
+        toast(result.replayed ? '이미 보낸 제안이에요. 답을 기다리는 중이에요' : `${member(data!, to)}님에게 퀘스트를 제안했어요`);
+        stage.perform([myId], 'love', 1200);
+        return true;
+      } catch (error) { notify('제안을 보내지 못했어요', questProblem(error)); return false; }
+    },
+    async answer(proposal, accept) {
+      if (!trip) return;
+      try {
+        const result = await answerProposal(proposal.id, accept);
+        await Promise.all([queryClient.invalidateQueries({ queryKey: ['proposals', trip.id] }), state.query.refetch()]);
+        if (!accept) { toast('나중에 할게요. 제안한 사람에게 알려 줬어요'); return; }
+        const ids = stage.frame().actors.map(a => a.id);
+        stage.perform(ids, 'love', 2000);
+        buzz();
+        toast(`같이 하기로 했어요! ${proposal.draft.name}`);
+        if (result.quest_id) { setTrackChoice(result.quest_id); markSeen([result.quest_id]); }
+      } catch (error) { notify('답하지 못했어요', questProblem(error)); }
+    },
   };
 
   // Tapping a character: a word bubble and a hop, and the info card (others) or my own card.
@@ -717,9 +854,14 @@ export default function World() {
             setTabState('map');
             open({ type: 'place', picked: { name: '', category: 'other', lat, lng, osm_ref: null } });
           }}
-          onTapEmpty={() => { if (panel.type === 'place' || panel.type === 'search') open(rootOf[tab], snapFor[tab]); }} />
+          onTapEmpty={() => { if (panel.type === 'place' || panel.type === 'search' || panel.type === 'quest') open(rootOf[tab], snapFor[tab]); }}
+          onInteract={setInteracting}
+          edge={tab === 'map' && snap === 'peek' && trackedPoint && trackedRow ? { point: trackedPoint, label: trackedRow.quest.name.slice(0, 14),
+            inset: { top: topBar + 64, right: 24, left: 24, bottom: tabBar + PEEK + 24
+              + ((proposals.data ?? []).some(p => p.status === 'pending' && p.to_user === me) ? 150 : 0) } } : null} />
 
-        <TopBar top={insets.top} trip={trip} heroes={heroes} level={data ? level(data.xp) : null} unread={profile.data?.unread ?? 0} />
+        <TopBar top={insets.top} trip={trip} heroes={heroes} level={data ? level(data.xp) : null} unread={profile.data?.unread ?? 0}
+          tracker={ready && tab === 'map' && snap !== 'full' ? <QuestTracker nearby={nearby} /> : undefined} />
         {snap === 'peek' && <MapControls bottom={tabBar + PEEK + 12} follow={follow} gps={gps.state} accuracy={gps.fix?.accuracy ?? null}
           onFollow={() => {
             const next = !follow;
@@ -729,6 +871,7 @@ export default function World() {
           }}
           onGps={() => switchGps(!gpsOn)} onAll={(data?.members.length ?? 0) > 1 ? () => game.focusAll() : undefined} />}
         <SimControls stage={stage} top={topBar + 4} />
+        {ready && snap === 'peek' && <ProposalBanner bottom={tabBar + PEEK + 12} />}
         <Toast top={topBar + 52} extra={gpsOn ? gpsNotice : ''} />
 
         <Sheet snap={shownSnap} onSnap={resize} bottom={tabBar} top={insets.top + 8} page={shownPanel}

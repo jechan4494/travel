@@ -96,6 +96,8 @@ export default async d => {
   await d.click(a, '퀘스트 추가').catch(async () => { await d.click(a, '퀘스트 만들기'); });
   await d.wait(1000);
   await d.type(a, '퀘스트 이름', '벤치에서 사진 찍기');
+  // The quick quest sheet keeps the day and the proof under "더 설정하기".
+  await d.click(a, '더 설정하기').catch(() => {});
   await d.click(a, 'Day 1 · ');
   await d.click(a, '기록 작성', { exact: true });
   await shoot(a, '13-quest-form', { dark: false });

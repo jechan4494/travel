@@ -1,7 +1,7 @@
 // Screen chrome around the map: top bar (trip, day, couple, search), map tools,
 // travel preview controls and the four-tab bar.
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Text, TextInput } from '@/components/Text';
@@ -25,8 +25,10 @@ const shortDate = (iso: string) => `${+iso.slice(5, 7)}.${+iso.slice(8, 10)}`;
 const dateRange = (start: string, end: string) => start.slice(0, 7) === end.slice(0, 7)
   ? `${shortDate(start)}–${+end.slice(8, 10)}` : `${shortDate(start)}–${shortDate(end)}`;
 
-export function TopBar({ top, trip, heroes, level, unread }: { top: number; trip: Trip | undefined; heroes: Hero[];
-  level: { rank: number; fraction: number } | null; unread: number }) {
+export function TopBar({ top, trip, heroes, level, unread, tracker }: { top: number; trip: Trip | undefined; heroes: Hero[];
+  level: { rank: number; fraction: number } | null; unread: number;
+  /** The quest tracker, beside a small search button (the field opens over the whole row). */
+  tracker?: ReactNode }) {
   const phase = trip ? phaseOf(trip) : null;
   const game = useGame();
   // Below 390 points the trip name needs the room: the party button shows two faces and no level.
@@ -89,14 +91,14 @@ export function TopBar({ top, trip, heroes, level, unread }: { top: number; trip
           </View>}
         </Press>
       </View>
-      <SearchField />
+      <SearchField beside={tracker} />
       <ConnectionBanner queued={game.ready?.queue?.length ?? 0} />
     </View>
   );
 }
 
 /** A small "장소 검색" button that opens into a field, so the map keeps its space until someone searches. */
-function SearchField() {
+function SearchField({ beside }: { beside?: ReactNode }) {
   const game = useGame();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
@@ -106,6 +108,16 @@ function SearchField() {
     setBusy(true);
     try { await game.search(text); } catch { game.toast('검색하지 못했어요. 연결을 확인하고 다시 시도해 주세요'); }
     finally { setBusy(false); }
+  }
+  if (!open && !text && beside) {
+    return <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+      <View pointerEvents="box-none" style={{ flex: 1, alignItems: 'flex-start' }}>{beside}</View>
+      <Press label="장소 검색 열기" onPress={() => setOpen(true)} scaleTo={0.92}
+        style={{ width: 48, height: 48, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center',
+          backgroundColor: 'rgba(255,255,255,0.96)', ...shadow.float }}>
+        <Icon name="search" size={20} color={color.text} />
+      </Press>
+    </View>;
   }
   if (!open && !text) {
     return <View pointerEvents="box-none" style={{ flexDirection: 'row' }}>

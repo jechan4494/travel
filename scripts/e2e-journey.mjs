@@ -38,6 +38,50 @@ const S = {
   quests: [], xp: 0, badges: [], places: [], visits: [], experiences: [], comments: [], items: [], expenses: [], notes: [],
   photos: [], activity: [], radius: 150, budget: 0, schema: 3,
 };
+// --seed: a trip already under way, with the example places and quests (test data only).
+const PLACE = { glico: 'aaaaaaa1-0000-4000-8000-000000000001', ramen: 'aaaaaaa1-0000-4000-8000-000000000002',
+  harukas: 'aaaaaaa1-0000-4000-8000-000000000003', bic: 'aaaaaaa1-0000-4000-8000-000000000004', hotel: 'aaaaaaa1-0000-4000-8000-000000000005' };
+if (flags.includes('--seed')) {
+  const at = (id, name, category, lat, lng) => S.places.push({ id, label: null, favorite: false, google_id: null, name, category, lat, lng,
+    osm_ref: 'osm:N:' + id.slice(-4), created_by: ME, created_at: now() });
+  at(PLACE.glico, '도톤보리 글리코상', 'sight', 34.66876, 135.50102);
+  at(PLACE.ramen, '노구치타로 라멘', 'food', 34.66745, 135.50035);
+  at(PLACE.harukas, '하루카스 300 전망대', 'sight', 34.64587, 135.51368);
+  at(PLACE.bic, '빅카메라 난바점', 'shop', 34.66503, 135.50073);
+  const quest = (name, saved_id, category, extra = {}) => S.quests.push({ id: randomUUID(), name, description: '', reward: 100, priority: 3,
+    status: 'NOT_STARTED', revision: 1, kind: 'SUB', due: tokyoDay(0), saved_id, menu: null, activity: null, budget: null,
+    budget_currency: null, category, position: S.quests.length + 1, created_by: ME, audience: 'all', assignees: [], proof: 'auto',
+    together: false, done_by: [], crew: [ME, YOU], ...extra });
+  quest('글리코상 앞에서 같은 포즈로 사진 찍기', PLACE.glico, 'photo', { together: true, reward: 100 });
+  quest('노구치타로 라멘 먹고 서로 별점 매기기', PLACE.ramen, 'food', { reward: 150 });
+  quest('빅카메라에서 원하는 시계 찾아보기', PLACE.bic, 'shop', { due: null });
+  quest('하루카스에서 함께 야경 보기', PLACE.harukas, 'experience', { together: true, due: tokyoDay(1) });
+  quest('편의점 야식 사 오기', null, 'free', { proof: 'record' });
+}
+// --quest: the quest redesign's server features (202612260001): proposals, stays, the day summary.
+const quest2 = flags.includes('--quest');
+const proposals = [];
+const stays = [];
+if (quest2) {
+  S.schema = 4;
+  S.places.push({ id: PLACE.hotel, label: null, favorite: false, google_id: null, name: '난바 오리엔탈 호텔', category: 'stay',
+    lat: 34.6662, lng: 135.5013, osm_ref: 'osm:N:0005', created_by: ME, created_at: now() });
+  // 혜지 already suggested a quest: it waits for my answer and is assigned to nobody yet.
+  proposals.push({ id: randomUUID(), from_user: YOU, to_user: ME, status: 'pending', quest_id: null, created_at: now(), answered_at: null,
+    draft: { name: '도톤보리 강가에서 타코야키 나눠 먹기', category: 'food', saved_id: PLACE.glico } });
+}
+// --many: 55 extra quests around Namba (performance and overlap); --crowd: four more travellers.
+if (flags.includes('--many')) for (let i = 0; i < 55; i++) {
+  const id = randomUUID();
+  S.places.push({ id, label: null, favorite: false, google_id: null, name: `테스트 장소 ${i + 1}`, category: ['food', 'sight', 'shop', 'cafe'][i % 4],
+    lat: 34.664 + (i % 8) * 0.0009, lng: 135.497 + Math.floor(i / 8) * 0.0011, osm_ref: null, created_by: ME, created_at: now() });
+  S.quests.push({ id: randomUUID(), name: `테스트 퀘스트 ${i + 1}`, description: '', reward: 100, priority: 3, status: 'NOT_STARTED', revision: 1,
+    kind: 'SUB', due: i % 3 ? null : tokyoDay(0), saved_id: i % 5 ? id : PLACE.ramen, menu: null, activity: null, budget: null, budget_currency: null,
+    category: ['food', 'photo', 'shop', 'visit'][i % 4], position: S.quests.length + 1, created_by: ME, audience: 'all', assignees: [],
+    proof: 'auto', together: false, done_by: [], crew: [ME] });
+}
+if (flags.includes('--crowd')) ['민', '준', '서', '윤'].forEach((nickname, i) => S.members.push({ user_id: `5555555${i}-5555-4555-8555-555555555555`,
+  nickname, avatar: { body: '#88AACC', accent: '#FFC857', hat: 'none', model: i % 2 ? 'girl' : 'boy' }, xp: 0 }));
 const seen = new Map();
 let invite = null;
 let joined = false;
@@ -160,7 +204,8 @@ const userOf = req => {
 const browser = await chromium.launch({ channel: process.env.E2E_CHANNEL ?? 'msedge', headless: true });
 const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: width < 800,
   isMobile: false, geolocation: { latitude: 34.6655, longitude: 135.5005 }, permissions: ['geolocation'], locale: 'ko-KR',
-  timezoneId: 'Asia/Tokyo', reducedMotion: flags.includes('--reduced') ? 'reduce' : 'no-preference' });
+  timezoneId: 'Asia/Tokyo', reducedMotion: flags.includes('--reduced') ? 'reduce' : 'no-preference',
+  ...(flags.includes('--video') ? { recordVideo: { dir: join(out, 'videos'), size: { width, height } } } : {}) });
 await context.addInitScript(s => {
   const get = Storage.prototype.getItem;
   Storage.prototype.getItem = function (key) {
@@ -248,6 +293,59 @@ const handler = async route => {
     const r = act(req.postDataJSON(), userOf(req));
     return r.error ? json(route, { message: 'conflict' }, r.error) : json(route, r);
   }
+  // ---- 202612260001: proposals, stays (묵을곳), day summary ----
+  if (/\/v1\/trips\/[^/]+\/proposals$/.test(path)) {
+    if (!quest2) return json(route, { detail: 'Not Found' }, 404);
+    const me = userOf(req);
+    if (req.method() === 'GET') return json(route, proposals.filter(x => x.from_user === me || x.to_user === me));
+    const body = req.postDataJSON();
+    const same = proposals.find(x => x.status === 'pending' && x.from_user === me && x.to_user === body.to && x.draft.name === body.draft.name);
+    if (same) return json(route, { id: same.id, replayed: true });
+    const id = randomUUID();
+    proposals.push({ id, from_user: me, to_user: body.to, draft: body.draft, status: 'pending', quest_id: null, created_at: now(), answered_at: null });
+    return json(route, { id });
+  }
+  const answer = path.match(/\/v1\/proposals\/([^/]+)$/);
+  if (answer) {
+    const x = proposals.find(y => y.id === answer[1]);
+    if (!x || x.to_user !== userOf(req) && req.method() !== 'DELETE') return json(route, { message: 'no proposal' }, 404);
+    if (req.method() === 'DELETE') { x.status = 'cancelled'; return json(route, { ok: true }); }
+    if (x.status !== 'pending') return json(route, { status: x.status, quest_id: x.quest_id, replayed: true });
+    const accept = !!req.postDataJSON().accept;
+    x.status = accept ? 'accepted' : 'declined'; x.answered_at = now();
+    if (accept) {
+      // As answer_quest_proposal: a together quest for both, created only now.
+      const r = act({ request_id: randomUUID(), operation: 'quest_create', payload: { ...x.draft, day: x.draft.day ?? null, kind: 'SUB', priority: 3, reward: 100 } });
+      Object.assign(S.quests.find(q => q.id === r.id), { together: true, crew: [x.from_user, x.to_user], done_by: [], audience: 'all',
+        proof: x.draft.proof ?? 'auto', created_by: x.from_user, assignees: [x.from_user, x.to_user] });
+      x.quest_id = r.id;
+    }
+    return json(route, { status: x.status, quest_id: x.quest_id });
+  }
+  if (/\/v1\/trips\/[^/]+\/stays(\/[^/]+)?$/.test(path)) {
+    if (!quest2) return json(route, { detail: 'Not Found' }, 404);
+    if (req.method() === 'GET') return json(route, stays);
+    if (req.method() === 'DELETE') { const i = stays.findIndex(x => path.endsWith('/' + x.id)); if (i >= 0) stays.splice(i, 1); return json(route, { ok: true }); }
+    const body = req.postDataJSON();
+    if (body.check_in && body.check_out && body.check_out <= body.check_in) return json(route, { message: 'dates' }, 422);
+    let row = stays.find(x => x.saved_id === body.saved_id);
+    if (row && body.revision && row.revision !== body.revision) return json(route, { message: 'stale' }, 409);
+    if (!row) { row = { id: randomUUID(), saved_id: body.saved_id, revision: 0 }; stays.push(row); }
+    Object.assign(row, { check_in: null, check_out: null, check_in_time: null, check_out_time: null, booking: null, memo: null }, body,
+      { revision: row.revision + 1 });
+    const place = S.places.find(x => x.id === body.saved_id);
+    if (place) place.category = 'stay';
+    return json(route, { id: row.id, revision: row.revision });
+  }
+  const day = path.match(/\/v1\/trips\/[^/]+\/days\/([\d-]+)$/);
+  if (day) {
+    if (!quest2) return json(route, { detail: 'Not Found' }, 404);
+    return json(route, { day: day[1], places: S.visits.filter(v => !v.simulated).map(v => ({ id: v.saved_id, name: S.places.find(x => x.id === v.saved_id)?.name })),
+      quests: S.quests.filter(q => q.status === 'COMPLETED').map(q => q.name), xp: S.xp, photos: [], photo_count: S.photos.length,
+      spent_krw: 0 });
+  }
+  // Any other API path this mock does not know: a real "not found", not a dropped connection (which reads as offline).
+  if (url.host === '127.0.0.1:8100') return json(route, { detail: 'Not Found' }, 404);
   blocked.add(path.slice(0, 40));
   return route.abort();
 };
@@ -303,6 +401,232 @@ if (flags.includes('--probe')) {
   }));
 }
 
+// Taps a person needs for one task: every press, field focus and tab change counts as one.
+const taps = {};
+let counting = null;
+const press = async locator => { if (counting) taps[counting] = (taps[counting] ?? 0) + 1; await locator.click(); };
+const task = async (name, fn) => { counting = name; taps[name] = 0; try { await step('T ' + name, fn); } finally { counting = null; } };
+/** Screen point of a saved place's pin (the picture sits above its point). */
+const pinAt = (lng, lat) => page.evaluate(([x, y]) => { const p = globalThis.__tripquestMap.project([x, y]); return { x: p.x, y: p.y - 34 }; }, [lng, lat]);
+const tapPin = async id => {
+  const p = S.places.find(x => x.id === id);
+  await page.evaluate(([x, y]) => globalThis.__tripquestMap.jumpTo({ center: [x, y], zoom: 16.5 }), [p.lng, p.lat]);
+  await page.waitForTimeout(900);
+  const at = await pinAt(p.lng, p.lat);
+  if (counting) taps[counting]++;
+  await page.mouse.click(at.x, at.y);
+};
+const report = label => console.log('TAPS ' + label + ' ' + JSON.stringify(taps));
+
+if (flags.includes('--tour-before')) {
+  // The app as it was before the quest redesign: the same eight tasks, pressed the way the screens allow.
+  await page.waitForTimeout(1500);
+  await shot('before-01-map');
+  await task('현재 퀘스트 확인', async () => {
+    await page.getByText('글리코상 앞에서 같은 포즈로 사진 찍기').first().waitFor({ timeout: 10000 });
+  });
+  await task('전체 퀘스트 확인', async () => {
+    await press(page.getByRole('tab', { name: '퀘스트' }));
+    await page.getByText('편의점 야식 사 오기').first().waitFor({ timeout: 10000 });
+  });
+  await shot('before-02-quest-tab');
+  await task('신규 퀘스트 생성', async () => {
+    await press(btn('새 퀘스트 만들기'));
+    await press(page.getByRole('textbox', { name: '퀘스트 이름', exact: true }));
+    await page.getByRole('textbox', { name: '퀘스트 이름', exact: true }).fill('강가 벤치에서 쉬어가기');
+    await shot('before-03-editor');
+    await press(btn('퀘스트 만들기'));
+    await page.getByText('강가 벤치에서 쉬어가기').first().waitFor({ timeout: 10000 });
+  });
+  await task('장소 기반 퀘스트 생성', async () => {
+    await press(page.getByRole('tab', { name: '지도' }));
+    await tapPin(PLACE.bic);
+    await press(btn('퀘스트 추가'));
+    await press(page.getByRole('textbox', { name: '퀘스트 이름', exact: true }));
+    await page.getByRole('textbox', { name: '퀘스트 이름', exact: true }).fill('기념 시계 사기');
+    await press(btn('퀘스트 만들기'));
+    await page.getByText('기념 시계 사기').first().waitFor({ timeout: 10000 });
+  });
+  await shot('before-04-place-quest');
+  await task('퀘스트 목적지 확인', async () => {
+    await press(page.getByRole('tab', { name: '퀘스트' }));
+    await press(btn('노구치타로 라멘 먹고 서로 별점 매기기'));
+    await page.getByText('노구치타로 라멘').first().waitFor({ timeout: 10000 });
+  });
+  await shot('before-05-destination');
+  await task('직접 완료형 퀘스트 완료', async () => {
+    await press(page.getByRole('tab', { name: '퀘스트' }));
+    await press(btn('기록하고 완료').first());
+    await page.getByLabel('한 줄 감상').waitFor({ timeout: 10000 });
+    await press(page.getByLabel('한 줄 감상'));
+    await page.getByLabel('한 줄 감상').fill('편의점 푸딩 최고');
+    await shot('before-06-record-form');
+    await press(btn('기록하고 퀘스트 완료'));
+    for (let i = 0; i < 20 && S.quests.find(q => q.name === '편의점 야식 사 오기').status !== 'COMPLETED'; i++) await page.waitForTimeout(250);
+  });
+  await task('공동 퀘스트 진행률 확인', async () => {
+    await press(page.getByRole('tab', { name: '퀘스트' }));
+    await page.getByText(/함께 완료 \d\/\d/).first().waitFor({ timeout: 10000 });
+  });
+  await shot('before-07-crew-progress');
+  console.log('  상대방에게 퀘스트 제안: 제안 기능 없음 (만들면 바로 배정됨)');
+  report('before');
+}
+
+if (flags.includes('--tour-after')) {
+  // The same tasks after the redesign. Each task starts on the map (moving there is not counted).
+  const toMap = async () => { await page.getByRole('tab', { name: '지도' }).click(); await page.waitForTimeout(700); };
+  const until = async (test, what) => { for (let i = 0; i < 40; i++) { if (test()) return; await page.waitForTimeout(250); } throw new Error('timeout: ' + what); };
+  await page.waitForTimeout(1500);
+  await shot('after-01-map-tracker');
+  await audit('after-map');
+  await task('현재 퀘스트 확인', async () => {
+    await page.getByLabel('퀘스트 추적', { exact: true }).waitFor({ timeout: 10000 });
+    await page.getByRole('button', { name: /^추적 중: / }).waitFor();
+  });
+  await task('추적 퀘스트 변경', async () => {
+    const before = await page.getByRole('button', { name: /^추적 중: / }).getAttribute('aria-label');
+    await press(btn('다음 퀘스트 추적'));
+    await page.waitForFunction(b => ![...document.querySelectorAll('[aria-label^="추적 중: "]')].some(e => e.getAttribute('aria-label') === b), before);
+  });
+  await shot('after-02-tracker-next');
+  await task('퀘스트 목적지 확인', async () => {
+    await press(page.getByRole('button', { name: /^추적 중: / }));
+    await btn('추적 중').waitFor({ timeout: 10000 });
+  });
+  await shot('after-03-quest-sheet');
+  await toMap();
+  await page.evaluate(() => globalThis.__tripquestMap.jumpTo({ center: [135.52, 34.69], zoom: 15 }));
+  await page.waitForTimeout(1200);
+  await shot('after-04-edge-arrow');
+  console.log('  edge arrow:', await page.locator('[aria-label^="화면 밖 목적지"]').count() ? 'shown' : 'not shown');
+  await page.evaluate(() => globalThis.__tripquestMap.jumpTo({ center: [135.5005, 34.6655], zoom: 16 }));
+  await task('전체 퀘스트 확인', async () => {
+    await press(page.getByRole('tab', { name: '퀘스트' }));
+    await page.getByRole('button', { name: '전체' }).waitFor({ timeout: 10000 });
+  });
+  await shot('after-05-journal');
+  await audit('after-journal');
+  await task('공동 퀘스트 진행률 확인', async () => {
+    await page.getByText(/함께 완료 \d\/\d/).first().waitFor({ timeout: 10000 });
+  });
+  await press(page.getByRole('button', { name: '전체' }));
+  await shot('after-06-journal-all');
+  await toMap();
+  await task('신규 퀘스트 생성', async () => {
+    await press(btn('퀘스트 추가'));
+    await page.getByRole('radiogroup', { name: '퀘스트 종류' }).waitFor({ timeout: 10000 });
+    await shot('after-07-quick-sheet');
+    await press(btn('퀘스트 만들기'));
+    await until(() => S.quests.some(q => q.name === '새로운 곳 가보기'), 'quest created');
+  });
+  await toMap();
+  await task('장소 기반 퀘스트 생성', async () => {
+    await tapPin(PLACE.bic);
+    await press(btn('퀘스트 만들기'));
+    await page.getByRole('textbox', { name: '퀘스트 이름', exact: true }).waitFor({ timeout: 10000 });
+    await shot('after-08-place-quick');
+    await press(btn('퀘스트 만들기'));
+    await until(() => S.quests.some(q => q.name === '빅카메라 난바점에서 마음에 드는 물건 사기'), 'place quest created');
+  });
+  await toMap();
+  await task('장소 추천 퀘스트 한 번에 등록', async () => {
+    await tapPin(PLACE.harukas);
+    const n = S.quests.length;
+    await press(page.getByRole('button', { name: /^퀘스트 등록: / }).first());
+    await until(() => S.quests.length > n, 'suggested quest created');
+  });
+  await shot('after-09-place-actions');
+  await toMap();
+  await task('직접 완료형 퀘스트 완료', async () => {
+    const quick = page.getByRole('button', { name: '편의점 야식 사 오기 완료' });
+    if (await quick.count()) await press(quick);
+    else { await press(page.getByRole('tab', { name: '퀘스트' })); await press(btn('기록하고 완료').first()); }
+    await page.getByRole('textbox', { name: '한 줄 기록 (선택)' }).waitFor({ timeout: 10000 });
+    await shot('after-10-quick-done');
+    await press(btn('기록하고 완료'));
+    await until(() => S.quests.find(q => q.name === '편의점 야식 사 오기').status === 'COMPLETED', 'quest completed');
+  });
+  await page.getByText('퀘스트 완료!').waitFor({ timeout: 10000 });
+  await page.waitForTimeout(900);
+  await shot('after-11-reward');
+  console.log('  reward next quest:', await page.getByRole('button', { name: /^다음 퀘스트: / }).count() ? 'shown' : 'not shown');
+  await page.getByRole('button', { name: '보상 닫기' }).click().catch(() => {});
+  await toMap();
+  if (quest2) {
+    await task('받은 제안 수락', async () => {
+      await btn('같이 하자!').waitFor({ timeout: 25000 });
+      await shot('after-12-proposal-banner');
+      await press(btn('같이 하자!'));
+      await until(() => S.quests.some(q => q.name === '도톤보리 강가에서 타코야키 나눠 먹기' && q.together), 'accepted quest');
+    });
+    await task('상대방에게 퀘스트 제안', async () => {
+      // Bring 봄's character to the middle of the map, then tap it (it idles, so it never stands perfectly still).
+      await page.evaluate(id => globalThis.__tripquestMap.jumpTo({ center: globalThis.__tripquest.stage.get(id).point, zoom: 17 }), YOU);
+      await page.waitForTimeout(1000);
+      taps[counting]++;
+      await page.getByRole('button', { name: '봄 캐릭터' }).click({ force: true });
+      await btn('퀘스트 제안하기').waitFor({ timeout: 10000 });
+      await shot('after-13-person-actions');
+      await press(btn('퀘스트 제안하기'));
+      await shot('after-14-propose-sheet');
+      await press(btn('제안 보내기'));
+      await until(() => proposals.some(x => x.from_user === ME && x.to_user === YOU), 'proposal sent');
+    });
+    await toMap();
+    await step('묵을곳 등록', async () => {
+      await page.getByRole('tab', { name: '퀘스트' }).click();
+      await page.getByRole('button', { name: '묵을곳' }).click();
+      await page.getByText('이번 여행에서 어디에 머물까요?').waitFor({ timeout: 10000 });
+      await shot('after-15-stay-start');
+      await page.getByRole('button', { name: '난바 오리엔탈 호텔' }).click();
+      await btn('이곳을 묵을곳으로').waitFor();
+      await shot('after-16-stay-form');
+      await btn('이곳을 묵을곳으로').click();
+      await page.getByText('묵을곳이 지도에 생겼어요!').waitFor({ timeout: 10000 });
+      await shot('after-17-stay-quests');
+      await page.getByRole('checkbox', { name: '짐 풀기' }).click();
+      await btn('선택한 2개 추가').click();
+      await until(() => S.quests.some(q => q.name === '체크인하기') && S.quests.some(q => q.name === '짐 풀기')
+        && !S.quests.some(q => q.name === '체크아웃하기'), 'only ticked stay quests');
+      await page.getByText('하루 일정 제안').waitFor({ timeout: 10000 });
+      await shot('after-18-stay-plan');
+    });
+    await step('묵을곳 건물 마커와 돌아가기', async () => {
+      await toMap();
+      await page.evaluate(() => globalThis.__tripquestMap.jumpTo({ center: [135.5013, 34.6662], zoom: 16.5 }));
+      await page.waitForTimeout(1500);
+      await shot('after-19-basecamp');
+      const layer = await page.evaluate(() => globalThis.__tripquestMap.queryRenderedFeatures(undefined, { layers: ['stay-mark'] }).length);
+      if (!layer) throw new Error('no stay marker rendered');
+    });
+    await step('오늘의 모험 마무리', async () => {
+      await page.getByRole('tab', { name: '퀘스트' }).click();
+      await page.getByRole('button', { name: '오늘 마무리' }).click();
+      await page.getByText('오늘의 모험을 마칠까요?').waitFor({ timeout: 10000 });
+      await page.getByText('완료한 퀘스트').first().waitFor({ timeout: 10000 });
+      await shot('after-20-day-end');
+      await btn('오늘의 모험 마치기').click();
+      await page.getByText('오늘의 모험 끝!').waitFor({ timeout: 5000 });
+    });
+  }
+  report('after');
+}
+
+if (flags.includes('--edge-cases')) {
+  // Offline: the queue banner and no crash; then back online.
+  await step('offline banner', async () => {
+    await context.setOffline(true);
+    await page.waitForTimeout(2500);
+    await shot('edge-offline');
+    await context.setOffline(false);
+  });
+  // Not exercised here: a Realtime duplicate of a completion. The server replays request ids (SQL tests) and the
+  // client keeps a set of celebrated quests, but no browser test drives a duplicate event yet.
+  console.log('  NOT TESTED in the browser: duplicate completion event (see SQL replay tests)');
+  await audit('edge-end');
+}
+
 if (flow) {
   await step('2a a Korean name finds a place the map knows as 大阪城', async () => {
     const box = page.getByLabel('장소 검색');
@@ -341,7 +665,8 @@ if (flow) {
   });
   await shot('05-place-with-quest');
   await step('4b the same quest at the same place cannot be made twice', async () => {
-    await btn('퀘스트 추가').click();
+    // The place sheet's "퀘스트 추가" became "퀘스트 만들기" (the quick sheet, same duplicate check).
+    await btn('퀘스트 만들기').click();
     await page.getByRole('radio', { name: '사진 찍기' }).click();
     await page.getByRole('textbox', { name: '퀘스트 이름', exact: true }).fill('글리코상 앞에서  커플사진 찍기!');
     await page.getByText('이미 같은 퀘스트가 있어요').waitFor({ timeout: 10000 });

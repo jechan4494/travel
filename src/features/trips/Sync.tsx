@@ -62,6 +62,7 @@ export function Sync() {
     }, event => {
       void client.invalidateQueries({ queryKey: ['adventure', target] });
       if (event.new.action === 'place') void client.invalidateQueries({ queryKey: ['saved', target] });
+      if (event.new.action === 'stay') void client.invalidateQueries({ queryKey: ['stays', target] });
     });
     channel.subscribe(status => { if (!stopped) onStatus(status); });
     if (generation) refresh();
