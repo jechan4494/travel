@@ -8,6 +8,9 @@ import { Action, Field } from '@/components/Controls';
 import { CalendarPicker } from '../../components/CalendarPicker';
 import { useColors } from '@/stores/appearance';
 import { useTrips } from './useTrips';
+import { read, remember } from '@/services/offline';
+import { firstStep, guideKey } from '@/features/world/guide';
+import { useToast } from '@/features/world/game';
 import { localDate, validate, type Draft, type Trip, type TripRelation } from './model';
 import { Face } from '@/features/social/Friends';
 import { socialProblem, useFriends, useProfile, useSocial } from '@/features/social/api';
@@ -116,7 +119,8 @@ function Form({ current }: { current?: Trip }) {
   const [calendar, setCalendar] = useState<CalendarField | null>(null);
   const [error, setError] = useState('');
   const c = useColors();
-  const { save } = useTrips();
+  const { id, save } = useTrips();
+  const toast = useToast(s => s.show);
   const countryOptions = destinations.map(item => item.country);
   const cityOptions = destinations.find(item => item.country === draft.country)?.cities ?? [];
   const today = localDate();
@@ -157,12 +161,13 @@ function Form({ current }: { current?: Trip }) {
         if (created && people.length) {
           try {
             const { invited } = await social.invite(created.id, people);
-            notify('친구를 초대했어요', `${invited}명에게 초대 알림을 보냈어요. 수락하면 같은 지도에 나타나요.`);
+            toast(`친구 ${invited}명에게 초대를 보냈어요. 수락하면 같은 지도에 나타나요`);
           } catch (reason) { notify('초대를 보내지 못했어요', socialProblem(reason) + ' 여행 탭에서 다시 초대할 수 있어요.'); }
         }
-        // A trip with at least one night starts with the 묵을곳 question ("나중에 정할게요" is always there).
-        if (created && clean.end_date > clean.start_date) {
-          router.replace({ pathname: '/', params: { tab: 'map', stay: 'new', at: String(Date.now()) } });
+        // Straight to the new trip's map, where the guide asks for the 묵을곳 (trips with nights) and the first quest.
+        if (created) {
+          if (id && !read(guideKey(id, created.id))) remember(guideKey(id, created.id), firstStep(clean.start_date, clean.end_date));
+          router.replace({ pathname: '/', params: { tab: 'map', at: String(Date.now()) } });
           return;
         }
         if (router.canGoBack()) router.back(); else router.replace('/');

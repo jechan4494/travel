@@ -1,6 +1,6 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { Map as MapLibre, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type MapGeoJSONFeature, type PointLike,
-  type StyleSpecification } from 'maplibre-gl';
+  type FilterSpecification, type StyleSpecification } from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
 import type { Category } from '@/types/adventure';
 import { installIcons, picturePin } from './map-icons';
@@ -11,7 +11,7 @@ import type { WorldMapProps } from './map-types';
 import { metres, type LngLat } from './motion';
 import { fromTile, tileRef, type Picked } from './places';
 import type { Frame } from './stage';
-import { worldStyle, worldTime } from './style';
+import { poiFilter, poiSize, worldStyle, worldTime } from './style';
 
 // The bundled library cannot find its worker next to itself; scripts/copy-maplibre-worker.mjs serves it from the web root.
 if (typeof location !== 'undefined') setWorkerUrl(new URL('/maplibre-gl-worker.js', location.origin).href);
@@ -70,6 +70,7 @@ export default function WorldMap(props: WorldMapProps) {
     map.on('load', () => {
       // Nearby places merge into one numbered bubble when zoomed out; each opens on its own from street level (zoom 15).
       map.addSource('saved', { type: 'geojson', data: featureCollection([]), cluster: true, clusterRadius: 44, clusterMaxZoom: 14 });
+      map.addSource('draft', { type: 'geojson', data: featureCollection([]) });
       map.addSource('results', { type: 'geojson', data: featureCollection([]) });
       map.addSource('route', { type: 'geojson', data: line(null) });
       map.addSource('route-done', { type: 'geojson', data: line(null) });
@@ -113,11 +114,13 @@ export default function WorldMap(props: WorldMapProps) {
         layout: { 'icon-image': 'search-pin', 'icon-allow-overlap': true, 'text-field': ['get', 'name'],
           'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-offset': [0, 1.4], 'text-anchor': 'top', 'text-optional': true },
         paint: { 'text-color': '#2B6150', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.8 } });
-      // The 묵을곳 stands as a lodge under its pin, from city zoom on.
+      // The 묵을곳 stands as a lodge of its own instead of a place pin, from city zoom on.
       map.addLayer({ id: 'stay-mark', type: 'symbol', source: 'saved', filter: ['all', single, ['==', ['get', 'stay'], true]],
-        layout: { 'icon-image': 'stay-mark', 'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.55, 15, 0.85, 17, 1],
-          'icon-anchor': 'bottom', 'icon-offset': [0, 8], 'icon-allow-overlap': true } });
-      map.addLayer({ id: 'saved-pins', type: 'symbol', source: 'saved', filter: single,
+        layout: { 'icon-image': 'stay-mark', 'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 15, 0.95, 17, 1.1],
+          'icon-anchor': 'bottom', 'icon-offset': [0, 8], 'icon-allow-overlap': true, 'text-font': ['Noto Sans Bold'], 'text-size': 12,
+          'text-anchor': 'top', 'text-offset': [0, 0.6], 'text-optional': true, 'text-field': ['step', ['zoom'], '', 14, ['get', 'name']] },
+        paint: { 'text-color': '#8A3A22', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2 } });
+      map.addLayer({ id: 'saved-pins', type: 'symbol', source: 'saved', filter: ['all', single, ['!=', ['get', 'stay'], true]],
         layout: { 'icon-image': ['get', 'icon'], 'icon-size': pinSize,
           'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'text-font': ['Noto Sans Bold'],
           'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 0.3], 'text-optional': true,
@@ -138,13 +141,33 @@ export default function WorldMap(props: WorldMapProps) {
       map.addLayer({ id: 'saved-heart', type: 'symbol', source: 'saved', filter: ['all', single, ['==', ['get', 'favorite'], true]],
         layout: { 'icon-image': 'fav-heart', 'icon-size': 0.42, 'icon-anchor': 'bottom', 'icon-offset': [-50, -112],
           'icon-allow-overlap': true } });
+      map.addLayer({ id: 'draft-ring', type: 'circle', source: 'draft', paint: { 'circle-radius': 20, 'circle-color': 'rgba(255,153,85,0.22)',
+        'circle-stroke-color': '#FF9955', 'circle-stroke-width': 3 } });
+      map.addLayer({ id: 'draft-mark', type: 'symbol', source: 'draft', layout: { 'icon-image': ['get', 'icon'], 'icon-anchor': 'bottom',
+        'icon-offset': [0, 6], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
       ready.current = true;
       sync();
+      showPicking();
     });
 
     const pick = (layers: string[], point: PointLike): MapGeoJSONFeature | undefined =>
       map.queryRenderedFeatures(point, { layers: layers.filter(id => map.getLayer(id)) })[0];
+    /** Small icons under a finger: the exact hit first, else the nearest icon within a fingertip. */
+    const nearPoi = (point: { x: number; y: number }) => {
+      const hit = pick(['poi', 'poi-label'], [point.x, point.y]);
+      if (hit || !map.getLayer('poi')) return hit;
+      const off = (f: MapGeoJSONFeature) => { const at = map.project((f.geometry as GeoJSON.Point).coordinates as LngLat);
+        return Math.hypot(at.x - point.x, at.y - point.y); };
+      return map.queryRenderedFeatures([[point.x - 18, point.y - 18], [point.x + 18, point.y + 18]], { layers: ['poi'] })
+        .filter(f => f.geometry.type === 'Point').sort((a, b) => off(a) - off(b))[0];
+    };
+    /** A sheet is about to cover the lower half: slide the spot above it, keeping the zoom. */
+    const lift = (y: number) => {
+      const limit = map.getContainer().clientHeight * 0.36;
+      if (y > limit) map.panBy([0, y - limit], { duration: 380 });
+    };
     map.on('click', e => {
+      if (longPressed) { longPressed = false; return; }
       const p = latest.current;
       const cluster = pick(['saved-cluster'], e.point);
       if (cluster && cluster.geometry.type === 'Point') {
@@ -153,21 +176,24 @@ export default function WorldMap(props: WorldMapProps) {
           .then(zoom => map.easeTo({ center: at, zoom: Math.max(zoom, 15), duration: 500 })).catch(() => {});
         return;
       }
-      const saved = pick(['saved-pins', 'saved-quests'], e.point);
-      if (saved) return p.onPickSaved(String(saved.properties.id));
+      const saved = pick(['saved-pins', 'stay-mark', 'saved-quests'], e.point);
+      if (saved) { lift(e.point.y); return p.onPickSaved(String(saved.properties.id)); }
       const result = pick(['results-pins'], e.point);
-      if (result) return p.onPickPlace(JSON.parse(String(result.properties.raw)) as Picked);
-      const poi = pick(['poi'], e.point);
+      if (result) { lift(e.point.y); return p.onPickPlace(JSON.parse(String(result.properties.raw)) as Picked); }
+      const poi = nearPoi(e.point);
       if (poi && poi.geometry.type === 'Point') {
         const [lng, lat] = poi.geometry.coordinates as LngLat;
         const props = poi.properties;
-        const label = String(props['name:ko'] ?? props.name ?? '').trim();
+        // The name as the map shows it (style.ts): Korean, else English or romanised, else the local script.
+        const label = String(props['name:ko'] ?? props['name:en'] ?? props['name:latin'] ?? props.name ?? '').trim();
+        if (label) lift(e.point.y);
         if (label) return p.onPickPlace({ name: label.slice(0, 80), category: fromTile(props.class, props.subclass) as Category,
           lat, lng, osm_ref: tileRef(poi.id, label, lat, lng) });
       }
-      p.onTapEmpty();
+      if (p.picking) lift(e.point.y);
+      p.onTapEmpty(e.lngLat.lat, e.lngLat.lng);
     });
-    for (const layer of ['saved-pins', 'results-pins', 'poi', 'saved-quests', 'saved-cluster']) {
+    for (const layer of ['saved-pins', 'stay-mark', 'results-pins', 'poi', 'saved-quests', 'saved-cluster']) {
       map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
       map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
     }
@@ -210,18 +236,25 @@ export default function WorldMap(props: WorldMapProps) {
     arrowRef.current = placeArrow;
     // Long press (touch) or right click opens the "new place" popup at that spot.
     let press: ReturnType<typeof setTimeout> | null = null;
+    let longPressed = false;
     let pressAt = { x: 0, y: 0 };
     const cancelPress = () => { if (press) clearTimeout(press); press = null; };
     map.on('touchstart', e => {
       cancelPress();
+      longPressed = false;
       if (e.originalEvent.touches.length !== 1) return;
       pressAt = { x: e.point.x, y: e.point.y };
       const at = e.lngLat;
-      press = setTimeout(() => { press = null; latest.current.onPickPoint(at.lat, at.lng); }, 550);
+      // Lifting the finger afterwards also reports a click: that one must not close what the long press opened.
+      // A second short wait: on a busy phone the timer can run before moves that are already queued.
+      press = setTimeout(() => { press = setTimeout(() => { press = null; longPressed = true; lift(pressAt.y); latest.current.onPickPoint(at.lat, at.lng); }, 60); }, 490);
     });
     map.on('touchmove', e => { if (Math.hypot(e.point.x - pressAt.x, e.point.y - pressAt.y) > 8) cancelPress(); });
     map.on('touchend', cancelPress);
-    map.on('contextmenu', e => latest.current.onPickPoint(e.lngLat.lat, e.lngLat.lng));
+    // Right click only: touch browsers also send this for the long press handled above.
+    let touchedAt = 0;
+    map.on('touchstart', () => { touchedAt = Date.now(); });
+    map.on('contextmenu', e => { if (Date.now() - touchedAt > 1500) latest.current.onPickPoint(e.lngLat.lat, e.lngLat.lng); });
     map.on('moveend', () => { const c = map.getCenter(); latest.current.onMove([c.lng, c.lat]); });
 
     const draw = (frame: Frame) => {
@@ -263,8 +296,9 @@ export default function WorldMap(props: WorldMapProps) {
       }
     };
     const unsubscribe = latest.current.stage.subscribe(draw);
-    const stopCamera = latest.current.stage.onCamera(({ center, zoom }) =>
-      map.flyTo({ center, zoom: zoom ?? Math.max(map.getZoom(), 16), duration: 900, essential: true }));
+    const stopCamera = latest.current.stage.onCamera(({ center, zoom, lift: up }) =>
+      map.flyTo({ center, zoom: zoom ?? Math.max(map.getZoom(), 16), duration: 900, essential: true,
+        offset: [0, up ? -Math.round(map.getContainer().clientHeight * 0.16) : 0] }));
     return () => {
       unsubscribe();
       stopCamera();
@@ -289,13 +323,25 @@ export default function WorldMap(props: WorldMapProps) {
       type: 'Feature', geometry: { type: 'Point', coordinates: [r.lng, r.lat] },
       properties: { name: r.name, raw: JSON.stringify(r) },
     }))));
+    (map.getSource('draft') as GeoJSONSource).setData(featureCollection(p.draft ? [{ type: 'Feature',
+      geometry: { type: 'Point', coordinates: [p.draft.lng, p.draft.lat] }, properties: { icon: p.draft.stay ? 'stay-mark' : 'draft-pin' } }] : []));
     const fix = p.gps;
     (map.getSource('me') as GeoJSONSource).setData(featureCollection(fix ? [
       accuracyCircle(fix.latitude, fix.longitude, fix.accuracy ?? 30),
       { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [fix.longitude, fix.latitude] } },
     ] : []));
   }
-  useEffect(sync, [props.places, props.results, props.selected, props.gps]);
+  function showPicking() {
+    const map = mapRef.current;
+    if (!map || !ready.current || !map.getLayer('poi')) return;
+    const picking = latest.current.picking ?? null;
+    for (const id of ['poi', 'poi-label']) map.setFilter(id, poiFilter(picking) as FilterSpecification);
+    map.setLayoutProperty('poi', 'icon-size', poiSize(picking) as ExpressionSpecification);
+    map.setLayerZoomRange('poi', picking === 'stay' ? 13 : picking ? 14 : 15, 24);
+    map.setLayerZoomRange('poi-label', picking === 'stay' ? 14 : picking ? 16 : 17, 24);
+  }
+  useEffect(sync, [props.places, props.results, props.selected, props.gps, props.draft]);
+  useEffect(showPicking, [props.picking]);
   useEffect(() => { arrowRef.current(); }, [props.edge]);
   useEffect(() => {
     const map = mapRef.current;

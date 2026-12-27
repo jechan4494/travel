@@ -154,6 +154,20 @@ function searchPin() {
   return c;
 }
 
+/** Where a new place would go: an orange drop pin with a plus. */
+function draftPin() {
+  const { c, ctx } = canvas(40, 50);
+  ctx.fillStyle = 'rgba(40,50,45,0.22)';
+  ctx.beginPath(); ctx.ellipse(20, 47, 7, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#FF9955'; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.5; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(9, 28); ctx.lineTo(20, 46); ctx.lineTo(31, 28); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(20, 19, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillRect(12, 24, 16, 6);
+  ctx.lineWidth = 3.4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(20, 13); ctx.lineTo(20, 25); ctx.moveTo(14, 19); ctx.lineTo(26, 19); ctx.stroke();
+  return c;
+}
+
 /** Tileable pattern of little round trees for parks and woods. */
 function trees() {
   const { c, ctx } = canvas(48, 48);
@@ -177,6 +191,7 @@ function draw(id: string): HTMLCanvasElement | null {
   if (id === 'quest-done') return questDone();
   if (id === 'search-pin') return searchPin();
   if (id === 'stay-mark') return stayMark();
+  if (id === 'draft-pin') return draftPin();
   if (id.startsWith('qm-')) return questBadge(id.slice(3));
   const poiMatch = id.match(/^poi-(\w+)$/);
   if (poiMatch && cats.includes(poiMatch[1] as Category)) return poi(poiMatch[1] as Category);

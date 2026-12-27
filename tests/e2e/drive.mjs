@@ -28,6 +28,18 @@ export async function user(name) {
     page.on('pageerror', e => (errors[name] ??= []).push('pageerror: ' + e.message));
     page.on('console', m => { if (m.type() === 'error') (errors[name] ??= []).push('console: ' + m.text().slice(0, 300)); });
     page.on('response', r => { if (r.status() >= 400 && !r.url().includes('favicon')) (errors[name] ??= []).push(`http ${r.status()} ${r.request().method()} ${r.url().replace(/\?.*$/, '').slice(0, 120)}`); });
+    // The app's own popup (src/components/DialogHost.tsx): noted and accepted, as native dialogs used to be.
+    await page.exposeFunction('__saidDialog', words => { (errors[name] ??= []).push('dialog: ' + words); }).catch(() => {});
+    await page.evaluateOnNewDocument(() => {
+      let last = null;
+      setInterval(() => {
+        const box = document.querySelector('[data-testid="app-dialog"]');
+        if (!box || box === last) return;
+        last = box;
+        globalThis.__saidDialog(box.innerText);
+        setTimeout(() => box.querySelector('[data-testid="app-dialog-ok"]')?.click(), 500);
+      }, 200);
+    });
     page.on('dialog', d => { (errors[name] ??= []).push('dialog: ' + d.message()); void d.accept(); });
   }
   const ctxGrant = ctx;

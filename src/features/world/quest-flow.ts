@@ -134,7 +134,7 @@ export const quickKinds: { id: QuestType; label: string; icon: string; together?
   { id: 'photo', label: '사진 찍기', icon: 'camera' },
   { id: 'shop', label: '쇼핑하기', icon: 'bag' },
   { id: 'experience', label: '함께하기', icon: 'users', together: true },
-  { id: 'free', label: '자유 퀘스트', icon: 'sparkle' },
+  { id: 'free', label: '직접 만들기', icon: 'sparkle' },
 ];
 
 /** What a food place is known for, read from its name: "○○스시" → 초밥. */

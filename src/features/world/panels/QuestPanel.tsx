@@ -317,9 +317,8 @@ export function QuestEditor({ quest, saved }: { quest?: Quest; saved?: string | 
         together: audience !== 'me' && together } : {}),
     });
     if (!result) return;
-    game.toast(quest ? '퀘스트를 고쳤어요' : '새 퀘스트가 생겼어요');
-    const at = game.savedPlace(place);
-    if (!quest && at) game.stage.perform(game.stage.frame().actors.map(a => a.id), 'love', 1600);
+    if (!quest && result.id) { game.questAdded(result.id, name.trim()); return; }
+    game.toast('퀘스트를 고쳤어요');
     back();
   }
   return <>

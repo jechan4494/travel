@@ -30,8 +30,12 @@ export type WorldMapProps = {
   onPickPlace: (place: Picked) => void;
   /** Long press (touch) or right click on empty map: make a custom place there. */
   onPickPoint: (lat: number, lng: number) => void;
-  /** Plain tap on empty map. */
-  onTapEmpty: () => void;
+  /** Plain tap on the map where nothing is drawn (a building, a street): closes things, or picks that spot while choosing. */
+  onTapEmpty: (lat: number, lng: number) => void;
+  /** Someone is choosing a 묵을곳 or a quest's place: more places show, and any building can be tapped. */
+  picking?: 'stay' | 'quest' | null;
+  /** The place being looked at but not saved yet: a marker (a lodge for a 묵을곳). */
+  draft?: { lat: number; lng: number; stay: boolean } | null;
   onMove: (center: LngLat) => void;
   /** Tapping a character (random line in a speech bubble). */
   onCharacterTap: (id: string) => void;

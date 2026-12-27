@@ -38,3 +38,16 @@ node drive.mjs steps/run.mjs      # 스크린샷: tests/e2e/shots
 - 인증 메일 확인 없음(가입 즉시 로그인). 운영은 메일 확인이 켜져 있을 수 있습니다.
 - Realtime은 프로토콜 일부만 구현(presence 없음). 권한 판정은 같은 정책을 쓰지만 서버 구현은 다릅니다.
 - 웹 화면만 검증합니다. iPhone 백그라운드 위치, 푸시, 카메라, 사진 보관함은 실제 기기에서 확인해야 합니다.
+
+## The guide after a new trip (flow/)
+
+`flow/main.mjs` and `flow/variants.mjs` tap through the real web app on phones of their own (Playwright, installed Chrome): a new
+trip, the 묵을곳 popup, the first quests from the map, the partner's phone and a relaunch; then a day trip (`RUN=day`), one night
+(`one`), 묵을곳 undecided (`later`) and several 묵을곳 (`many`). They need `localbase.mjs`, the API and `expo start --web` pointed at
+each other as above, never production. `OUT` is where results, screenshots and videos go, `LABEL` names the run.
+
+    RUN=main OUT=e2e-output/flow node tests/e2e/flow/main.mjs
+    RUN=day  OUT=e2e-output/flow node tests/e2e/flow/variants.mjs
+
+On Windows, PostgreSQL reads ~600 time zone files for each new trip (0.7 s idle, over the API's 8 s limit on a busy machine, seen
+as a 502). In the test database only, let `trip_guard()` read a copy of `pg_timezone_names` kept in a table.

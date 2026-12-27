@@ -30,7 +30,8 @@ export type Frame = {
   paused: boolean;
 };
 type Listener = (frame: Frame) => void;
-export type Camera = { center: LngLat; zoom?: number };
+/** lift: a half-open sheet covers the lower part of the map, so show the point above it. */
+export type Camera = { center: LngLat; zoom?: number; lift?: boolean };
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 const raf: (cb: () => void) => unknown = typeof requestAnimationFrame === 'function'
@@ -108,8 +109,8 @@ export class Stage {
   }
 
   /** Ask whichever map is mounted to fly somewhere. */
-  look(center: LngLat, zoom?: number) {
-    for (const camera of this.cameras) camera({ center, zoom });
+  look(center: LngLat, zoom?: number, lift?: boolean) {
+    for (const camera of this.cameras) camera({ center, zoom, lift });
   }
 
   onCamera(listener: (camera: Camera) => void) {
