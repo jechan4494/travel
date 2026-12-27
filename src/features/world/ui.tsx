@@ -7,6 +7,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming }
   from 'react-native-reanimated';
 import { Icon } from '@/components/Icon';
+import { anchor, sheetScroll } from '@/features/tutorial/anchors';
 import { color, motion, radius, shadow, spacing, touch, type } from '@/theme/tokens';
 
 /** Older names kept so every panel picks up the new palette. */
@@ -271,6 +272,13 @@ export function Sheet({ snap, onSnap, header, children, bottom = 0, top = 0, pag
   const { height } = useWindowDimensions();
   const scroller = useRef<ScrollViewInstance>(null);
   useEffect(() => { scroller.current?.scrollTo({ y: 0, animated: false }); }, [page]);
+  // The tutorial may bring something further down into view.
+  const offset = useRef(0);
+  useEffect(() => {
+    const by = (points: number) => scroller.current?.scrollTo({ y: Math.max(0, offset.current + points), animated: true });
+    sheetScroll.by = by;
+    return () => { if (sheetScroll.by === by) sheetScroll.by = null; };
+  }, []);
   const reduced = useReducedMotion();
   const heights = useMemo(() => {
     const room = height - bottom;
@@ -308,10 +316,12 @@ export function Sheet({ snap, onSnap, header, children, bottom = 0, top = 0, pag
           {header}
         </View>
       </GestureDetector>
-      <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag"
+      <View ref={anchor('sheet')} collapsable={false} style={{ flex: 1 }}>
+      <ScrollView ref={scroller} onScroll={e => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag"
         contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xs, gap: spacing.lg, paddingBottom: 40 }}>
         {children}
       </ScrollView>
+      </View>
     </Animated.View>
   );
 }

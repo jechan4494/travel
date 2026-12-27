@@ -140,6 +140,8 @@ export type Game = {
   stopPick: () => void;
   /** A new trip's guide is still running (so saving the 묵을곳 leads on to the first quest). */
   guiding: boolean;
+  /** A save or a search outside `act` failed: the tutorial offers to try again or go on. */
+  stumbled: () => void;
   /** After a 묵을곳 is saved in the guide: back to the map, then the first quest is offered. */
   stayAdded: (point: LngLat | null) => void;
   /** After a quest is registered: the map stays where it is and asks what next. */

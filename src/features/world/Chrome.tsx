@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, View, useWindowDimensions } from 'react-n
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Text, TextInput } from '@/components/Text';
 import { Icon } from '@/components/Icon';
+import { anchor } from '@/features/tutorial/anchors';
 import { tripDay } from '@/features/trips/model';
 import { phaseLabels, phaseOf, type Trip } from '@/features/trips/model';
 import { color, radius, shadow, spacing, touch } from '@/theme/tokens';
@@ -112,11 +113,11 @@ function SearchField({ beside }: { beside?: ReactNode }) {
   if (!open && !text && beside) {
     return <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
       <View pointerEvents="box-none" style={{ flex: 1, alignItems: 'flex-start' }}>{beside}</View>
-      <Press label="장소 검색 열기" onPress={() => setOpen(true)} scaleTo={0.92}
+      <View ref={anchor('search')} collapsable={false}><Press label="장소 검색 열기" onPress={() => setOpen(true)} scaleTo={0.92}
         style={{ width: 48, height: 48, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center',
           backgroundColor: 'rgba(255,255,255,0.96)', ...shadow.float }}>
         <Icon name="search" size={20} color={color.text} />
-      </Press>
+      </Press></View>
     </View>;
   }
   if (!open && !text) {
@@ -130,7 +131,7 @@ function SearchField({ beside }: { beside?: ReactNode }) {
     </View>;
   }
   return (
-    <Animated.View entering={FadeIn.duration(160)} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: color.surface,
+    <Animated.View ref={anchor('search')} entering={FadeIn.duration(160)} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: color.surface,
       borderRadius: radius.md, minHeight: touch + 2, paddingLeft: 12, paddingRight: 4, gap: 8, ...shadow.float }}>
       <Icon name="search" size={20} color={color.muted} />
       <TextInput value={text} onChangeText={setText} onSubmitEditing={run} returnKeyType="search" maxLength={100} autoFocus
@@ -158,8 +159,8 @@ export function MapControls({ bottom, follow, gps, accuracy, onFollow, onGps, on
     <View pointerEvents="box-none" style={{ position: 'absolute', right: 14, bottom, gap: 10 }}>
       {onAll && <MapButton icon="users" label="참여자 모두 보기" onPress={onAll} />}
       <MapButton icon="follow" label={follow ? '캐릭터 따라가기 끄기' : '캐릭터 따라가기'} active={follow} onPress={onFollow} />
-      <MapButton icon="locate" label={on ? '현재 위치 끄기' : '현재 위치 켜기 (실제 여행 모드)'} active={on} onPress={onGps}
-        badge={gps === 'on' && accuracy != null ? '±' + Math.round(accuracy) + 'm' : gps === 'asking' || gps === 'weak' ? '…' : undefined} />
+      <View ref={anchor('gps')} collapsable={false}><MapButton icon="locate" label={on ? '현재 위치 끄기' : '현재 위치 켜기 (실제 여행 모드)'} active={on} onPress={onGps}
+        badge={gps === 'on' && accuracy != null ? '±' + Math.round(accuracy) + 'm' : gps === 'asking' || gps === 'weak' ? '…' : undefined} /></View>
     </View>
   );
 }
@@ -201,7 +202,7 @@ export function TabBar({ tab, onTab, bottom, badge }: { tab: Tab; onTab: (tab: T
       {tabs.map(t => {
         const on = t.id === tab;
         return (
-          <Pressable key={t.id} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: on }}
+          <Pressable key={t.id} ref={anchor('tab-' + t.id)} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: on }}
             onPress={() => { if (!on) tick(); onTab(t.id); }}
             style={{ flex: 1, height: TAB_HEIGHT, alignItems: 'center', justifyContent: 'center', gap: 2 }}>
             <View style={{ width: 52, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center',

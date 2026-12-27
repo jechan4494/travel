@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import { Text } from '@/components/Text';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Icon } from '@/components/Icon';
+import { anchor } from '@/features/tutorial/anchors';
 import { pendingInvite } from '@/features/trips/invite';
 import { tripToday } from '@/features/trips/model';
 import { color, radius, spacing, type } from '@/theme/tokens';
@@ -112,7 +113,7 @@ function Tracker({ nearby }: { nearby: string | null }) {
   </View>;
   if (!lead) {
     return <View style={{ gap: 10, minHeight: 84, justifyContent: 'center' }}>
-      <Pressable accessibilityRole="button" onPress={() => game.startPick('quest')}
+      <Pressable ref={anchor('quest-first')} accessibilityRole="button" onPress={() => game.startPick('quest')}
         style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
         <Badge icon="sparkle" tint={color.accent} />
         <View style={{ flex: 1, gap: 2 }}>

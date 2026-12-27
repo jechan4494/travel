@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams } from 'expo-router';
 import { useJoinRequests } from '@/features/trips/joins';
@@ -17,7 +17,7 @@ import { member, type Quest } from '@/types/adventure';
 import { avatarOf } from './characters';
 import { backgroundUntil, type BackgroundState } from './background-policy';
 import { backgroundConfig, backgroundState, foregroundSent, startBackground, stopBackground, updateBackground } from './background';
-import { locationPrefs, myRoute, socialProblem, useProfile } from '@/features/social/api';
+import { locationPrefs, myRoute, socialProblem, tripCodes, useProfile } from '@/features/social/api';
 import { phaseOf as tripPhase, tripToday } from '@/features/trips/model';
 import { MapControls, SimControls, TabBar, TopBar, TAB_HEIGHT, type Hero } from './Chrome';
 import { doneQuests, lastSpot, located, openQuests, stamps } from './dex';
@@ -34,6 +34,12 @@ import { knownCity } from './cities';
 import { AddedPopup, GuidePopup, PickBar, StayReminder, type Added } from './GuidePopup';
 import { guideFor, guideKey, openNights, reminderKey, type GuideStep } from './guide';
 import { useBack } from '@/lib/useBack';
+import { Coach } from './Coach';
+import { useConnection } from '@/stores/connection';
+import { anchor } from '@/features/tutorial/anchors';
+import { END, begin, dueGuide, reviewing, settle, type Run } from '@/features/tutorial/engine';
+import { basics, guideOf, guides, type Facts } from '@/features/tutorial/guides';
+import { closeGuide, openGuide, useTutorialBook, useTutorialStore } from '@/features/tutorial/store';
 import { Panels, SheetHeader } from './panels/Panels';
 import { distanceLabel, isOpen, needOf, phaseOf, planLine, questArt, typeOf, verified } from './quests';
 import { photoKey } from './place-info';
@@ -602,6 +608,18 @@ export default function World() {
     if (wanted) setTab(wanted); // eslint-disable-line react-hooks/set-state-in-effect
   }, [params.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ---- The tutorial (features/tutorial): on this trip it asks its own questions, so the new-trip guide above stays quiet.
+  const book = useTutorialBook(me);
+  const lesson = guideOf(book.active);
+  const lessonRun = lesson ? book.runs[lesson.id] : undefined;
+  const run = lessonRun && trip && lessonRun.trip === trip.id && lessonRun.status === 'running' ? lessonRun : null;
+  const teaching = !!run;
+  const [mapDrawn, setMapDrawn] = useState(false);
+  const [practised, setPractised] = useState(false);
+  const [stumbledAt, setStumbledAt] = useState(0);
+  const stumbled = useCallback(() => setStumbledAt(Date.now()), []);
+  const offline = useConnection(s => s.offline);
+
   // Owner: someone asked to join. Checked often while I have no partner yet.
   const owner = !!trip && trip.owner_id === me;
   const requests = useJoinRequests(trip?.id, owner, (data?.members.length ?? 0) < 2);
@@ -630,7 +648,8 @@ export default function World() {
     state, ready, me, stage, center, tab, goal, live: gpsOn,
     where, chooseWhere, sharing, setSharing, hide, phase, background, setBackground, setSaver, partners: live.partners, spots: apart ? spots.data ?? [] : [],
     open, setTab, focus: focusOn, toast, results,
-    picking, startPick, stopPick, guiding: step === 'stay' || step === 'first',
+    picking, startPick, stopPick, guiding: run ? run.step === 'stay' && !!lesson && !reviewing(lesson, run) : (step === 'stay' || step === 'first') && !data?.quests.length,
+    stumbled,
     stayAdded(point) {
       setChoice({ key: stepKey, kind: null });
       setResults([]);
@@ -645,7 +664,8 @@ export default function World() {
       if (!order.some(r => r.quest.id === trackChoice)) setTrackChoice(id);
       setTabState('map');
       open({ type: 'home' }, 'peek');
-      setAdded({ id, name });
+      // The tutorial goes on by itself once the quest is saved.
+      if (!teaching) setAdded({ id, name });
       buzz();
     },
     back() {
@@ -669,7 +689,8 @@ export default function World() {
     async search(text) {
       // Around the trip's city, also when its position has not arrived yet (the map would still show the fallback city).
       const near = city || !trip ? center ?? home : await cityCentre(trip.city, trip.country).catch(() => null) ?? center ?? home;
-      const rows = await searchPlaces(text, near, trip?.country);
+      const rows = await searchPlaces(text, near, trip?.country).catch(error => { stumbled(); throw error; });
+      setStumbledAt(0);
       setResults(rows);
       touched.current = 'place';
       setTabState('map');
@@ -914,14 +935,57 @@ export default function World() {
   const root = shownPanel.type === rootOf[tab].type;
   const onMap = tab === 'map' && root;
   // One popup at a time, and only over the plain map: never over a sheet, a reward or the choosing bar.
-  const asking = ready && stays.isFetched && onMap && !picking && !added && !reward
+  const asking = ready && !teaching && stays.isFetched && onMap && !picking && !added && !reward
     ? guideFor(step, { stays: (stays.data ?? []).length, quests: ready.data.quests.length }) : null;
   const nights = ready ? openNights(ready.trip.start_date, ready.trip.end_date, stays.data ?? []) : [];
   const hideKey = me && trip ? reminderKey(me, trip.id) : '';
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
-  const remind = !!ready && (ready.data.schema ?? 0) >= 4 && stays.isSuccess && onMap && snap === 'peek' && !picking && !asking && !added
+  const remind = !!ready && !teaching && (ready.data.schema ?? 0) >= 4 && stays.isSuccess && onMap && snap === 'peek' && !picking && !asking && !added
     && nights.length > 0 && (phase === 'PLANNING' || phase === 'ACTIVE') && !(hidden[hideKey] ?? read<boolean>(hideKey))
     && !(proposals.data ?? []).some(p => p.status === 'pending' && p.to_user === me);
+  // The tutorial's picture of the app (guides.ts): plain values, so the same rules hold after a restart, a lost connection
+  // or a mate's change arriving live.
+  const lessonStep = lesson?.steps.find(s => s.id === run?.step);
+  const code = useQuery({ queryKey: ['trip-code', trip?.id], enabled: owner && lessonStep?.id === 'invite', retry: false,
+    queryFn: () => tripCodes.status(trip!.id) });
+  const known: Facts | null = ready && stays.isFetched ? {
+    map: mapDrawn, home: onMap && shownSnap === 'peek' && !picking, tab, panel: shownPanel.type,
+    placed: 'saved' in shownPanel && !!shownPanel.saved || 'picked' in shownPanel && !!shownPanel.picked,
+    results: results.length > 0, picking, nights: ready.trip.end_date > ready.trip.start_date ? 1 : 0, staysKept: (ready.data.schema ?? 0) >= 4,
+    stays: (stays.data ?? []).length, places: ready.data.places.filter(p => !stayIds.has(p.id)).length, quests: ready.data.quests.length,
+    going: !!goal?.saved && ready.data.places.some(p => p.id === goal.saved) || ready.data.quests.some(q => q.status === 'IN_PROGRESS'),
+    owner, mates: ready.data.members.length - 1, code: !!code.data, phase, gps: gps.state === 'on' || gps.state === 'weak', practised,
+    solo: !!run?.solo, page: '',
+  } : null;
+  const facts = known && { ...known, page: lessonStep?.pages?.(known)[run?.page ?? 0] ?? '' };
+  const setRun = (next: Run) => {
+    if (!lesson) return;
+    setPractised(false);
+    openGuide(me, lesson.id, next);
+  };
+  const endLesson = (status: 'paused' | 'done') => {
+    if (!run) return;
+    closeGuide(me, status, status === 'done' || run.reached === END);
+    // Its questions were asked (or waved away) here: the new-trip guide does not ask them again.
+    if (step && step !== 'done') setStep('done');
+    if (picking) stopPick();
+    if (status === 'done') setTab('map');
+    else toast('설정의 ‘앱 사용법 이어서 보기’에서 언제든 다시 볼 수 있어요');
+  };
+  // Steps already done (here, earlier or by a mate) are passed; a step finished in front of the person gets a word.
+  const shownStep = useRef('');
+  const settled = lesson && run && facts ? settle(lesson, run, facts) : run;
+  useEffect(() => {
+    if (!lesson || !run || !settled) return;
+    if (settled === run) { shownStep.current = run.trip + run.step; return; }
+    if (lessonStep?.cheer && shownStep.current === run.trip + run.step) toast(lessonStep.cheer);
+    openGuide(me, lesson.id, settled);
+  }, [settled, run, lesson, lessonStep, me, toast]);
+  // A guide for this very moment, only if none was on screen since the app opened and nothing else is asking.
+  const freshStart = useTutorialStore(s => s.fresh);
+  const due = facts && trip && freshStart && !asking && !added && !reward && !gpsWorking ? dueGuide(guides, book, facts) : null;
+  useEffect(() => { if (due && trip) openGuide(me, due.id, begin(due, trip.id)); }, [due, trip, me]);
+  const stayButton = run?.step === 'stay' && lesson?.id === basics.id && onMap && snap === 'peek' && !picking;
   const draft = shownPanel.type === 'place' && shownPanel.picked && !shownPanel.saved
     ? { lat: shownPanel.picked.lat, lng: shownPanel.picked.lng, stay: false }
     : shownPanel.type === 'stay' && shownPanel.picked ? { lat: shownPanel.picked.lat, lng: shownPanel.picked.lng, stay: true }
@@ -949,8 +1013,8 @@ export default function World() {
 
   return (
     <GameContext.Provider value={game}>
-      <View style={{ flex: 1, backgroundColor: color.bg }}>
-        <WorldMap stage={stage} home={home} places={places} results={draftMark ? noResults : results} active={active} plan={plan}
+      <View ref={anchor('world')} collapsable={false} style={{ flex: 1, backgroundColor: color.bg }}>
+        <WorldMap onReady={() => setMapDrawn(true)} stage={stage} home={home} places={places} results={draftMark ? noResults : results} active={active} plan={plan}
           selected={shownPanel.type === 'place' ? shownPanel.saved ?? null : null}
           follow={follow} onFollowChange={setFollow} onMove={setCenter} gps={gps.fix} onCharacterTap={tapCharacter}
           picking={picking} draft={draftMark}
@@ -989,7 +1053,8 @@ export default function World() {
           }}
           onGps={() => switchGps(!gpsOn)} onAll={(data?.members.length ?? 0) > 1 ? () => game.focusAll() : undefined} />}
         <SimControls stage={stage} top={topBar + 4} />
-        {ready && snap === 'peek' && !picking && <ProposalBanner bottom={tabBar + PEEK + 12} />}
+        {ready && snap === 'peek' && !picking && !teaching && <ProposalBanner bottom={tabBar + PEEK + 12} />}
+        {stayButton && <StayReminder nights={nights.length} none={!(stays.data ?? []).length} bottom={tabBar + PEEK + 12} />}
         {remind && <StayReminder nights={nights.length} none={!(stays.data ?? []).length} bottom={tabBar + PEEK + 12}
           onHide={() => { remember(hideKey, true); setHidden(prev => ({ ...prev, [hideKey]: true })); }} />}
         <Toast top={topBar + 52} extra={gpsOn ? gpsNotice : ''} />
@@ -1013,6 +1078,9 @@ export default function World() {
             { label: '지도 둘러보기', icon: 'map', run: closeAsking },
           ]} />}
         {added && onMap && <AddedPopup added={added} bottom={insets.bottom} onClose={() => setAdded(null)} />}
+        {lesson && run && facts && settled === run && !reward && !locationProblem && <Coach guide={lesson} run={run} facts={facts} top={insets.top}
+          bottom={insets.bottom} tabBar={tabBar} offline={offline} failedAt={Math.max(state.failedAt, stumbledAt)} onRun={setRun}
+          onPractised={() => setPractised(true)} onClose={endLesson} />}
         {reward && <RewardBurst reward={reward} onClose={closeReward} />}
         {locationProblem && <LocationHelp problem={locationProblem} onRetry={startGps} onClose={() => setHelpClosed(true)} />}
       </View>

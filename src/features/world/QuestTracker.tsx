@@ -5,6 +5,7 @@ import { PanResponder, Pressable, View, useWindowDimensions } from 'react-native
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
+import { anchor } from '@/features/tutorial/anchors';
 import { tripToday } from '@/features/trips/model';
 import { read, remember } from '@/services/offline';
 import { color, radius, shadow } from '@/theme/tokens';
@@ -62,14 +63,14 @@ export function QuestTracker({ nearby }: { nearby: string | null }) {
   if (!lead) {
     if (game.interacting) return null;
     return <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={{ flexDirection: 'row', gap: 8 }}>
-      <Press label={data.quests.length ? '새 퀘스트 만들기 (열린 퀘스트를 모두 끝냈어요)' : '첫 퀘스트 만들기'} scaleTo={0.95}
+      <View ref={anchor('quest-new')} collapsable={false}><Press label={data.quests.length ? '새 퀘스트 만들기 (열린 퀘스트를 모두 끝냈어요)' : '첫 퀘스트 만들기'} scaleTo={0.95}
         onPress={() => game.startPick('quest')}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, paddingHorizontal: 14, borderRadius: radius.md,
           backgroundColor: color.primary, ...shadow.float }}>
         <Icon name="plus" size={18} color={color.onPrimary} active />
         <Text style={{ color: color.onPrimary, fontSize: 14, fontWeight: '800' }}>
           {data.quests.length ? `오늘 ${progress.done}/${progress.total} · 새 퀘스트` : '첫 퀘스트 만들기'}</Text>
-      </Press>
+      </Press></View>
     </Animated.View>;
   }
 
@@ -89,7 +90,7 @@ export function QuestTracker({ nearby }: { nearby: string | null }) {
       {shown.map((row, i) => <TrackerRow key={row.quest.id} row={row} first={i === 0} compact={compact} here={nearby === row.quest.saved_id}
         onSwipe={i === 0 ? step : undefined} count={order.length} />)}
       {!compact && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 2 }}>
-        <SmallButton icon="plus" label="퀘스트 추가" onPress={() => game.startPick('quest')} />
+        <View ref={anchor('quest-new')} collapsable={false}><SmallButton icon="plus" label="퀘스트 추가" onPress={() => game.startPick('quest')} /></View>
         {order.length > 1 && <>
           <SmallButton icon="back" label="이전 퀘스트 추적" hideLabel onPress={() => step(-1)} />
           <SmallButton icon="chevron" label="다음 퀘스트 추적" hideLabel onPress={() => step(1)} />

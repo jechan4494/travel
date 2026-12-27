@@ -20,10 +20,10 @@ export function check(ok, what, detail = '') {
   return !!ok;
 }
 
-export async function phone(name, { video = true, storageState } = {}) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+export async function phone(name, { video = process.env.VIDEO !== '0', storageState, width = 390, height = 844, permissions } = {}) {
+  const context = await browser.newContext({ permissions, viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
     locale: 'ko-KR', timezoneId: 'Asia/Seoul', storageState,
-    ...(video ? { recordVideo: { dir: join(videos, 'raw'), size: { width: 390, height: 844 } } } : {}) });
+    ...(video ? { recordVideo: { dir: join(videos, 'raw'), size: { width, height } } } : {}) });
   const page = await context.newPage();
   const p = { name, page, context, taps: {}, step: 'setup', errors: [], dialogs: [], outside: new Set() };
   page.on('pageerror', e => p.errors.push('pageerror ' + e.message));
@@ -140,7 +140,8 @@ export async function api(p, path, method = 'GET', body) {
 }
 
 // ---- shared beginnings ----
-export async function signup(p, email, nickname, gender) {
+/** tutorial: false (the default) signs up someone who has already seen the tutorial, so the plain new-trip guide shows. */
+export async function signup(p, email, nickname, gender, { tutorial = false } = {}) {
   step(p, '가입');
   await p.page.goto(BASE + '/account/signup', { waitUntil: 'domcontentloaded', timeout: 90000 });
   await p.page.locator('input').first().waitFor({ timeout: 90000 });
@@ -152,6 +153,8 @@ export async function signup(p, email, nickname, gender) {
   await tap(p, '이 캐릭터로 할게요');
   if (!await sees(p, '친구 코드')) throw Error('no friend code');
   p.code = await p.page.evaluate(() => (document.body.innerText.match(/\b[A-Z0-9]{2,8}-[A-Z0-9]{4}\b/) ?? [])[0]);
+  if (!tutorial) await p.page.evaluate(() => { const me = JSON.parse(localStorage.getItem('sb-127-auth-token')).user.id;
+    localStorage.setItem('tripquest:offline:tutorial-' + me, JSON.stringify({ v: 1, active: null, runs: { basics: { trip: '', status: 'done', step: 'end', page: 0, reached: 'end' } } })); });
   await tap(p, '지도로 가기');
 }
 export async function pickDate(p, field, iso) {

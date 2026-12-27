@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Image, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
+import { anchor } from '@/features/tutorial/anchors';
 import { PhotoView } from '@/features/collection/Photos';
 import { confirmAction as confirm } from '@/lib/dialog';
 import { remember } from '@/services/offline';
@@ -182,11 +183,11 @@ function PlaceActions({ saved, picked, name, lat, lng, category, before, busy }:
   const mate = data?.members.find(m => m.user_id !== game.me);
   const at = (then: (id: string) => void) => saved ? then(saved) : before?.(then);
   const quick = (kind?: QuestType, to?: string) => game.open({ type: 'quest-quick', saved, picked: saved ? undefined : picked, kind, to }, 'half');
-  const items: { label: string; icon: string; run: () => void; hide?: boolean }[] = [
-    { label: '여기가자!', icon: 'navigate', hide: lat == null || lng == null,
+  const items: { label: string; icon: string; run: () => void; hide?: boolean; mark?: string }[] = [
+    { label: '여기가자!', icon: 'navigate', mark: 'sheet:place-go', hide: lat == null || lng == null,
       run: () => at(id => void game.headTo({ name: name || '목적지', lat: lat!, lng: lng!, saved: id,
         quest: data?.quests.find(q => q.saved_id === id && (q.status === 'NOT_STARTED' || q.status === 'IN_PROGRESS')) })) },
-    { label: '퀘스트 만들기', icon: 'plus', run: () => quick() },
+    { label: '퀘스트 만들기', icon: 'plus', mark: 'sheet:place-quest', run: () => quick() },
     { label: '일정에 추가', icon: 'itinerary', run: () => at(id => game.open({ type: 'schedule', saved: id }, 'half')) },
     { label: '길찾기', icon: 'external', hide: lat == null || lng == null, run: () => openDirections(lat!, lng!, name || '목적지') },
   ];
@@ -201,7 +202,7 @@ function PlaceActions({ saved, picked, name, lat, lng, category, before, busy }:
   return <View accessibilityRole="toolbar" style={{ gap: spacing.sm }}>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
       {items.filter(i => !i.hide).map(item => { const on = item.label === lead;
-        return <Pressable key={item.label} accessibilityRole="button" accessibilityLabel={item.label} disabled={busy}
+        return <Pressable key={item.label} ref={item.mark ? anchor(item.mark) : undefined} accessibilityRole="button" accessibilityLabel={item.label} disabled={busy}
           onPress={item.run} style={({ pressed }) => ({ flexGrow: 1, flexBasis: '45%', minHeight: 56, borderRadius: radius.md, flexDirection: 'row', alignItems: 'center',
             justifyContent: 'center', gap: 7, paddingHorizontal: 8, backgroundColor: on ? color.primary : pressed ? color.primarySoft : color.surface,
             borderWidth: on ? 0 : 1, borderColor: color.lineStrong, opacity: busy ? 0.5 : 1 })}>

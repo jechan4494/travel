@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
+import { anchor } from '@/features/tutorial/anchors';
 import { level } from '@/features/gamification/rules';
 import { tripToday } from '@/features/trips/model';
 import { color, radius, shadow, spacing, type } from '@/theme/tokens';
@@ -74,7 +75,7 @@ export function UsPanel(props: Parameters<typeof LocationCard>[0]) {
 
     <Section title="위치와 함께하기">
       <WhereCard />
-      <LocationCard {...props} />
+      <View ref={anchor('sheet:location')} collapsable={false}><LocationCard {...props} /></View>
     </Section>
 
     <View style={{ flexDirection: 'row', gap: spacing.sm }}>

@@ -69,7 +69,7 @@ export function useAdventure(explicit?: string) {
       return null;
     }
   }
-  return { id, trip, query, data: query.data, act, busy: mutation.isPending, queue: queue.data, key };
+  return { id, trip, query, data: query.data, act, busy: mutation.isPending, failedAt: mutation.isError ? mutation.submittedAt : 0, queue: queue.data, key };
 }
 export type Adventure = ReturnType<typeof useAdventure>;
 export type Ready = Omit<Adventure, 'data' | 'trip'> & {
