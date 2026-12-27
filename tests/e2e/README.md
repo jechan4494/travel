@@ -49,5 +49,13 @@ each other as above, never production. `OUT` is where results, screenshots and v
     RUN=main OUT=e2e-output/flow node tests/e2e/flow/main.mjs
     RUN=day  OUT=e2e-output/flow node tests/e2e/flow/variants.mjs
 
+`flow/tutorial.mjs` does the same for the tutorial of a first trip (`src/features/tutorial`): every step of an overnight trip
+(`RUN=full`), a day trip alone on a 320x568 phone (`day`), closing, resuming and replaying (`stop`), and a slow map, a failing
+server, no network and a deleted trip (`trouble`). The other flows sign up as someone who has already seen it. `VIDEO=0` leaves out
+the videos (they need Playwright's ffmpeg). Start `expo start --web` without `CI=1`, or it keeps serving the code it started with.
+
+To add a guide for a new feature: write a `Guide` in `src/features/tutorial/guides.ts`, add it to `guides`, and mark the control it
+points at with `ref={anchor('name')}`. It appears in settings by itself.
+
 On Windows, PostgreSQL reads ~600 time zone files for each new trip (0.7 s idle, over the API's 8 s limit on a busy machine, seen
 as a 502). In the test database only, let `trip_guard()` read a copy of `pg_timezone_names` kept in a table.

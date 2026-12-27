@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
+import { anchor } from '@/features/tutorial/anchors';
 import { color, radius, spacing, type } from '@/theme/tokens';
 import { member, placeName, type Audience, type Proof, type QuestType } from '@/types/adventure';
 import { useGame } from '../game';
@@ -143,7 +144,8 @@ export function QuickQuest({ saved, picked, kind: initialKind, to, name: initial
       </Section>
     </>}
     <Row>
-      <Btn grow label={proposing ? '제안 보내기' : '퀘스트 만들기'} icon={proposing ? 'share' : 'check'} disabled={busy || !valid} onPress={() => void save()} />
+      <View ref={anchor('sheet:quest-save')} collapsable={false} style={{ flexGrow: 1, flexDirection: 'row' }}>
+        <Btn grow label={proposing ? '제안 보내기' : '퀘스트 만들기'} icon={proposing ? 'share' : 'check'} disabled={busy || !valid} onPress={() => void save()} /></View>
       <Btn tone="plain" label="취소" onPress={game.back} />
     </Row>
     {!proposing && mates.length > 0 && <Btn small tone="lilac" icon="share" label={`${mates.length === 1 ? member(data, mates[0]!.user_id) + '님' : '메이트'}에게 제안하기`}

@@ -5,6 +5,7 @@ import { Pressable, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown, useReducedMotion } from 'react-native-reanimated';
 import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
+import { anchor } from '@/features/tutorial/anchors';
 import { color, radius, shadow, spacing, type } from '@/theme/tokens';
 import { avatarOf } from './characters';
 import { CharacterSprite } from './CharacterSprite';
@@ -80,18 +81,18 @@ export function PickBar({ kind, bottom }: { kind: 'stay' | 'quest'; bottom: numb
 }
 
 /** "나중에 정하기" is not forgotten: a small, dismissible prompt on the trip map until every night has a 묵을곳. */
-export function StayReminder({ nights, none, bottom, onHide }: { nights: number; none: boolean; bottom: number; onHide: () => void }) {
+export function StayReminder({ nights, none, bottom, onHide }: { nights: number; none: boolean; bottom: number; onHide?: () => void }) {
   const game = useGame();
-  return <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)} style={{ position: 'absolute', left: 12, bottom, flexDirection: 'row',
+  return <Animated.View ref={anchor('stay-pick')} entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)} style={{ position: 'absolute', left: 12, bottom, flexDirection: 'row',
     alignItems: 'center', backgroundColor: color.surface, borderRadius: radius.md, ...shadow.float }}>
     <Press label="묵을곳 정하기" scaleTo={0.96} onPress={() => none ? game.startPick('stay') : game.open({ type: 'stay' }, 'full')}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingLeft: 10, paddingRight: 4 }}>
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingLeft: 10, paddingRight: onHide ? 4 : 14 }}>
       <View style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: '#D9694A', alignItems: 'center', justifyContent: 'center' }}>
         <Icon name="bed" size={16} color="#FFFFFF" active /></View>
-      <Text style={{ color: color.text, fontSize: 13, fontWeight: '800' }}>{none ? '묵을곳을 정해 볼까요?' : `묵을곳이 없는 밤 ${nights}박`}</Text>
+      <Text style={{ color: color.text, fontSize: 13, fontWeight: '800' }}>{none ? '묵을곳을 정해 볼까요?' : nights ? `묵을곳이 없는 밤 ${nights}박` : '우리의 묵을곳 보기'}</Text>
     </Press>
-    <Pressable accessibilityRole="button" accessibilityLabel="묵을곳 알림 숨기기" onPress={onHide}
-      style={{ width: 40, height: 46, alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={14} color={color.muted} /></Pressable>
+    {onHide && <Pressable accessibilityRole="button" accessibilityLabel="묵을곳 알림 숨기기" onPress={onHide}
+      style={{ width: 40, height: 46, alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={14} color={color.muted} /></Pressable>}
   </Animated.View>;
 }
 

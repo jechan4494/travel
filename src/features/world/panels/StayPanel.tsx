@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
+import { anchor } from '@/features/tutorial/anchors';
 import { tripToday } from '@/features/trips/model';
 import { confirmAction } from '@/lib/dialog';
 import { color, radius, spacing, type } from '@/theme/tokens';
@@ -150,7 +151,7 @@ function StayPicker({ onPick }: { onPick: (saved: string) => void }) {
 function StayForm({ saved, picked, stay, onDone }: { saved?: string; picked?: Pick; stay: Stay | null; onDone: () => void }) {
   const game = useGame();
   const client = useQueryClient();
-  const { trip, data } = game.ready!;
+  const { trip } = game.ready!;
   const days = tripDays(trip.start_date, trip.end_date);
   // What was typed stays if the sheet is closed and the same place is opened again.
   const draft = `stay:${trip.id}:${saved ?? `${picked?.lat},${picked?.lng}`}:`;
@@ -186,10 +187,11 @@ function StayForm({ saved, picked, stay, onDone }: { saved?: string; picked?: Pi
       game.toast('묵을곳을 정했어요! 지도에 우리의 묵을곳이 생겼어요');
       game.stage.perform(game.stage.frame().actors.map(a => a.id), 'celebrate', 1600);
       // In a new trip's guide the first quest comes next; the 묵을곳's own quests wait on its card.
-      if (!stay && game.guiding && !data.quests.length) { game.stayAdded([point.lng, point.lat]); return; }
+      if (!stay && game.guiding) { game.stayAdded([point.lng, point.lat]); return; }
       if (picked || (place && located(place))) game.focus([point.lng, point.lat], undefined, true);
       if (stay) onDone(); else setSaved(fresh);
     } catch (error) {
+      game.stumbled();
       game.toast(questProblem(error));
     } finally { setBusy(false); }
   };
@@ -211,7 +213,8 @@ function StayForm({ saved, picked, stay, onDone }: { saved?: string; picked?: Pi
       {!datesOk && <P soft>체크아웃은 체크인 다음 날 이후여야 해요.</P>}
     </Section>}
     <Row>
-      <Btn grow label="이곳을 묵을곳으로" icon="check" disabled={busy || !datesOk || !timesOk || !name.trim()} onPress={() => void save()} />
+      <View ref={anchor('sheet:stay-save')} collapsable={false} style={{ flexGrow: 1, flexDirection: 'row' }}>
+        <Btn grow label="이곳을 묵을곳으로" icon="check" disabled={busy || !datesOk || !timesOk || !name.trim()} onPress={() => void save()} /></View>
       <Btn tone="plain" label="취소" onPress={picked ? game.back : onDone} />
     </Row>
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: more }} onPress={() => setMore(!more)}

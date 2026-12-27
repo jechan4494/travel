@@ -4,6 +4,7 @@ import { Image, Linking, Platform, Pressable, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Icon } from '@/components/Icon';
+import { anchor } from '@/features/tutorial/anchors';
 import { uploadPhoto } from '@/features/collection/Photos';
 import { backgroundConfig, stopBackground } from '../background';
 import { useSignedUrl } from '@/features/social/images';
@@ -223,22 +224,22 @@ export function InviteCard({ lead }: { lead?: boolean }) {
       {!candidates.length && <P soft>친구 탭에서 친구를 추가하면 여기서 바로 초대할 수 있어요. 친구가 아니어도 아래 초대 코드로 부를 수 있어요.</P>}
 
       <P bold>초대 코드 · 링크 · QR</P>
-      {code.data && !made && <P soft>사용 중인 코드: {code.data.prefix}-****** · {code.data.uses}/{code.data.max_uses}회 사용 ·
+      {code.data && !made && <View ref={anchor('sheet:invite')} collapsable={false}><P soft>사용 중인 코드: {code.data.prefix}-****** · {code.data.uses}/{code.data.max_uses}회 사용 ·
         {' '}{new Date(code.data.expires_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 만료
-        {'\n'}보안을 위해 코드 원문은 만들 때만 보여요. 다시 보내려면 새로 만들어 주세요.</P>}
+        {'\n'}보안을 위해 코드 원문은 만들 때만 보여요. 다시 보내려면 새로 만들어 주세요.</P></View>}
       <Row>
         {[24, 72, 168].map(h => <Chip key={h} label={h === 168 ? '7일' : h / 24 + '일'} active={hours === h} onPress={() => setHours(h)} />)}
         <Chip label={approval ? '승인 후 참여' : '바로 참여'} active={!approval} icon={approval ? 'hold' : 'check'} onPress={() => setApproval(!approval)} />
       </Row>
-      <Btn small tone="butter" icon="qr" label={made || code.data ? '새 코드 만들기 (이전 코드 중지)' : '초대 코드 만들기'} disabled={busy} onPress={() => void make()} />
-      {!!(made || legacy) && <>
+      <View ref={anchor('sheet:invite-code')} collapsable={false}><Btn small tone="butter" icon="qr" label={made || code.data ? '새 코드 만들기 (이전 코드 중지)' : '초대 코드 만들기'} disabled={busy} onPress={() => void make()} /></View>
+      {!!(made || legacy) && <View ref={anchor('sheet:invite')} collapsable={false} style={{ gap: spacing.sm }}>
         {made ? <CodeCard code={made} link={link} hint={`${hours === 168 ? 7 : hours / 24}일 동안 최대 10명 · ${approval ? '내가 승인해야 들어와요' : '열면 바로 들어와요'}`} />
           : <Text selectable style={{ color: g.ink, fontSize: 14, fontWeight: '700' }}>{link}</Text>}
         <Row>
           <Btn small tone="plain" icon="share" label="공유하기" onPress={() => void shareText(`「${trip.name}」 여행에 같이 가요! 링크를 열고 참여해 주세요.`, link)} />
           {!!made && <Btn small tone="plain" icon="copy" label="코드 복사" onPress={() => void copy(made, '초대 코드를 복사했어요')} />}
         </Row>
-      </>}
+      </View>}
       {(code.data || made) && <Btn small tone="plain" icon="close" label="초대 코드 중지" disabled={busy}
         onPress={() => void tripCodes.disable(trip.id).then(() => { setMade(null); void code.refetch(); game.toast('초대 코드를 껐어요'); })
           .catch(error => notify('끄지 못했어요', socialProblem(error)))} />}

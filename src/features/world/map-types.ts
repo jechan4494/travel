@@ -36,6 +36,8 @@ export type WorldMapProps = {
   picking?: 'stay' | 'quest' | null;
   /** The place being looked at but not saved yet: a marker (a lodge for a 묵을곳). */
   draft?: { lat: number; lng: number; stay: boolean } | null;
+  /** The map has drawn itself for the first time. */
+  onReady?: () => void;
   onMove: (center: LngLat) => void;
   /** Tapping a character (random line in a speech bubble). */
   onCharacterTap: (id: string) => void;

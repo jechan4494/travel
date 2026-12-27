@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Switch, View } from 'react-native';
 import { Text } from '@/components/Text';
+import { anchor } from '@/features/tutorial/anchors';
 import { useUser } from '@/features/auth/user';
 import { Preview } from '@/features/character/Builder';
 import { ProfilePhoto } from '@/features/social/ProfilePhoto';
@@ -43,11 +44,11 @@ export function MePanel() {
     void social.prefs([...next], p.settings.push).catch(error => notify('저장하지 못했어요', socialProblem(error)));
   };
   return <>
-    <Card>
+    <View ref={anchor('sheet:character')} collapsable={false}><Card>
       <Preview look={p.look ?? { base: 'chibi' }} name={p.nickname ?? '나'} size={1.1} />
       <Btn tone="pink" icon="shirt" label="캐릭터 꾸미기" onPress={() => router.push('/character')} />
       <P soft>내 캐릭터는 모든 여행과 친구들의 지도에서 똑같이 보여요.</P>
-    </Card>
+    </Card></View>
 
     <Section title="프로필">
       <ProfilePhoto />

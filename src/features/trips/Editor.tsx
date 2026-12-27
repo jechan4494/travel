@@ -7,6 +7,9 @@ import { Screen } from '@/components/Screen';
 import { Action, Field } from '@/components/Controls';
 import { CalendarPicker } from '../../components/CalendarPicker';
 import { useColors } from '@/stores/appearance';
+import { begin, startsWithTrip } from '@/features/tutorial/engine';
+import { basics } from '@/features/tutorial/guides';
+import { openGuide, tutorialBook } from '@/features/tutorial/store';
 import { useTrips } from './useTrips';
 import { read, remember } from '@/services/offline';
 import { firstStep, guideKey } from '@/features/world/guide';
@@ -119,7 +122,7 @@ function Form({ current }: { current?: Trip }) {
   const [calendar, setCalendar] = useState<CalendarField | null>(null);
   const [error, setError] = useState('');
   const c = useColors();
-  const { id, save } = useTrips();
+  const { id, save, query } = useTrips();
   const toast = useToast(s => s.show);
   const countryOptions = destinations.map(item => item.country);
   const cityOptions = destinations.find(item => item.country === draft.country)?.cities ?? [];
@@ -156,6 +159,7 @@ function Form({ current }: { current?: Trip }) {
     const problem = !remove && validate(clean, today, current?.start_date);
     if (problem) return setError(problem);
     setError('');
+    const tripsBefore = query.data;
     void save.mutateAsync({ draft: remove ? null : clean, current })
       .then(async created => {
         if (created && people.length) {
@@ -167,6 +171,8 @@ function Form({ current }: { current?: Trip }) {
         // Straight to the new trip's map, where the guide asks for the 묵을곳 (trips with nights) and the first quest.
         if (created) {
           if (id && !read(guideKey(id, created.id))) remember(guideKey(id, created.id), firstStep(clean.start_date, clean.end_date));
+          // The very first trip: the tutorial leads through all of it instead.
+          if (id && tripsBefore && startsWithTrip(tutorialBook(id), basics.id, tripsBefore, id)) openGuide(id, basics.id, begin(basics, created.id));
           router.replace({ pathname: '/', params: { tab: 'map', at: String(Date.now()) } });
           return;
         }

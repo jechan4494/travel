@@ -68,6 +68,7 @@ export default function WorldMap(props: WorldMapProps) {
     let frames = 0;
 
     map.on('load', () => {
+      latest.current.onReady?.();
       // Nearby places merge into one numbered bubble when zoomed out; each opens on its own from street level (zoom 15).
       map.addSource('saved', { type: 'geojson', data: featureCollection([]), cluster: true, clusterRadius: 44, clusterMaxZoom: 14 });
       map.addSource('draft', { type: 'geojson', data: featureCollection([]) });
