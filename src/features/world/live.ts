@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cloud } from '@/lib/cloud';
 import { useResubscribe } from '@/lib/realtime';
-import { watchLocation, type Fix, type GeoProblem, type Watcher } from '@/services/geo';
-import { distance, HEARTBEAT, MIN_MOVE, MOVE_GAP, plausible, shouldSend, STALE_AFTER, type Sample } from './gps-policy';
+import { AppState } from 'react-native';
+import { currentLocation, watchLocation, type Fix, type GeoProblem, type Watcher } from '@/services/geo';
+import { CHECK_AFTER, distance, HEARTBEAT, MIN_MOVE, MOVE_GAP, plausible, shouldSend, STALE_AFTER, type Sample } from './gps-policy';
 import type { LngLat } from './motion';
 import type { Stage } from './stage';
 
@@ -17,6 +18,8 @@ export function useGps(onFix: (fix: Fix, first: boolean) => void) {
   const [fix, setFix] = useState<Fix | null>(null);
   const watcher = useRef<Watcher | null>(null);
   const handler = useRef(onFix);
+  const fixedAt = useRef(0);
+  const gotRef = useRef<((fix: Fix) => void) | null>(null);
   useEffect(() => { handler.current = onFix; });
   const stop = useCallback(() => {
     watcher.current?.stop();
@@ -24,16 +27,21 @@ export function useGps(onFix: (fix: Fix, first: boolean) => void) {
     setState('off');
     setFix(null);
   }, []);
-  const start = useCallback(() => {
+  /** quiet: carry on by itself (after a restart), without moving the map or saying hello. */
+  const start = useCallback((quiet = false) => {
     watcher.current?.stop();
     setState('asking');
-    let first = true;
-    watcher.current = watchLocation(next => {
+    let first = !quiet;
+    fixedAt.current = Date.now();
+    const got = (next: Fix) => {
+      fixedAt.current = Date.now();
       setFix(next);
       setState('on');
       handler.current(next, first);
       first = false;
-    }, problem => {
+    };
+    gotRef.current = got;
+    watcher.current = watchLocation(got, problem => {
       // Timeouts are transient: keep watching and say the signal is weak.
       if (problem === 'weak') { setState(s => (s === 'on' ? s : 'weak')); return; }
       watcher.current?.stop();
@@ -42,6 +50,21 @@ export function useGps(onFix: (fix: Fix, first: boolean) => void) {
     });
   }, []);
   useEffect(() => () => watcher.current?.stop(), []);
+  // A phone that lies still reports nothing, and a browser back from the background sometimes never again. So a position
+  // that is getting old is read afresh: if that works I really am still here; if not, I honestly go stale for the others.
+  useEffect(() => {
+    const check = () => {
+      if (!watcher.current || AppState.currentState !== 'active' || Date.now() - fixedAt.current < CHECK_AFTER) return;
+      const mine = watcher.current;
+      fixedAt.current = Date.now();
+      currentLocation().then(next => { if (watcher.current === mine) gotRef.current?.(next); }).catch(() => undefined);
+    };
+    const timer = setInterval(check, 10000);
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active' && watcher.current) { fixedAt.current = 0; check(); }
+    });
+    return () => { clearInterval(timer); sub.remove(); };
+  }, []);
   return { state, fix, start, stop, on: state !== 'off' };
 }
 
@@ -64,7 +87,7 @@ export function gpsMessage(state: GpsState, fix: Fix | null) {
 type Payload = { lng: number; lat: number; acc: number | null; at: number };
 const valid = (p: unknown): p is Payload => {
   const v = p as Payload;
-  return !!v && typeof v.lng === 'number' && typeof v.lat === 'number' && Math.abs(v.lat) <= 90 && Math.abs(v.lng) <= 180;
+  return !!v && Number.isFinite(v.lng) && Number.isFinite(v.lat) && Math.abs(v.lat) <= 90 && Math.abs(v.lng) <= 180;
 };
 
 /**
@@ -87,6 +110,8 @@ export function useLiveShare(trip: string | undefined, me: string, sharing: bool
   useEffect(() => () => { if (pending.current) clearTimeout(pending.current); }, []);
   const trusted = useRef<Sample | null>(null);
   const [partners, setPartners] = useState<string[]>([]);
+  /** When I last heard from each partner. Outlives a rebuilt channel; starts empty on another trip. */
+  const heard = useRef<{ trip?: string; at: Map<string, number>; stopped: Map<string, number> }>({ at: new Map(), stopped: new Map() });
   const { generation, onStatus } = useResubscribe();
   const sharingRef = useRef(sharing);
   useEffect(() => { sharingRef.current = sharing; }, [sharing]);
@@ -97,6 +122,8 @@ export function useLiveShare(trip: string | undefined, me: string, sharing: bool
   const resend = useCallback(() => {
     const channel = channelRef.current, sample = trusted.current;
     if (!sharingRef.current || !channel || channel.state !== 'joined' || !sample) return;
+    // No reading for a while (signal lost, permission taken away): do not vouch for an old position.
+    if (Date.now() - sample.at > STALE_AFTER) return;
     lastSent.current = { ...sample, at: Date.now() };
     void channel.send({ type: 'broadcast', event: 'pos',
       payload: { user: me, pos: { lng: sample.lng, lat: sample.lat, acc: sample.accuracy, at: Date.now() } } }).catch(() => {});
@@ -105,7 +132,9 @@ export function useLiveShare(trip: string | undefined, me: string, sharing: bool
     if (!cloud || !trip || !me) return;
     const db = cloud;
     let closed = false;
-    const seen = new Map<string, number>();
+    if (heard.current.trip !== trip) heard.current = { trip, at: new Map(), stopped: new Map() };
+    const seen = heard.current.at;
+    setPartners([...seen.keys()]);
     const channel = db.channel('trip:' + trip, { config: { private: true, broadcast: { self: false } } });
     channel.on('broadcast', { event: 'pos' }, ({ payload }) => {
       const user = (payload as { user?: unknown }).user;
@@ -114,6 +143,7 @@ export function useLiveShare(trip: string | undefined, me: string, sharing: bool
       // Only people on this trip's member list move on my map (the topic is members-only too).
       if (allowed.current && !allowed.current.has(user)) return;
       seen.set(user, Date.now());
+      heard.current.stopped.delete(user);
       setPartners([...seen.keys()]);
       stage.gps(user, [pos.lng, pos.lat]);
     }).on('broadcast', { event: 'ask' }, ({ payload }) => {
@@ -127,8 +157,11 @@ export function useLiveShare(trip: string | undefined, me: string, sharing: bool
       const user = (payload as { user?: unknown }).user;
       if (typeof user !== 'string' || user === me) return;
       seen.delete(user);
+      heard.current.stopped.set(user, Date.now());
       setPartners([...seen.keys()]);
+      // No longer live: they stay, faded, where they were last seen.
       stage.release(user);
+      stage.lost(user);
     });
     void db.realtime.setAuth().then(() => {
       if (!closed) channel.subscribe(status => {
@@ -172,7 +205,12 @@ export function useLiveShare(trip: string | undefined, me: string, sharing: bool
     else resend();
   }, [sharing, me, resend]);
   /** GPS went off: stop the heartbeat, so a mate does not keep seeing an old position as live. */
-  const pause = useCallback(() => { trusted.current = null; lastSent.current = null; }, []);
+  const pause = useCallback(() => {
+    if (lastSent.current && channelRef.current?.state === 'joined')
+      void channelRef.current.send({ type: 'broadcast', event: 'stop', payload: { user: me } }).catch(() => {});
+    trusted.current = null;
+    lastSent.current = null;
+  }, [me]);
 
   /** Sends my position when it is believable and worth sending (moving: ~5 s / 8 m; still: every 30 s). */
   function publish(point: LngLat, accuracy: number | null) {
@@ -192,11 +230,17 @@ export function useLiveShare(trip: string | undefined, me: string, sharing: bool
     if (pending.current) { clearTimeout(pending.current); pending.current = null; }
     lastSent.current = sample;
     void channel.send({ type: 'broadcast', event: 'pos',
-      payload: { user: me, pos: { lng: point[0], lat: point[1], acc: accuracy, at: sample.at } } });
+      payload: { user: me, pos: { lng: point[0], lat: point[1], acc: accuracy, at: sample.at } } })
+      // Not delivered: the next fix or heartbeat tries again instead of waiting as if it had been.
+      .then(result => { if (result !== 'ok') lastSent.current = null; }, () => { lastSent.current = null; });
   }
   /** Ask the partner to share their location too (sent whether or not I am sharing). */
   function ask() {
     void channelRef.current?.send({ type: 'broadcast', event: 'ask', payload: { user: me } });
   }
-  return { publish, partners, ask, pause };
+  /** When this partner's live position last arrived, or null. */
+  const heardAt = useCallback((user: string) => heard.current.at.get(user) ?? null, []);
+  /** They said they stopped sending: a position stored before that is where they were, however recent. */
+  const stoppedSince = useCallback((user: string, at: string) => (heard.current.stopped.get(user) ?? 0) + 1000 > Date.parse(at), []);
+  return { publish, partners, ask, pause, heardAt, stoppedSince };
 }

@@ -22,11 +22,13 @@ export function Sync() {
     const db = cloud;
     let stopped = false;
     let running = false;
+    // Everything the people on this trip share. A request already under way may have been answered before the change it
+    // is asked about, so it is started again rather than joined.
     const refresh = () => {
-      void client.invalidateQueries({ queryKey: ['trips', id] }, { cancelRefetch: false });
+      void client.invalidateQueries({ queryKey: ['trips', id] });
       if (target) {
-        void client.invalidateQueries({ queryKey: ['adventure', target] }, { cancelRefetch: false });
-        void client.invalidateQueries({ queryKey: ['saved', target] }, { cancelRefetch: false });
+        void client.invalidateQueries({ queryKey: ['adventure', target] });
+        for (const shared of ['saved', 'stays', 'proposals', 'locations', 'day']) void client.invalidateQueries({ queryKey: [shared, target] });
       }
     };
     async function flush() {
@@ -62,10 +64,20 @@ export function Sync() {
     }, event => {
       void client.invalidateQueries({ queryKey: ['adventure', target] });
       if (event.new.action === 'place') void client.invalidateQueries({ queryKey: ['saved', target] });
+      void client.invalidateQueries({ queryKey: ['day', target] });
       if (event.new.action === 'stay') void client.invalidateQueries({ queryKey: ['stays', target] });
     });
-    channel.subscribe(status => { if (!stopped) onStatus(status); });
-    if (generation) refresh();
+    // Changes start arriving only once the server says so; what was saved between loading the trip and that moment
+    // (or while the connection was down) is fetched then.
+    channel.on('system', {}, () => { if (!stopped) refresh(); });
+    // Signed in first: a channel joined without my login gets no rows, because the tables are for members only.
+    void db.realtime.setAuth().catch(() => undefined).then(() => {
+      if (!stopped) channel.subscribe(status => {
+        if (stopped) return;
+        onStatus(status);
+        if (status === 'SUBSCRIBED') refresh();
+      });
+    });
     const net = Network.addNetworkStateListener(state => {
       if (state.isConnected && state.isInternetReachable !== false) { refresh(); void flush(); }
     });

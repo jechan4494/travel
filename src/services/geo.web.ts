@@ -1,4 +1,4 @@
-import type { Fix, GeoProblem, Watcher } from './geo-types';
+import type { Fix, GeoPermission, GeoProblem, Watcher } from './geo-types';
 
 // expo-location's web watcher passes its own option object to the browser (so
 // high accuracy is never requested) and drops errors, and its one-shot read
@@ -43,4 +43,10 @@ export function currentLocation(): Promise<Fix> {
     p => resolve(toFix(p)),
     e => reject(Object.assign(Error(e.message), { problem: problem(e) })),
     { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }));
+}
+
+/** Whether the position can be read without a permission prompt appearing. */
+export async function locationPermission(): Promise<GeoPermission> {
+  if (blocked()) return 'denied';
+  try { return (await navigator.permissions.query({ name: 'geolocation' })).state; } catch { return 'unknown'; }
 }

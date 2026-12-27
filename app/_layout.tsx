@@ -8,6 +8,7 @@ import '@/features/world/background';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { LogBox } from 'react-native';
+import { KeyboardRoot } from '@/lib/keyboard';
 import { useColors } from '@/stores/appearance';
 import { light } from '@/theme/tokens';
 import { fontFiles, installWebFonts } from '@/theme/fonts';
@@ -25,6 +26,7 @@ export default function Root() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: c.bg }}>
       <StatusBar style={c === light ? 'dark' : 'light'} />
+      <KeyboardRoot>
       <DataProvider>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
         <Stack.Screen name="index" />
@@ -44,6 +46,7 @@ export default function Root() {
       </Stack>
       <DialogHost />
       </DataProvider>
+      </KeyboardRoot>
     </GestureHandlerRootView>
   );
 }

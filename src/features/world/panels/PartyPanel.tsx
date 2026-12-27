@@ -1,9 +1,8 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, Linking, Platform, Pressable, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Icon } from '@/components/Icon';
 import { anchor } from '@/features/tutorial/anchors';
 import { uploadPhoto } from '@/features/collection/Photos';
 import { backgroundConfig, stopBackground } from '../background';
@@ -147,6 +146,7 @@ export function LocationCard({ sharing, setSharing, gpsOn, setGpsOn }: {
         {sharing && <Btn small tone="plain" icon="eyeOff" label="30분 숨기기" onPress={() => game.hide(30)} />}
         {hidden && <Btn small tone="plain" label="숨기기 해제" onPress={() => game.hide(0)} />}
       </Row>
+      <Sending />
       {sharing && !gpsOn && <Btn small tone="mint" label="내 위치(GPS) 켜기" onPress={() => setGpsOn(true)} />}
       {me?.consent && <Btn small tone={me.record_route ? 'mint' : 'plain'} icon="route"
         label={me.record_route ? '이동 경로 기록 중 (끄기)' : '이동 경로도 기록하기'}
@@ -158,6 +158,36 @@ export function LocationCard({ sharing, setSharing, gpsOn, setGpsOn }: {
     <Btn small tone={gpsOn ? 'mint' : 'plain'} label={gpsOn ? 'GPS 끄기' : 'GPS 켜기'} onPress={() => setGpsOn(!gpsOn)} />
     {game.phase === 'ACTIVE' && <BackgroundCard />}
   </Card>;
+}
+
+/** Whether my position is going out right now, in one line. */
+function Sending() {
+  const { sharing, sending } = useGame();
+  return <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+    <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: sending ? color.primary : color.lineStrong }} />
+    <P bold>{sending ? '메이트에게 보내는 중' : sharing ? '공유는 켜졌지만 보내지 않는 중' : '공유 꺼짐'}</P>
+  </View>;
+}
+
+/** Every mate: live now, last seen when, or not sharing. The time is always said, so an old position never passes for a live one. */
+function Mates() {
+  const game = useGame();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 10_000); return () => clearInterval(timer); }, []);
+  const data = game.ready!.data;
+  return <>{data.members.filter(m => m.user_id !== game.me).map(m => {
+    const heard = game.partners.includes(m.user_id) ? game.heardAt(m.user_id) : null;
+    const spot = game.spots.find(s => s.user_id === m.user_id);
+    const actor = game.stage.get(m.user_id);
+    const point = heard ? actor?.target ?? actor?.point : spot ? [spot.lng, spot.lat] as [number, number] : null;
+    const seconds = heard ? Math.max(0, Math.round((now - heard) / 1000)) : 0;
+    return <Row key={m.user_id}>
+      <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: heard ? color.primary : color.lineStrong }} />
+      <P soft>{member(data, m.user_id)} · {heard ? `실시간 (${seconds < 5 ? '방금' : seconds < 60 ? seconds + '초 전' : Math.floor(seconds / 60) + '분 전'})`
+        : spot ? `마지막 위치 · ${ago(spot.at, now)}` : game.where === 'together' ? '같이 있어요' : '위치를 공유하지 않아요'}</P>
+      {point && <Btn small tone="plain" icon="locate" label="위치 보기" onPress={() => game.focus(point, 15)} />}
+    </Row>;
+  })}</>;
 }
 
 /** Owner: invite friends, make a trip code (link and QR) with expiry and use limit, or disable it. */
@@ -302,11 +332,7 @@ export function WhereCard() {
         onPress={() => game.chooseWhere('apart')} />
     </Row>
     <P soft>{status}</P>
-    {game.where === 'apart' && game.spots.map(spot => <Row key={spot.user_id}>
-      <Icon name="pin" size={16} color={color.muted} />
-      <P soft>{member(ready.data, spot.user_id)}의 마지막 위치 · {ago(spot.at)}</P>
-      <Btn small tone="plain" icon="locate" label="위치 보기" onPress={() => game.focus([spot.lng, spot.lat], 13)} />
-    </Row>)}
+    <Mates />
   </Card>;
 }
 

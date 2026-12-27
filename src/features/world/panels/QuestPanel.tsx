@@ -22,6 +22,7 @@ import { Portrait } from './AvatarView';
 import { bookOrder, rowsOf } from '../quest-flow';
 import { distanceLabel } from '../quests';
 import { QuestThumb } from './QuestThumb';
+import { StayQuestRow } from '../StayQuest';
 
 type Filter = 'today' | 'near' | 'together' | 'all' | 'done';
 /** "내 주변": open quests within this straight-line distance. */
@@ -102,6 +103,9 @@ export function QuestPanel() {
   const list = filter === 'near' ? [...picked].sort((a, b) => (distances.get(a.id) ?? 0) - (distances.get(b.id) ?? 0)) : picked;
   const folded = filter === 'all' && !showDone ? list.filter(q => phaseIn(q) === 'done').length : 0;
   const shown = folded ? list.filter(q => phaseIn(q) !== 'done') : list;
+  // The 묵을곳 quest is everybody's: with the open ones until it is done, then with the finished ones.
+  const required = game.stayQuest && (game.stayQuest.done ? filter === 'done' || filter === 'all' && showDone : filter !== 'near' && filter !== 'done')
+    ? game.stayQuest : null;
   const lv = level(data.xp);
   const completed = data.quests.filter(q => q.status === 'COMPLETED').length;
   const todays = data.quests.filter(q => q.due === today);
@@ -143,7 +147,8 @@ export function QuestPanel() {
         client.setQueryData(['queue', key], pending(key));
       }} />
     </Card>)}
-    {!list.length && <Empty icon={filter === 'done' ? 'check' : filter === 'near' ? 'locate' : 'flag'}
+    {required && <StayQuestRow quest={required} card />}
+    {!list.length && !(filter === 'done' && required) && <Empty icon={filter === 'done' ? 'check' : filter === 'near' ? 'locate' : 'flag'}
       title={filter === 'done' ? '아직 완료한 퀘스트가 없어요' : filter === 'near' ? `${distanceLabel(NEAR)} 안에 진행할 퀘스트가 없어요`
         : filter === 'together' ? '함께 하는 퀘스트가 없어요'
         : data.quests.length ? '지금 진행 중인 퀘스트가 없어요' : '하고 싶은 일을 퀘스트로 만들어요'}

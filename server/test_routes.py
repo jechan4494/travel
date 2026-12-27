@@ -35,6 +35,18 @@ class Routes(TestCase):
         self.assertEqual(response.json()["error"], "user_daily_limit")
         self.assertIn("내일", response.json()["message"])
 
+    def test_editing_a_quest_with_every_field_is_accepted(self):
+        """The quest form sends 18 fields; a limit of 16 used to refuse every edit."""
+        db = Mock()
+        app.dependency_overrides[authenticated] = lambda: db
+        db.call.return_value = {}
+        quest = "c0f346c5-b38f-471f-a3b7-622123fd359d"
+        payload = dict(id=quest, revision=1, name="A", description="", kind="SUB", priority=3, reward=100, saved_id=None,
+                       day=None, menu=None, activity=None, category="free", budget=None, budget_currency=None,
+                       target="all", assignees=[], proof="auto", together=False)
+        body = {"request_id": quest, "operation": "quest_edit", "payload": payload}
+        self.assertLess(self.client.post(f"/v1/trips/{quest}/actions", json=body).status_code, 300)
+
     def test_validation(self):
         db = Mock()
         app.dependency_overrides[authenticated] = lambda: db

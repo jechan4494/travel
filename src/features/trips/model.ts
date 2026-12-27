@@ -86,3 +86,12 @@ export function status(trip: Draft, now = new Date()) {
   const today = ['year', 'month', 'day'].map((key) => parts.find(p => p.type === key)?.value).join('-');
   return today < trip.start_date ? '예정' : today > trip.end_date ? '종료' : '진행 중';
 }
+
+/**
+ * The trip to open when this device has no choice of its own (a new phone, a reinstall, another browser): the one under
+ * way, else the next one, else the last one that ended. Opening the oldest trip put two people of the same trip on
+ * different maps, where neither saw the other's quests. `trips` are in order of their start.
+ */
+export function defaultTrip<T extends Pick<Trip, 'status' | 'start_date' | 'end_date' | 'timezone'>>(trips: T[], today: (trip: T) => string = tripToday) {
+  return trips.find(t => phaseOf(t, today(t)) === 'ACTIVE') ?? trips.find(t => phaseOf(t, today(t)) === 'PLANNING') ?? trips.at(-1);
+}

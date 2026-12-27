@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance, type TextInputProps,
+import { Platform, Pressable, ScrollView, Keyboard, StyleSheet, View, type ScrollViewInstance, type ViewInstance, type TextInputProps,
   type ViewStyle } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Text, TextInput } from '@/components/Text';
@@ -8,6 +8,8 @@ import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, 
   from 'react-native-reanimated';
 import { Icon } from '@/components/Icon';
 import { anchor, sheetScroll } from '@/features/tutorial/anchors';
+import { useAppHeight, useKeyboard, useReveal, withKeyboard } from '@/lib/keyboard';
+import { sheetHeights } from '@/lib/keyboard-math';
 import { color, motion, radius, shadow, spacing, touch, type } from '@/theme/tokens';
 
 /** Older names kept so every panel picks up the new palette. */
@@ -269,8 +271,15 @@ export function Sheet({ snap, onSnap, header, children, bottom = 0, top = 0, pag
   /** Changes when another page opens in the sheet, which then starts at its top. */
   page?: unknown;
 }) {
-  const { height } = useWindowDimensions();
+  // Not the window's height: in a browser that shrinks with the keyboard, which used to push the sheet down behind it.
+  const height = useAppHeight();
+  const overlap = useKeyboard(s => s.overlap);
+  const moving = useKeyboard(s => s.duration);
+  /** How far the sheet's bottom edge rises to stand on the keyboard. The map and the tab bar stay where they are. */
+  const outside = useKeyboard(s => s.outside);
+  const lift = outside ? 0 : Math.max(0, overlap - bottom);
   const scroller = useRef<ScrollViewInstance>(null);
+  const area = useRef<ViewInstance>(null);
   useEffect(() => { scroller.current?.scrollTo({ y: 0, animated: false }); }, [page]);
   // The tutorial may bring something further down into view.
   const offset = useRef(0);
@@ -281,17 +290,22 @@ export function Sheet({ snap, onSnap, header, children, bottom = 0, top = 0, pag
   }, []);
   const reduced = useReducedMotion();
   const heights = useMemo(() => {
-    const room = height - bottom;
-    const full = Math.max(PEEK + 80, room - top);
-    return { peek: PEEK, half: Math.min(full, Math.round(room * 0.52)), full };
-  }, [height, bottom, top]);
+    return sheetHeights(height - bottom, top, lift, PEEK);
+  }, [height, bottom, top, lift]);
+  useReveal(area, offset, y => scroller.current?.scrollTo({ y, animated: true }));
   const size = useSharedValue(heights[snap]);
   const startAt = useSharedValue(0);
   const target = heights[snap];
+  const base = useSharedValue(bottom);
+  const lifted = useRef(0);
   useEffect(() => {
-    size.set(reduced ? withTiming(target, { duration: 0 }) : withSpring(target, motion.spring));
-  }, [target, reduced, size]);
-  const pan = useMemo(() => Gesture.Pan().activeOffsetY([-6, 6]).onStart(() => { startAt.set(size.get()); })
+    const keyboard = lifted.current !== lift;
+    lifted.current = lift;
+    // With the keyboard both edges move on its clock; otherwise the sheet springs to its stop.
+    size.set(reduced ? withTiming(target, { duration: 0 }) : keyboard ? withKeyboard(target, moving) : withSpring(target, motion.spring));
+    base.set(reduced || !keyboard ? bottom + lift : withKeyboard(bottom + lift, moving));
+  }, [target, reduced, size, base, bottom, lift, moving]);
+  const pan = useMemo(() => Gesture.Pan().activeOffsetY([-6, 6]).onStart(() => { startAt.set(size.get()); runOnJS(Keyboard.dismiss)(); })
     .onUpdate(e => { size.set(Math.min(heights.full, Math.max(PEEK - 40, startAt.get() - e.translationY))); })
     .onEnd(e => {
       const aim = size.get() - e.velocityY * 0.15;
@@ -301,9 +315,9 @@ export function Sheet({ snap, onSnap, header, children, bottom = 0, top = 0, pag
       size.set(withSpring(heights[next], motion.spring));
       runOnJS(onSnap)(next);
     }), [heights, onSnap, size, startAt]);
-  const style = useAnimatedStyle(() => ({ height: size.get() }));
+  const style = useAnimatedStyle(() => ({ height: size.get(), bottom: base.get() }));
   return (
-    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom, backgroundColor: color.bg,
+    <Animated.View testID="sheet" style={[{ position: 'absolute', left: 0, right: 0, backgroundColor: color.bg,
       borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, maxWidth: 640, width: '100%', alignSelf: 'center',
       ...shadow.sheet }, style]}>
       <GestureDetector gesture={pan}>
@@ -316,12 +330,13 @@ export function Sheet({ snap, onSnap, header, children, bottom = 0, top = 0, pag
           {header}
         </View>
       </GestureDetector>
-      <View ref={anchor('sheet')} collapsable={false} style={{ flex: 1 }}>
-      <ScrollView ref={scroller} onScroll={e => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag"
+      <View ref={anchor('sheet')} collapsable={false} style={{ flex: 1 }}><View ref={area} collapsable={false} style={{ flex: 1 }}>
+      <ScrollView ref={scroller} onScroll={e => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} keyboardShouldPersistTaps="handled" // In a browser "on-drag" means any scroll, also the one that brings the field into view: it closed the keyboard mid-word.
+        keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xs, gap: spacing.lg, paddingBottom: 40 }}>
         {children}
       </ScrollView>
-      </View>
+      </View></View>
     </Animated.View>
   );
 }

@@ -44,3 +44,6 @@ export const HEARTBEAT = 30000;
 
 /** How long until someone's position counts as stale (faded on the map). */
 export const STALE_AFTER = 120000;
+
+/** A position older than this is read again, so "still here" is something the phone said, not a guess. */
+export const CHECK_AFTER = 60000;
