@@ -206,7 +206,7 @@ class Command(Input):
         "record_edit", "record_delete", "comment", "quest_reorder", "place_plan", "vote",
         "place_comment", "place_comment_delete", "item_edit", "quest_done", "cover_clear",
     ]
-    payload: dict[str, Any] = Field(max_length=16)
+    payload: dict[str, Any] = Field(max_length=32)
 
     @model_validator(mode="after")
     def check_payload(self):

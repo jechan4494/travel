@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
+import { cloud } from './cloud';
 
 type Status = 'SUBSCRIBED' | 'TIMED_OUT' | 'CLOSED' | 'CHANNEL_ERROR';
 
@@ -20,7 +21,11 @@ export function useResubscribe() {
   }, []);
   useEffect(() => {
     const sub = AppState.addEventListener('change', state => {
-      if (state === 'active' && !joined.current) rebuild(0);
+      if (state !== 'active') return;
+      if (!joined.current) rebuild(0);
+      // The phone may have cut the socket while the app slept without telling it. A heartbeat finds out now: a dead
+      // connection is closed and reopened at once instead of up to a minute later.
+      else void cloud?.realtime.sendHeartbeat();
     });
     return () => { sub.remove(); if (timer.current) clearTimeout(timer.current); };
   }, [rebuild]);

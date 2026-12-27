@@ -1,5 +1,5 @@
 import * as Location from 'expo-location';
-import type { Fix, GeoProblem, Watcher } from './geo-types';
+import type { Fix, GeoPermission, GeoProblem, Watcher } from './geo-types';
 
 const toFix = (p: Location.LocationObject): Fix => ({
   latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy ?? null, at: p.timestamp,
@@ -27,4 +27,12 @@ export async function currentLocation(): Promise<Fix> {
     throw Object.assign(Error('denied'), { problem: 'denied' as GeoProblem });
   }
   return toFix(await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }));
+}
+
+/** Whether the position can be read without a permission prompt appearing. */
+export async function locationPermission(): Promise<GeoPermission> {
+  try {
+    const now = await Location.getForegroundPermissionsAsync();
+    return now.granted ? 'granted' : now.canAskAgain ? 'prompt' : 'denied';
+  } catch { return 'unknown'; }
 }

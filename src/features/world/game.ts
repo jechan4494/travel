@@ -1,3 +1,4 @@
+import type { StayQuest } from './required';
 import { createContext, useContext } from 'react';
 import { create } from 'zustand';
 import type { Experience, Quest, QuestType, RecordKind, Saved } from '@/types/adventure';
@@ -94,8 +95,14 @@ export type Game = {
   phase: string;
   /** Partners whose live location I am receiving. */
   partners: string[];
-  /** Partners' last shared locations while we are apart. */
+  /** Partners' last shared locations (not asked for while we walk together). */
   spots: Spot[];
+  /** When a partner's live position last arrived (ms), or null. */
+  heardAt: (user: string) => number | null;
+  /** My position is really going out: shared, and this phone knows where it is. */
+  sending: boolean;
+  /** The quest an overnight trip always has, or null (day trips). */
+  stayQuest: StayQuest | null;
   open: (panel: Panel, snap?: Snap) => void;
   setTab: (tab: Tab) => void;
   focus: (point: LngLat, zoom?: number, lift?: boolean) => void;

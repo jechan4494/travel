@@ -61,9 +61,14 @@ export function SocialWatcher() {
           void client.invalidateQueries({ queryKey: ['trips', user] });
       });
     let closed = false;
-    channel.subscribe(status => { if (!closed) inbox.onStatus(status); });
-    // A rebuilt channel may have missed rows while it was down: catch up from the server.
-    if (inbox.generation) void refreshSocial(client, user);
+    // Signed in first (the table's rows are private); then catch up on what came while the channel was down.
+    void db.realtime.setAuth().catch(() => undefined).then(() => {
+      if (!closed) channel.subscribe(status => {
+        if (closed) return;
+        inbox.onStatus(status);
+        if (status === 'SUBSCRIBED') void refreshSocial(client, user);
+      });
+    });
     const sub = AppState.addEventListener('change', state => { if (state === 'active') void refreshSocial(client, user); });
     return () => { closed = true; sub.remove(); void db.removeChannel(channel); };
   }, [user, client, show, inbox.generation, inbox.onStatus]); // eslint-disable-line react-hooks/exhaustive-deps

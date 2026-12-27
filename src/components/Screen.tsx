@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
-import { Children, isValidElement, type ReactNode } from 'react';
-import { FlatList, Pressable, ScrollView, View } from 'react-native';
+import { Children, isValidElement, useRef, type ReactNode } from 'react';
+import { FlatList, Pressable, ScrollView, View, type ScrollViewInstance, type ViewInstance } from 'react-native';
 import { Text } from '@/components/Text';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardRoom, useReveal } from '@/lib/keyboard';
 import { useColors } from '@/stores/appearance';
 import { space } from '@/theme/tokens';
 import { Icon } from './Icon';
@@ -14,6 +15,15 @@ export function Screen({ title, modal = false, children, virtual = false }: {
   children: ReactNode;
 }) {
   const c = useColors();
+  const insets = useSafeAreaInsets();
+  const frame = useRef<ViewInstance>(null);
+  const offset = useRef(0);
+  const scroller = useRef<ScrollViewInstance>(null);
+  const rows = useRef<FlatList>(null);
+  useReveal(frame, offset, y => {
+    scroller.current?.scrollTo({ y, animated: true });
+    rows.current?.scrollToOffset({ offset: y, animated: true });
+  });
   function navigate() {
     if (!modal) router.push('/settings');
     else if (router.canGoBack()) router.back();
@@ -41,13 +51,15 @@ export function Screen({ title, modal = false, children, virtual = false }: {
   return (
     <SafeAreaView edges={modal ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}
       style={{ flex: 1, backgroundColor: c.bg }}>
-      {virtual ? <FlatList data={Children.toArray(children)} ListHeaderComponent={header}
+      <KeyboardRoom inset={modal ? insets.bottom : 0}><View ref={frame} collapsable={false} style={{ flex: 1 }}>
+      {virtual ? <FlatList ref={rows} onScroll={e => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} data={Children.toArray(children)} ListHeaderComponent={header}
         keyExtractor={(child, i) => isValidElement(child) && child.key != null ? String(child.key) : String(i)}
         renderItem={({ item }) => <View style={{ gap: space.md }}>{item}</View>}
-        initialNumToRender={6} windowSize={5} automaticallyAdjustKeyboardInsets
+        initialNumToRender={6} windowSize={5}
         keyboardShouldPersistTaps="handled" contentContainerStyle={layout} />
-        : <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
+        : <ScrollView ref={scroller} onScroll={e => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} keyboardShouldPersistTaps="handled"
           contentContainerStyle={layout}>{header}{children}</ScrollView>}
+      </View></KeyboardRoom>
     </SafeAreaView>
   );
 }

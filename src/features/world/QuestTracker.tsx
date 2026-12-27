@@ -16,6 +16,7 @@ import { Portrait } from './panels/AvatarView';
 import { rowsOf, todayProgress, trackerOrder, type Row } from './quest-flow';
 import { distanceLabel, needOf, questTypes, typeOf } from './quests';
 import { staysWithPlaces, stayFor } from './stays';
+import { StayQuestRow } from './StayQuest';
 import { Meter, Press } from './ui';
 
 /** My point on the map, re-read when it moves more than a few metres (GPS or the walking preview). */
@@ -32,7 +33,7 @@ function useMyPoint() {
   return point;
 }
 
-export function QuestTracker({ nearby }: { nearby: string | null }) {
+export function QuestTracker({ nearby, teaching }: { nearby: string | null; /** The tutorial points at its own 묵을곳 button. */ teaching?: boolean }) {
   const game = useGame();
   const { width } = useWindowDimensions();
   const [open, setOpenState] = useState(() => read<boolean>('tracker-open') !== false);
@@ -58,11 +59,17 @@ export function QuestTracker({ nearby }: { nearby: string | null }) {
     ?? staysWithPlaces(game.stays, data.places)[0] : undefined;
   const stayAway = stay && point && stay.place.lat != null ? metres(point, [stay.place.lng!, stay.place.lat]) : null;
   const maxWidth = Math.min(340, width - 24 - 56);
+  // The row of buttons never outgrows its card: with the 묵을곳 distance, or on a small phone, some show only their icon.
+  const narrow = maxWidth < 300;
+  const tight = narrow || (!!stay && stayAway != null && order.length > 1);
+  const required = !teaching && game.stayQuest && !game.stayQuest.done ? game.stayQuest : null;
 
   // Nothing to follow: no empty box, just an inviting button (or nothing at all while the map moves).
   if (!lead) {
     if (game.interacting) return null;
-    return <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={{ flexDirection: 'row', gap: 8 }}>
+    return <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={{ gap: 8, alignItems: 'flex-start' }}>
+      {required && <View style={{ width: maxWidth, backgroundColor: 'rgba(255,253,248,0.97)', borderRadius: radius.lg, paddingHorizontal: 12, paddingVertical: 4, ...shadow.float }}>
+        <StayQuestRow quest={required} /></View>}
       <View ref={anchor('quest-new')} collapsable={false}><Press label={data.quests.length ? '새 퀘스트 만들기 (열린 퀘스트를 모두 끝냈어요)' : '첫 퀘스트 만들기'} scaleTo={0.95}
         onPress={() => game.startPick('quest')}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, paddingHorizontal: 14, borderRadius: radius.md,
@@ -87,19 +94,20 @@ export function QuestTracker({ nearby }: { nearby: string | null }) {
         <Text style={{ color: color.muted, fontSize: 12, fontWeight: '800' }}>{progress.done}/{progress.total}</Text>
         <Icon name={open ? 'up' : 'down'} size={16} color={color.muted} />
       </Pressable>
+      {required && !compact && <StayQuestRow quest={required} />}
       {shown.map((row, i) => <TrackerRow key={row.quest.id} row={row} first={i === 0} compact={compact} here={nearby === row.quest.saved_id}
         onSwipe={i === 0 ? step : undefined} count={order.length} />)}
       {!compact && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 2 }}>
-        <View ref={anchor('quest-new')} collapsable={false}><SmallButton icon="plus" label="퀘스트 추가" onPress={() => game.startPick('quest')} /></View>
+        <View ref={anchor('quest-new')} collapsable={false}><SmallButton icon="plus" label="퀘스트 추가" hideLabel={narrow} onPress={() => game.startPick('quest')} /></View>
         {order.length > 1 && <>
-          <SmallButton icon="back" label="이전 퀘스트 추적" hideLabel onPress={() => step(-1)} />
+          {!tight && <SmallButton icon="back" label="이전 퀘스트 추적" hideLabel onPress={() => step(-1)} />}
           <SmallButton icon="chevron" label="다음 퀘스트 추적" hideLabel onPress={() => step(1)} />
         </>}
         <View style={{ flex: 1 }} />
-        {stay && stayAway != null && <SmallButton icon="bed" label={`묵을곳 ${distanceLabel(stayAway)}`}
+        {stay && stayAway != null && <SmallButton icon="bed" label={`묵을곳 ${distanceLabel(stayAway)}`} text={distanceLabel(stayAway)}
           onPress={() => void game.headTo({ name: stay.place.label || stay.place.name || '묵을곳', lat: stay.place.lat!, lng: stay.place.lng!,
             saved: stay.place.id })} />}
-        <SmallButton icon="list" label="전체 보기" onPress={() => game.setTab('quests')} />
+        <SmallButton icon="list" label="전체 보기" hideLabel={tight} onPress={() => game.setTab('quests')} />
       </View>}
     </Animated.View>
   );
@@ -142,11 +150,11 @@ function TrackerRow({ row, first, compact, here, onSwipe, count }: { row: Row; f
           <Text numberOfLines={1} style={{ color: color.text, fontSize: 14, lineHeight: 19, fontWeight: first ? '800' : '700',
             letterSpacing: -0.2 }}>{quest.name}</Text>
           {!compact && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            {!!where && <Text style={{ color: here ? color.primaryInk : color.muted, fontSize: 12, fontWeight: '700' }}>
+            {!!where && <Text numberOfLines={1} style={{ flexShrink: 1, color: here ? color.primaryInk : color.muted, fontSize: 12, fontWeight: '700' }}>
               {here ? '도착했어요' : `${where} 남음`}</Text>}
             {crew.length > 1 && <Crew ids={crew} done={done} />}
             <View style={{ flex: 1 }} />
-            <Text style={{ color: color.secondaryInk, fontSize: 12, fontWeight: '800' }}>+{quest.reward} XP</Text>
+            <Text numberOfLines={1} style={{ flexShrink: 0, color: color.secondaryInk, fontSize: 12, fontWeight: '800' }}>+{quest.reward} XP</Text>
           </View>}
         </View>
       </Pressable>
@@ -183,11 +191,12 @@ function Crew({ ids, done }: { ids: string[]; done: string[] }) {
   </View>;
 }
 
-function SmallButton({ icon, label, onPress, hideLabel }: { icon: string; label: string; onPress: () => void; hideLabel?: boolean }) {
+function SmallButton({ icon, label, text, onPress, hideLabel }: { icon: string; label: string; /** Shorter words to show. */ text?: string;
+  onPress: () => void; hideLabel?: boolean }) {
   return <Press label={label} onPress={onPress} scaleTo={0.92} hitSlop={2}
     style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 40, minWidth: 40, justifyContent: 'center',
       paddingHorizontal: hideLabel ? 0 : 10, borderRadius: radius.sm, backgroundColor: color.sunken }}>
     <Icon name={icon} size={15} color={color.text} />
-    {!hideLabel && <Text style={{ color: color.text, fontSize: 12, fontWeight: '700' }}>{label}</Text>}
+    {!hideLabel && <Text style={{ color: color.text, fontSize: 12, fontWeight: '700' }}>{text ?? label}</Text>}
   </Press>;
 }

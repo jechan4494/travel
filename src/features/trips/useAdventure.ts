@@ -5,6 +5,7 @@ import { ApiError, api, configured } from '@/services/api';
 import { enqueue, pending, read, remember } from '@/services/offline';
 import { useTripId } from '@/stores/selection';
 import type { Command, Operation, Outcome, Snapshot } from '@/types/adventure';
+import { defaultTrip } from './model';
 import { useOpenedAt, waitingInterval } from './polling';
 import { queueable } from './retry';
 import { useTrips } from './useTrips';
@@ -12,7 +13,7 @@ import { useTrips } from './useTrips';
 export function useActive() {
   const { query, id } = useTrips();
   const selected = useTripId(id);
-  const trip = query.data?.find(t => t.id === selected) ?? query.data?.[0];
+  const trip = query.data?.find(t => t.id === selected) ?? defaultTrip(query.data ?? []);
   return { trip, id, list: query };
 }
 

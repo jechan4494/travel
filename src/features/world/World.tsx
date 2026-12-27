@@ -31,8 +31,10 @@ import { measure, metres, type LngLat } from './motion';
 import { cityCentre, lookupPoint, searchPlaces, walkingRoute } from './network';
 import { categories, savedMatch, type Picked } from './places';
 import { knownCity } from './cities';
-import { AddedPopup, GuidePopup, PickBar, StayReminder, type Added } from './GuidePopup';
-import { guideFor, guideKey, openNights, reminderKey, type GuideStep } from './guide';
+import { AddedPopup, GuidePopup, NotSending, PickBar, StayReminder, type Added } from './GuidePopup';
+import { guideFor, guideKey, type GuideStep } from './guide';
+import { stayQuest as stayQuestOf } from './required';
+import { locationPermission } from '@/services/geo';
 import { useBack } from '@/lib/useBack';
 import { Coach } from './Coach';
 import { useConnection } from '@/stores/connection';
@@ -124,6 +126,8 @@ export default function World() {
     } catch (error) { notify('위치 설정을 바꾸지 못했어요', socialProblem(error)); }
   }, [trip, data?.me, sharingKey, state.query]);
   const lastStored = useRef(0);
+  /** Starts this phone's GPS (set below, where the GPS lives). */
+  const startGpsRef = useRef<() => void>(() => {});
   const sharingRef = useRef(sharing);
   const setSharing = useCallback((on: boolean) => {
     if (!trip) return;
@@ -138,7 +142,11 @@ export default function World() {
     confirmAction('이 여행에서 내 위치를 공유할까요?',
       `${others || '이 여행의 메이트'}에게만 보여요. 다른 여행이나 친구에게는 보이지 않아요. 앱을 다시 열어도 보이도록 마지막 위치 1곳만 저장되고, `
       + '공유를 끄거나, 여행이 끝나거나, 여행에서 나가면 바로 지워져요. 언제든 잠시 숨길 수도 있어요.',
-      () => void applySharing({ consent: true, hide_minutes: 0 }, true), '동의하고 켜기');
+      () => {
+        // Agreeing to share is agreeing to be located: without GPS nothing would be sent. Inside the tap, for iOS Safari.
+        startGpsRef.current();
+        void applySharing({ consent: true, hide_minutes: 0 }, true);
+      }, '동의하고 켜기');
   }, [trip, data, me, phase, applySharing]);
   const hide = useCallback((minutes: number) => {
     void applySharing({ hide_minutes: minutes }, minutes === 0);
@@ -388,10 +396,13 @@ export default function World() {
   const gpsLost = gps.state === 'denied' || gps.state === 'unavailable' || gps.state === 'insecure' || gps.state === 'unsupported';
   const pauseLive = live.pause;
   useEffect(() => { if (gpsLost) pauseLive(); }, [gpsLost, pauseLive]);
+  const sending = sharing && (gps.state === 'on' || gps.state === 'weak');
   // GPS asked for but the permission or the phone's location is off: say which, and open that settings screen.
   const [helpClosed, setHelpClosed] = useState(false);
   const gpsWorking = gps.state === 'on' || gps.state === 'weak' || gps.state === 'asking';
-  const startGps = () => { setHelpClosed(false); gps.start(); };
+  const gpsOffKey = 'gps-off-' + me;
+  const startGps = () => { setHelpClosed(false); remember(gpsOffKey, undefined); gps.start(); };
+  useEffect(() => { startGpsRef.current = () => { if (!gpsWorking) startGps(); }; });
   const locationProblem: LocationProblem | null = !helpClosed && (gps.state === 'denied' || gps.state === 'unavailable') ? gps.state : null;
   const gpsStart = gps.start;
   // Back from Settings: try again at once, so turning it on there is all it takes.
@@ -400,12 +411,22 @@ export default function World() {
     const sub = AppState.addEventListener('change', next => { if (next === 'active') gpsStart(); });
     return () => sub.remove();
   }, [locationProblem, gpsStart]);
+  // Sharing is a choice that lasts until I end it, so opening the app again carries on sending, unless I turned GPS off
+  // myself or the phone would have to ask first (then the map says that nothing is being sent).
+  const gpsIdle = gps.state === 'off';
+  useEffect(() => {
+    if (!sharing || !gpsIdle || read<boolean>(gpsOffKey)) return;
+    let current = true;
+    void locationPermission().then(answer => { if (current && answer === 'granted') gpsStart(true); });
+    return () => { current = false; };
+  }, [sharing, gpsIdle, gpsOffKey, gpsStart]);
   // A partner who joins while my location is on is not here unless we said so: fade them where they start.
   useEffect(() => {
     if (gpsOn) placePartners(true);
   }, [data?.members.length, gpsOn]); // eslint-disable-line react-hooks/exhaustive-deps
   const switchGps = (on: boolean) => {
     if (on) { startGps(); return; }
+    remember(gpsOffKey, true);
     gps.stop();
     live.pause();
     stage.release(myId);
@@ -420,20 +441,33 @@ export default function World() {
     void storeLocation(trip.id, fixNow.latitude, fixNow.longitude, fixNow.accuracy ?? null).catch(() => { lastStored.current = 0; });
   }, [sharing, trip, fixNow]);
 
-  // Apart: each partner stands at their last shared location (live broadcasts, when they arrive, win).
-  const apart = where === 'apart' && (data?.members.length ?? 0) > 1;
-  const spots = useMemberLocations(trip?.id, apart);
+  // Each partner who shares stands at their last shared location (live broadcasts, when they arrive, win). Only when we
+  // said we are together do they walk beside me instead. Not having answered that question must not hide them.
+  const others = (data?.members.length ?? 1) - 1;
+  const watching = !together && others > 0 && phase === 'ACTIVE';
+  const spots = useMemberLocations(trip?.id, watching, live.partners.length >= others);
+  const refetchSpots = spots.refetch;
+  const stoppedSince = live.stoppedSince;
+  const liveCount = useRef(0);
   useEffect(() => {
-    spotsRef.current = apart ? spots.data ?? [] : [];
-    if (!apart || !data) return;
+    // Someone stopped being live: ask the server at once whether they still share and where they were last.
+    if (watching && live.partners.length < liveCount.current) void refetchSpots();
+    liveCount.current = live.partners.length;
+  }, [live.partners, watching, refetchSpots]);
+  useEffect(() => {
+    const before = spotsRef.current;
+    spotsRef.current = watching ? spots.data ?? [] : [];
+    if (!watching || !data) return;
+    // They stopped sharing: no position is current any more.
+    for (const old of before) if (!spotsRef.current.some(s => s.user_id === old.user_id) && !live.partners.includes(old.user_id)) stage.lost(old.user_id);
     for (const spot of spots.data ?? []) {
       if (live.partners.includes(spot.user_id) || !stage.get(spot.user_id)) continue;
       const point: LngLat = [spot.lng, spot.lat];
-      if (isFresh(spot)) { stage.gps(spot.user_id, point); continue; }
+      if (isFresh(spot) && !stoppedSince(spot.user_id, spot.at)) { stage.gps(spot.user_id, point); continue; }
       stage.place([spot.user_id], point);
       stage.lost(spot.user_id);
     }
-  }, [apart, spots.data, live.partners, data, stage]);
+  }, [watching, spots.data, live.partners, data, stage, stoppedSince]);
 
   const partnerName = data ? data.members.filter(m => m.user_id !== me).map(m => member(data, m.user_id)).join(', ') || '메이트' : '메이트';
   /** Turn on my side of location sharing (and GPS, which it needs). */
@@ -518,6 +552,15 @@ export default function World() {
   const proposals = useProposals(trip && data ? trip.id : undefined);
   // Opening the quest book counts as seeing every quest in it: their "!" badges turn into kind badges.
   const stays = useStays(trip && data ? trip.id : undefined);
+  const required = useMemo(() => trip && stays.isSuccess && (data?.schema ?? 0) >= 4 && (phase === 'PLANNING' || phase === 'ACTIVE')
+    ? stayQuestOf(trip, stays.data) : null, [trip, stays.isSuccess, stays.data, data?.schema, phase]);
+  // Done by any of us, it is done for all: say so on every phone, once, when it happens in front of us.
+  const stayDone = useRef<{ trip: string; done: boolean } | null>(null);
+  useEffect(() => {
+    if (!required || !trip) return;
+    if (stayDone.current?.trip === trip.id && !stayDone.current.done && required.done) toast('필수 퀘스트 완료! 우리의 묵을곳을 모두 정했어요');
+    stayDone.current = { trip: trip.id, done: required.done };
+  }, [required, trip, toast]);
   const visited = useMemo(() => new Set(data ? stamps(data).filter(s => !s.simulated).map(s => s.place.id) : []), [data]);
   const quests = useMemo(() => data ? openQuests(data) : new Map<string, number>(), [data]);
   const finished = useMemo(() => data ? doneQuests(data) : new Map<string, number>(), [data]);
@@ -646,7 +689,7 @@ export default function World() {
 
   const game: Game = {
     state, ready, me, stage, center, tab, goal, live: gpsOn,
-    where, chooseWhere, sharing, setSharing, hide, phase, background, setBackground, setSaver, partners: live.partners, spots: apart ? spots.data ?? [] : [],
+    where, chooseWhere, sharing, setSharing, hide, phase, background, setBackground, setSaver, partners: live.partners, spots: watching ? spots.data ?? [] : [], heardAt: live.heardAt, sending, stayQuest: required,
     open, setTab, focus: focusOn, toast, results,
     picking, startPick, stopPick, guiding: run ? run.step === 'stay' && !!lesson && !reviewing(lesson, run) : (step === 'stay' || step === 'first') && !data?.quests.length,
     stumbled,
@@ -937,11 +980,9 @@ export default function World() {
   // One popup at a time, and only over the plain map: never over a sheet, a reward or the choosing bar.
   const asking = ready && !teaching && stays.isFetched && onMap && !picking && !added && !reward
     ? guideFor(step, { stays: (stays.data ?? []).length, quests: ready.data.quests.length }) : null;
-  const nights = ready ? openNights(ready.trip.start_date, ready.trip.end_date, stays.data ?? []) : [];
-  const hideKey = me && trip ? reminderKey(me, trip.id) : '';
-  const [hidden, setHidden] = useState<Record<string, boolean>>({});
-  const remind = !!ready && !teaching && (ready.data.schema ?? 0) >= 4 && stays.isSuccess && onMap && snap === 'peek' && !picking && !asking && !added
-    && nights.length > 0 && (phase === 'PLANNING' || phase === 'ACTIVE') && !(hidden[hideKey] ?? read<boolean>(hideKey))
+  const openCount = required ? required.nights - required.settled : 0;
+  // Sharing without GPS sends nothing: that is said on the map, not left for my mates to wonder about.
+  const silent = !!ready && !teaching && sharing && !gpsWorking && onMap && snap === 'peek' && !picking && !asking && !added
     && !(proposals.data ?? []).some(p => p.status === 'pending' && p.to_user === me);
   // The tutorial's picture of the app (guides.ts): plain values, so the same rules hold after a restart, a lost connection
   // or a mate's change arriving live.
@@ -1013,7 +1054,7 @@ export default function World() {
 
   return (
     <GameContext.Provider value={game}>
-      <View ref={anchor('world')} collapsable={false} style={{ flex: 1, backgroundColor: color.bg }}>
+      <View ref={anchor('world')} collapsable={false} style={{ flex: 1, backgroundColor: color.bg, overflow: 'hidden' }}>
         <WorldMap onReady={() => setMapDrawn(true)} stage={stage} home={home} places={places} results={draftMark ? noResults : results} active={active} plan={plan}
           selected={shownPanel.type === 'place' ? shownPanel.saved ?? null : null}
           follow={follow} onFollowChange={setFollow} onMove={setCenter} gps={gps.fix} onCharacterTap={tapCharacter}
@@ -1043,7 +1084,7 @@ export default function World() {
               + ((proposals.data ?? []).some(p => p.status === 'pending' && p.to_user === me) ? 150 : 0) } } : null} />
 
         <TopBar top={insets.top} trip={trip} heroes={heroes} level={data ? level(data.xp) : null} unread={profile.data?.unread ?? 0}
-          tracker={ready && tab === 'map' && snap !== 'full' && !picking ? <QuestTracker nearby={nearby} /> : undefined} />
+          tracker={ready && tab === 'map' && snap !== 'full' && !picking ? <QuestTracker nearby={nearby} teaching={teaching} /> : undefined} />
         {snap === 'peek' && <MapControls bottom={tabBar + PEEK + 12} follow={follow} gps={gps.state} accuracy={gps.fix?.accuracy ?? null}
           onFollow={() => {
             const next = !follow;
@@ -1054,9 +1095,8 @@ export default function World() {
           onGps={() => switchGps(!gpsOn)} onAll={(data?.members.length ?? 0) > 1 ? () => game.focusAll() : undefined} />}
         <SimControls stage={stage} top={topBar + 4} />
         {ready && snap === 'peek' && !picking && !teaching && <ProposalBanner bottom={tabBar + PEEK + 12} />}
-        {stayButton && <StayReminder nights={nights.length} none={!(stays.data ?? []).length} bottom={tabBar + PEEK + 12} />}
-        {remind && <StayReminder nights={nights.length} none={!(stays.data ?? []).length} bottom={tabBar + PEEK + 12}
-          onHide={() => { remember(hideKey, true); setHidden(prev => ({ ...prev, [hideKey]: true })); }} />}
+        {stayButton && <StayReminder nights={openCount} none={!(stays.data ?? []).length} bottom={tabBar + PEEK + 12} />}
+        {silent && <NotSending bottom={tabBar + PEEK + 12} onPress={startGps} />}
         <Toast top={topBar + 52} extra={gpsOn ? gpsNotice : ''} />
 
         {picking && root ? <PickBar kind={picking} bottom={tabBar} /> : <Sheet snap={shownSnap} onSnap={resize} bottom={tabBar} top={insets.top + 8} page={shownPanel}
@@ -1065,9 +1105,9 @@ export default function World() {
             partners={live.partners} />
         </Sheet>}
         <TabBar tab={tab} onTab={setTab} bottom={insets.bottom}
-          badge={data ? data.quests.filter(q => q.status === 'NOT_STARTED' || q.status === 'IN_PROGRESS').length : 0} />
+          badge={data ? data.quests.filter(q => q.status === 'NOT_STARTED' || q.status === 'IN_PROGRESS').length + (required && !required.done ? 1 : 0) : 0} />
         {asking === 'stay' && <GuidePopup key="stay" bottom={insets.bottom} title="이번 여행은 어디에서 묵을까요?"
-          body="여행을 마치고 돌아올 우리의 묵을곳을 정해 봐요." onClose={closeAsking} actions={[
+          body="1박 이상 여행의 필수 퀘스트예요. 여행을 마치고 돌아올 우리의 묵을곳을 정해 봐요." onClose={closeAsking} actions={[
             { label: '지도에서 선택하기', icon: 'map', run: () => startPick('stay') },
             { label: '장소 검색하기', icon: 'search', tone: 'mint', run: () => startPick('stay', true) },
             { label: '나중에 정하기', run: () => setStep('first') },

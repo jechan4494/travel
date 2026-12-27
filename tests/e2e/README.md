@@ -59,3 +59,9 @@ points at with `ref={anchor('name')}`. It appears in settings by itself.
 
 On Windows, PostgreSQL reads ~600 time zone files for each new trip (0.7 s idle, over the API's 8 s limit on a busy machine, seen
 as a 502). In the test database only, let `trip_guard()` read a copy of `pg_timezone_names` kept in a table.
+
+`flow/pair.mjs` puts two people on one trip and measures how soon what one does shows on the other's untouched screen:
+`RUN=sync` (quests, places, 묵을곳, plan, notes, members, simultaneous changes), `RUN=gps` (live location, relaunch, lost network,
+background, sharing off), `RUN=net` (offline, background, expired login, another trip) and `RUN=keys` (every text field with a
+simulated on-screen keyboard and Hangul composition). `SMALL=1` uses a 320 × 568 phone. The keyboard is the browser's
+`visualViewport` made smaller, so real iOS and Android keyboards still have to be checked by hand.

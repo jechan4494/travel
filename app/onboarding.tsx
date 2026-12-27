@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { KeyboardRoom } from '@/lib/keyboard';
 import { Text, TextInput } from '@/components/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/Icon';
@@ -72,7 +73,7 @@ export default function Onboarding() {
   ][step]!;
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: color.bg }}>
+    <KeyboardRoom style={{ backgroundColor: color.bg }}><View style={{ flex: 1 }}>
       <View style={{ paddingTop: insets.top + spacing.md, paddingHorizontal: spacing.lg, gap: spacing.sm }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           {step > 0 && <Pressable accessibilityRole="button" accessibilityLabel="이전 단계" onPress={() => setStep(step - 1)} hitSlop={8}>
@@ -141,7 +142,7 @@ export default function Onboarding() {
           <Text style={{ color: color.onPrimary, ...type.heading }}>{busy ? '저장 중…' : next.label}</Text>
         </Pressable>
       </View>
-    </KeyboardAvoidingView>
+    </View></KeyboardRoom>
   );
 }
 

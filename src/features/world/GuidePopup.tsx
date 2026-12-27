@@ -96,6 +96,22 @@ export function StayReminder({ nights, none, bottom, onHide }: { nights: number;
   </Animated.View>;
 }
 
+/** I agreed to share, but this phone is not reading its position, so mates see nothing new. */
+export function NotSending({ bottom, onPress }: { bottom: number; onPress: () => void }) {
+  return <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)} style={{ position: 'absolute', left: 12, right: 76, bottom,
+    alignItems: 'flex-start' }}>
+    <Press label="위치 공유 이어서 보내기" scaleTo={0.96} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48,
+      paddingLeft: 10, paddingRight: 14, paddingVertical: 6, backgroundColor: color.surface, borderRadius: radius.md, ...shadow.float }}>
+      <View style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: '#D9694A', alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name="locate" size={16} color="#FFFFFF" active /></View>
+      <View style={{ flexShrink: 1 }}>
+        <Text style={{ color: color.text, fontSize: 13, fontWeight: '800' }}>내 위치를 보내지 않고 있어요</Text>
+        <Text style={{ color: color.muted, fontSize: 12, fontWeight: '700' }}>눌러서 GPS 켜기</Text>
+      </View>
+    </Press>
+  </Animated.View>;
+}
+
 export type Added = { id: string; name: string };
 /** "새로운 퀘스트가 등록됐어요!" with what to do next; the map behind has not moved. */
 export function AddedPopup({ added, bottom, onClose }: { added: Added; bottom: number; onClose: () => void }) {

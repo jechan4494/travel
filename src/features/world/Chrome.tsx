@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Text, TextInput } from '@/components/Text';
+import { useKeyboard } from '@/lib/keyboard';
 import { Icon } from '@/components/Icon';
 import { anchor } from '@/features/tutorial/anchors';
 import { tripDay } from '@/features/trips/model';
@@ -100,6 +101,7 @@ export function TopBar({ top, trip, heroes, level, unread, tracker }: { top: num
 
 /** A small "장소 검색" button that opens into a field, so the map keeps its space until someone searches. */
 function SearchField({ beside }: { beside?: ReactNode }) {
+  useEffect(() => () => useKeyboard.setState({ outside: false }), []);
   const game = useGame();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
@@ -135,7 +137,8 @@ function SearchField({ beside }: { beside?: ReactNode }) {
       borderRadius: radius.md, minHeight: touch + 2, paddingLeft: 12, paddingRight: 4, gap: 8, ...shadow.float }}>
       <Icon name="search" size={20} color={color.muted} />
       <TextInput value={text} onChangeText={setText} onSubmitEditing={run} returnKeyType="search" maxLength={100} autoFocus
-        onBlur={() => { if (!text) setOpen(false); }}
+        onFocus={() => useKeyboard.setState({ outside: true })}
+        onBlur={() => { useKeyboard.setState({ outside: false }); if (!text) setOpen(false); }}
         placeholder="장소 검색 · 도톤보리, 라멘…" placeholderTextColor={color.faint} accessibilityLabel="장소 검색"
         autoCorrect={false} style={{ flex: 1, color: color.text, fontSize: 16, paddingVertical: 10, minWidth: 0 }} />
       {busy ? <ActivityIndicator color={color.primary} style={{ width: 40 }} />

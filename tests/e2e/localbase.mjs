@@ -387,7 +387,7 @@ function realtime(server) {
     wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, url.searchParams.get('vsn') ?? '1.0.0'));
   });
   wss.on('connection', (ws, vsn) => {
-    const conn = { ws, vsn, channels: new Map(), claims: { role: 'anon' } };
+    const conn = { ws, vsn, channels: new Map() };
     sockets.add(conn);
     const out = (topic, event, payload, ref = null, joinRef = null) => {
       if (ws.readyState !== 1) return;
@@ -414,26 +414,29 @@ function realtime(server) {
       const { topic, event, payload, ref } = msg;
       if (topic === 'phoenix' && event === 'heartbeat') return out('phoenix', 'phx_reply', { status: 'ok', response: {} }, ref);
       if (event === 'access_token') {
-        try { conn.claims = (await jwtVerify(payload.access_token, secret, { audience: 'authenticated' })).payload; } catch { /* keep */ }
+        // Each channel has its own identity, as in Supabase: a new token counts only for the topic it was sent on.
+        const ch = conn.channels.get(topic);
+        try { if (ch) ch.claims = (await jwtVerify(payload.access_token, secret, { audience: 'authenticated' })).payload; } catch { /* keep */ }
         return;
       }
       if (event === 'phx_join') {
+        let claims = { role: 'anon' };
         if (payload.access_token) {
-          try { conn.claims = (await jwtVerify(payload.access_token, secret, { audience: 'authenticated' })).payload; }
+          try { claims = (await jwtVerify(payload.access_token, secret, { audience: 'authenticated' })).payload; }
           catch { return out(topic, 'phx_reply', { status: 'error', response: { reason: 'Invalid JWT' } }, ref, msg.join_ref); }
         }
         const config = payload.config ?? {};
         const sub = topic.replace(/^realtime:/, '');
         if (config.private) {
-          const ok = await canJoin(conn.claims, sub, false);
+          const ok = await canJoin(claims, sub, false);
           if (!ok) {
-            log('realtime join refused', sub, conn.claims.sub ?? 'anon');
+            log('realtime join refused', sub, claims.sub ?? 'anon');
             return out(topic, 'phx_reply', { status: 'error', response: { reason: 'Unauthorized: You do not have permissions to read from this Channel topic: ' + sub } }, ref, msg.join_ref);
           }
         }
         const changes = (config.postgres_changes ?? []).map((c, i) => ({ ...c, id: 1000 + i }));
-        log('ws join ok', sub, conn.claims.sub ?? 'anon');
-        conn.channels.set(topic, { joinRef: msg.join_ref, config, changes, private: !!config.private, sub, self: !!config.broadcast?.self });
+        log('ws join ok', sub, claims.sub ?? 'anon');
+        conn.channels.set(topic, { claims, joinRef: msg.join_ref, config, changes, private: !!config.private, sub, self: !!config.broadcast?.self });
         out(topic, 'phx_reply', { status: 'ok', response: { postgres_changes: changes.map(c => ({ id: c.id, event: c.event, schema: c.schema, table: c.table, filter: c.filter })) } }, ref, msg.join_ref);
         if (changes.length) out(topic, 'system', { status: 'ok', message: 'Subscribed to PostgreSQL', extension: 'postgres_changes', channel: sub }, null, msg.join_ref);
         return;
@@ -441,9 +444,9 @@ function realtime(server) {
       if (event === 'phx_leave') { conn.channels.delete(topic); return out(topic, 'phx_reply', { status: 'ok', response: {} }, ref, msg.join_ref); }
       if (event === 'broadcast') {
         const ch = conn.channels.get(topic);
-        log('ws broadcast', topic, payload?.event, ch ? 'joined' : 'NOT JOINED', conn.claims.sub ?? 'anon');
+        log('ws broadcast', topic, payload?.event, ch ? 'joined' : 'NOT JOINED', ch?.claims.sub ?? 'anon');
         if (!ch) return;
-        if (ch.private && !(await canJoin(conn.claims, ch.sub, true))) return out(topic, 'phx_reply', { status: 'error', response: { reason: 'Unauthorized' } }, ref, msg.join_ref);
+        if (ch.private && !(await canJoin(ch.claims, ch.sub, true))) return out(topic, 'phx_reply', { status: 'error', response: { reason: 'Unauthorized' } }, ref, msg.join_ref);
         for (const other of sockets) {
           const och = other.channels.get(topic);
           if (!och || (other === conn && !ch.self)) continue;
@@ -469,7 +472,7 @@ async function listenChanges() {
           if (want.schema !== 'public' || want.table !== ev.table) continue;
           if (want.event !== '*' && want.event !== ev.type) continue;
           if (!matchFilter(want.filter, row)) continue;
-          if (ev.type !== 'DELETE' && !(await rowVisible(conn.claims, ev.table, ev.new))) continue;
+          if (ev.type !== 'DELETE' && !(await rowVisible(ch.claims, ev.table, ev.new))) continue;
           conn.out(topic, 'postgres_changes', { ids: [want.id], data: {
             schema: 'public', table: ev.table, type: ev.type, commit_timestamp: new Date().toISOString(), errors: null,
             record: ev.new ?? {}, old_record: ev.type === 'INSERT' ? {} : (ev.old ?? {}), columns: [] } }, null, ch.joinRef);

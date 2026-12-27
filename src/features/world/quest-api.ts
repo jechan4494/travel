@@ -36,6 +36,8 @@ export const cancelProposal = (id: string) => api('/proposals/' + id, { method: 
 export function useStays(trip: string | undefined) {
   return useQuery({
     queryKey: ['stays', trip], enabled: !!trip && configured, retry, staleTime: 15000,
+    // Realtime refreshes this at once; polling is the fallback, as for the rest of the trip.
+    refetchInterval: 30000,
     queryFn: async ({ signal }) => {
       try { return await api<Stay[]>('/trips/' + trip + '/stays', { signal }); }
       catch (error) { if (missing(error)) return [] as Stay[]; throw error; }
