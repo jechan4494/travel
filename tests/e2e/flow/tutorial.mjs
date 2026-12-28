@@ -43,7 +43,7 @@ async function icon(cls) {
 const anywhere = ['restaurant', 'cafe', 'fast_food', 'shop', 'attraction', 'bar', 'grocery', 'clothing_store'];
 const reopen = async () => { await a.page.goto('about:blank'); await a.page.goto(t.BASE + '/'); await sees(a, '오사카', 25000); await t.sleep(3000); };
 const settings = async () => { await a.page.goto(t.BASE + '/settings'); await sees(a, '도움말', 25000); };
-const only = async () => { const s = await t.text(a); return !/이번 여행은 어디에서 묵을까요|이제 어디로 떠나볼까요|새로운 퀘스트가 등록됐어요/.test(s); };
+const only = async () => { const s = await t.text(a); return !/이번 여행은 어디에서 묵을까요|이제 어디로 떠나볼까요|새로운 퀘스트가 등록됐어요/.test(s) && !await a.page.locator('[data-testid=guide-popup]').count(); };
 const trip = (name, start = '2027-01-16', end = '2027-01-17') => t.makeTrip(a, { name, start, end });
 const placeByTap = async () => { const p = await icon(anywhere); return p; };
 try {
@@ -79,15 +79,15 @@ try {
     check(!(await snapshot()).me?.sharing, '위치 공유가 저절로 켜지지 않음'); await tap(a, '다음'); await lit('마이'); await tap(a, '마이'); check(await says('꾸밀 수 있어'), '캐릭터 안내'); await t.sleep(900); await shot(a, '8-캐릭터');
     await tap(a, '다음'); check(await sees(a, '이제 여행을 떠날 준비가 끝났어!'), '마무리 문구'); await t.sleep(600); await shot(a, '9-끝'); await tap(a, '좋아, 출발!');
     check((await book()).runs.basics.status === 'done', '완료 상태 저장'); await reopen(); check(!(await box('coach')) && await only(), '재실행해도 반복 없음');
-    await trip('오사카 두 번째', '2027-02-10', '2027-02-11'); check(await sees(a, '이번 여행은 어디에서 묵을까요?', 25000), '두 번째 여행은 기존 안내만'); check(!(await box('coach')), '두 번째 여행에 튜토리얼 없음');
+    await trip('오사카 두 번째', '2027-02-10', '2027-02-11'); check(await sees(a, '묵을곳 정하기', 25000), '두 번째 여행은 기존 안내만'); check(!(await box('coach')), '두 번째 여행에 튜토리얼 없음');
   }
   if (run === 'day') {
     const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
     await trip('오사카 당일', today, today); check(await says('여행 지도야', 30000), '작은 화면(320×568)에서 시작'); check(/1\/7/.test(await bubble()), '당일치기는 7단계(묵을곳 없음)', await bubble());
     await shot(a, '작은화면-1'); await tap(a, '다음'); check(await says('가보고 싶은 장소'), '묵을곳을 건너뛰고 장소로'); await lit('장소 검색 열기'); await shot(a, '작은화면-장소');
-    await tap(a, '장소 검색 열기'); await t.type(a, '장소 검색', '도톤보리'); await tap(a, '검색', { after: 2500 }); check(await says('목록에서 골라', 30000), '검색으로 장소 찾기'); await shot(a, '작은화면-검색');
+    await tap(a, '장소 검색 열기'); await t.type(a, '장소 이름', '도톤보리'); await tap(a, '검색', { after: 2500 }); check(await says('목록에서 골라', 30000), '검색으로 장소 찾기'); await shot(a, '작은화면-검색');
     await a.page.locator('[aria-label*="도톤보리"], [aria-label*="道頓堀"], [aria-label*="Dotonbori"]').filter({ visible: true }).last().tap(); check(await says('여기가자'), '검색 결과 선택 → 4단계'); await lit('여기가자!'); await shot(a, '작은화면-여기가자');
-    await tap(a, '여기가자!', { after: 1500 }); await lit('첫 퀘스트를 만들어요', '검색창이 열려 있어도 첫 퀘스트 카드', false); await shot(a, '작은화면-퀘스트'); await tap(a, '첫 퀘스트를 만들어요', { exact: false }); await tap(a, '장소 없이 만들기'); await t.sleep(900); await shot(a, '작은화면-작성');
+    await tap(a, '여기가자!', { after: 1500 }); await lit('첫 퀘스트 만들기'); await shot(a, '작은화면-퀘스트'); await tap(a, '첫 퀘스트 만들기'); await tap(a, '장소 없이 만들기'); await t.sleep(900); await shot(a, '작은화면-작성');
     check(/퀘스트 만들기/.test(await bubble()), '가려진 버튼은 위치를 말로 안내', await bubble()); await t.type(a, '퀘스트 이름', '야경 보기'); await a.page.evaluate(() => document.activeElement?.blur()); await tap(a, '퀘스트 만들기', { after: 400 });
     check(await says('연습용이니까'), '퀘스트 저장 → 완료 연습'); await t.sleep(500); await shot(a, '작은화면-연습');
     const p = await box('coach-practice'), b = await box('coach-bubble'); check(p.y >= 0 && b.b <= 568 && p.b <= b.y, '작은 화면에 연습 카드와 말풍선이 모두 들어감', JSON.stringify([p, b]));
@@ -105,10 +105,10 @@ try {
     await reopen(); check(!(await box('coach')) && await only(), '종료 후 재실행: 다시 뜨지 않음');
     await settings(); await a.page.getByText('도움말').scrollIntoViewIfNeeded(); await shot(a, '설정'); await tap(a, '앱 사용법 이어서 보기', { after: 1500 }); check(await says('3/8', 20000), '설정에서 이어서 보기'); await tap(a, '앱 사용법 그만 보기');
     await settings(); await tap(a, '앱 사용법 다시 보기', { after: 1500 }); check(await says('1/8', 20000), '설정에서 처음부터 다시 보기'); await tap(a, '다음'); check(await says('2/8'), '다시 보기: 저장을 강요하지 않고 다음'); await lit('묵을곳 정하기'); await tap(a, '앱 사용법 그만 보기');
-    await trip('오사카 새 여행', '2027-02-10', '2027-02-11'); check(await sees(a, '이번 여행은 어디에서 묵을까요?', 25000) && !(await box('coach')), '종료한 사람의 새 여행에 자동 실행 없음'); await tap(a, '나중에 정하기'); await tap(a, '지도 둘러보기');
+    await trip('오사카 새 여행', '2027-02-10', '2027-02-11'); check(await sees(a, '묵을곳 정하기', 25000) && !(await box('coach')), '종료한 사람의 새 여행에 자동 실행 없음'); await tap(a, '나중에');
     // Someone who used the app before the tutorial existed: trips of their own, nothing stored about it.
     await a.page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.includes('tutorial-')) localStorage.removeItem(k); }); await reopen(); check(!(await box('coach')), '기존 사용자: 앱을 열어도 튜토리얼 없음');
-    await trip('오사카 기존 사용자', '2027-03-10', '2027-03-11'); await sees(a, '이번 여행은 어디에서 묵을까요?', 25000); check(!(await box('coach')), '기존 사용자: 새 여행에도 자동 실행 없음');
+    await trip('오사카 기존 사용자', '2027-03-10', '2027-03-11'); await sees(a, '묵을곳 정하기', 25000); check(!(await box('coach')), '기존 사용자: 새 여행에도 자동 실행 없음');
   }
   if (run === 'trouble') {
     // The map's tiles and style never arrive at first.

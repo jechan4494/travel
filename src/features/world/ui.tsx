@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, Keyboard, StyleSheet, View, type ScrollViewInstance, type ViewInstance, type TextInputProps,
   type ViewStyle } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { create } from 'zustand';
 import { Text, TextInput } from '@/components/Text';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming }
@@ -65,14 +66,14 @@ export function Btn({ label, onPress, tone = 'pink', disabled, small, grow, icon
   const t = tones[tone];
   return (
     <View style={{ flexGrow: grow ? 1 : 0, flexBasis: grow ? 0 : 'auto', opacity: disabled ? 0.42 : 1 }}>
-      <Press label={label} disabled={disabled} onPress={onPress} hitSlop={small ? 6 : 0}
+      <Press label={label} disabled={disabled} onPress={onPress}
         style={{ backgroundColor: t.bg, borderRadius: small ? radius.sm + 2 : radius.md,
-          minHeight: small ? 38 : touch + 6, paddingHorizontal: small ? spacing.md : spacing.lg,
+          minHeight: small ? touch : touch + 8, paddingHorizontal: small ? spacing.md : spacing.lg,
           // A low "lip" under the filled buttons makes them read as pressable game buttons without a shadow.
           borderBottomWidth: t.edge && !small ? 3 : 0, borderBottomColor: t.edge,
           flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs }}>
-        {icon && <Icon name={icon} color={t.fg} size={small ? 16 : 19} />}
-        <Text numberOfLines={1} style={{ color: t.fg, fontSize: small ? 13 : 15, fontWeight: '700', letterSpacing: -0.2 }}>{label}</Text>
+        {icon && <Icon name={icon} color={t.fg} size={small ? 17 : 19} />}
+        <Text numberOfLines={1} style={{ flexShrink: 1, color: t.fg, fontSize: small ? 14 : 16, fontWeight: '700', letterSpacing: -0.2 }}>{label}</Text>
       </Press>
     </View>
   );
@@ -85,7 +86,7 @@ export function MapButton({ icon, label, onPress, active, badge }: {
   return (
     <View>
       <Press label={label} selected={!!active} onPress={onPress} scaleTo={0.9}
-        style={{ width: touch + 2, height: touch + 2, borderRadius: radius.md + 2, alignItems: 'center', justifyContent: 'center',
+        style={{ width: touch + 4, height: touch + 4, borderRadius: radius.md + 2, alignItems: 'center', justifyContent: 'center',
           backgroundColor: active ? color.primary : color.surface, ...shadow.float }}>
         <Icon name={icon} color={active ? color.onPrimary : color.text} size={22} active={active} />
       </Press>
@@ -95,22 +96,16 @@ export function MapButton({ icon, label, onPress, active, badge }: {
   );
 }
 
-/** Kept for older call sites; renders a MapButton. */
-export function Fab({ label, onPress, active, icon = 'sparkle' }: { emoji?: string; label: string; onPress: () => void;
-  active?: boolean; badge?: number; icon?: string }) {
-  return <MapButton icon={icon} label={label} onPress={onPress} active={active} />;
-}
-
 export function Chip({ label, active, onPress, icon, tone }: { label: string; active?: boolean; onPress: () => void;
   icon?: string; tone?: Tone }) {
   const on = tone === 'butter' ? color.accent : color.text;
   const fg = active && tone !== 'butter' ? '#FFFFFF' : active ? color.text : color.muted;
   return (
     <Press label={label} selected={!!active} onPress={onPress} hitSlop={4} scaleTo={0.94}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 36,
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: touch - 2,
         backgroundColor: active ? on : color.sunken, borderRadius: radius.sm + 2, paddingHorizontal: spacing.md }}>
       {icon && <Icon name={icon} size={15} color={active ? fg : color.text} />}
-      <Text numberOfLines={1} style={{ color: active ? fg : color.text, fontSize: 13, fontWeight: active ? '700' : '600' }}>
+      <Text numberOfLines={1} style={{ color: active ? fg : color.text, fontSize: 14, fontWeight: active ? '700' : '600' }}>
         {label}</Text>
     </Press>
   );
@@ -153,9 +148,9 @@ export function Segments<T extends string>({ value, options, onChange }: {
       borderRadius: radius.sm, backgroundColor: color.surface, ...shadow.card }, thumb]} />}
     {options.map(o => (
       <Pressable key={o.id} accessibilityRole="tab" accessibilityState={{ selected: o.id === value }} onPress={() => { tick(); onChange(o.id); }}
-        style={{ flex: 1, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm,
+        style={{ flex: 1, minHeight: touch - 2, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm,
           backgroundColor: each ? 'transparent' : o.id === value ? color.surface : 'transparent' }}>
-        <Text style={{ fontSize: 13, fontWeight: o.id === value ? '700' : '600', color: o.id === value ? color.text : color.muted }}>{o.label}</Text>
+        <Text style={{ fontSize: 14, fontWeight: o.id === value ? '700' : '600', color: o.id === value ? color.text : color.muted }}>{o.label}</Text>
       </Pressable>
     ))}
   </View>;
@@ -256,8 +251,59 @@ export function Empty({ icon = 'sparkle', title, hint, action }: { icon?: string
   </View>;
 }
 
+/** Options that are rarely needed stay folded, one tap away: the same row everywhere. */
+export function Fold({ title, hint, open: initial = false, children }: { title: string; hint?: string; open?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(initial);
+  return <View style={{ gap: spacing.md }}>
+    <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded: open }} onPress={() => { tick(); setOpen(!open); }}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: touch + 4 }}>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: color.text, ...type.heading, fontSize: 15 }}>{title}</Text>
+        {!!hint && !open && <Text numberOfLines={1} style={{ color: color.muted, ...type.caption }}>{hint}</Text>}
+      </View>
+      <Icon name={open ? 'up' : 'down'} size={18} color={color.muted} />
+    </Pressable>
+    {open && children}
+  </View>;
+}
+
+/** A time typed as digits: the number pad has no colon, so it is put in ("930" is 09:30). */
+export function Clock({ label, value, onChange }: { label: string; value: string; onChange: (time: string) => void }) {
+  return <Input label={label} value={value} keyboardType="number-pad" maxLength={5} placeholder="18:30" onChangeText={text => {
+    let digits = text.replace(/\D/g, '').slice(0, 4);
+    if (digits && digits[0]! > '2') digits = ('0' + digits).slice(0, 4);
+    // Deleting the colon deletes the digit before it, instead of putting the colon back for ever.
+    onChange(digits.length > 2 ? digits.slice(0, 2) + ':' + digits.slice(2) : digits);
+  }} />;
+}
+
+/** A row that leads somewhere: icon, words, and what it holds. */
+export function Item({ icon, title, hint, onPress, tint = color.primarySoft, ink = color.primaryInk, right }: { icon: string; title: string; hint?: string;
+  onPress: () => void; tint?: string; ink?: string; right?: ReactNode }) {
+  return <Press label={title} onPress={onPress} scaleTo={0.98} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56 }}>
+    <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: tint, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name={icon} size={20} color={ink} active /></View>
+    <View style={{ flex: 1, minWidth: 0 }}>
+      <Text numberOfLines={1} style={{ color: color.text, ...type.body, fontWeight: '700' }}>{title}</Text>
+      {!!hint && <Text numberOfLines={1} style={{ color: color.muted, ...type.caption }}>{hint}</Text>}
+    </View>
+    {right ?? <Icon name="chevron" size={16} color={color.muted} />}
+  </Press>;
+}
+
 export type Snap = 'peek' | 'half' | 'full';
-export const PEEK = 150;
+export const PEEK = 164;
+
+const FooterSlot = createContext<(node: ReactNode) => void>(() => {});
+/** How much of the sheet's bottom its fixed button takes, so notices appear above it. */
+export const useFooterHeight = create<{ height: number }>()(() => ({ height: 0 }));
+/** A panel's main button, fixed at the sheet's bottom edge and above the keyboard: never below the fold. */
+export function Footer({ children }: { children: ReactNode }) {
+  const put = useContext(FooterSlot);
+  useLayoutEffect(() => { put(children); });
+  useLayoutEffect(() => () => put(null), [put]);
+  return null;
+}
 
 /**
  * Bottom sheet over the map. The drag runs on the UI thread (Gesture Handler +
@@ -288,6 +334,9 @@ export function Sheet({ snap, onSnap, header, children, bottom = 0, top = 0, pag
     sheetScroll.by = by;
     return () => { if (sheetScroll.by === by) sheetScroll.by = null; };
   }, []);
+  const [footer, setFooter] = useState<ReactNode>(null);
+  const fixed = snap === 'peek' ? null : footer;
+  useEffect(() => { if (!fixed) useFooterHeight.setState({ height: 0 }); }, [fixed]);
   const reduced = useReducedMotion();
   const heights = useMemo(() => {
     return sheetHeights(height - bottom, top, lift, PEEK);
@@ -327,16 +376,21 @@ export function Sheet({ snap, onSnap, header, children, bottom = 0, top = 0, pag
             style={{ alignItems: 'center', justifyContent: 'center', height: 24 }}>
             <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: color.lineStrong }} />
           </Pressable>
-          {header}
+          {/* On a small phone the keyboard leaves room for the field and its button, not for a title as well. */}
+          {lift > 0 && target < 300 ? null : header}
         </View>
       </GestureDetector>
       <View ref={anchor('sheet')} collapsable={false} style={{ flex: 1 }}><View ref={area} collapsable={false} style={{ flex: 1 }}>
       <ScrollView ref={scroller} onScroll={e => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} keyboardShouldPersistTaps="handled" // In a browser "on-drag" means any scroll, also the one that brings the field into view: it closed the keyboard mid-word.
         keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
-        contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xs, gap: spacing.lg, paddingBottom: 40 }}>
-        {children}
+        contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xs, gap: spacing.lg, paddingBottom: fixed ? spacing.lg : 40 }}>
+        <FooterSlot.Provider value={setFooter}>{children}</FooterSlot.Provider>
       </ScrollView>
-      </View></View>
+      </View>
+      {fixed && <View testID="sheet-footer" onLayout={e => useFooterHeight.setState({ height: e.nativeEvent.layout.height })}
+        style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.sm + 2, borderTopWidth: 1, borderTopColor: color.line,
+          backgroundColor: color.bg, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>{fixed}</View>}
+      </View>
     </Animated.View>
   );
 }

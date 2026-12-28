@@ -11,6 +11,8 @@ import type { BackgroundState } from './background-policy';
 import type { Spot } from './locations';
 import type { Draft, Proposal } from './quest-api';
 import type { Stay } from './stays';
+import type { LocationFix, MyLocation } from './location-state';
+import type { PrepId, PrepStep } from './prepare';
 
 export type Tab = 'map' | 'trip' | 'quests' | 'friends' | 'me';
 export const tabs: { id: Tab; label: string; icon: 'map' | 'itinerary' | 'flag' | 'friends' | 'user' }[] = [
@@ -34,6 +36,10 @@ export type Panel =
       proof?: 'photo' | 'record' }
   | { type: 'memories' }
   | { type: 'us' }
+  /** Where my position goes, and where my mates are. */
+  | { type: 'location' }
+  /** Inviting mates, and answering those who ask to join. */
+  | { type: 'invite' }
   | { type: 'dex' }
   | { type: 'wishes' }
   | { type: 'trip' }
@@ -48,7 +54,7 @@ export type Panel =
   /** Finishing a quest the quick way, fitted to its kind. */
   | { type: 'quest-done'; id: string }
   /** Choosing or editing a 묵을곳 (place to stay). */
-  | { type: 'stay'; saved?: string; picked?: Picked & { address?: string } }
+  | { type: 'stay'; saved?: string; /** The 묵을곳 whose quests to start with. */ quests?: string; picked?: Picked & { address?: string } }
   /** "일정에 추가": a day and a time for a saved place. */
   | { type: 'schedule'; saved: string }
   /** "오늘의 모험을 마칠까요?" */
@@ -120,10 +126,12 @@ export type Game = {
   arrive: (saved: string, simulated: boolean) => Promise<boolean>;
   /** fresh: re-read the snapshot first (right after uploading the proof photo). */
   complete: (quest: Quest, fresh?: boolean, quick?: boolean) => Promise<void>;
+  /** Deletes a quest, with an undo while nobody has begun it. */
+  removeQuest: (quest: Quest) => Promise<void>;
   setStatus: (quest: Quest, status: Quest['status']) => Promise<void>;
   clearGoal: () => void;
   celebrate: (reward: Reward) => void;
-  toast: (message: string) => void;
+  toast: (message: string, action?: ToastAction) => void;
   savedPlace: (id: string | null | undefined) => Saved | undefined;
   /** The quest the tracker follows (pinned, else the first in order) and the pinned one, if any. */
   tracked: string | null;
@@ -145,13 +153,21 @@ export type Game = {
   picking: 'stay' | 'quest' | null;
   startPick: (kind: 'stay' | 'quest', search?: boolean) => void;
   stopPick: () => void;
-  /** A new trip's guide is still running (so saving the 묵을곳 leads on to the first quest). */
-  guiding: boolean;
+  /** Getting ready: every step, and the one to offer now (null when there is nothing left to ask). */
+  prep: PrepStep[];
+  prepNow: PrepStep | null;
+  prepare: (id: PrepId) => void;
+  postpone: (id: PrepId) => void;
+  /** The tutorial is on screen. */
+  teaching: boolean;
+  /** Where my position goes now, and the way to put it right. */
+  location: MyLocation;
+  fixLocation: (what: LocationFix) => void;
   /** A save or a search outside `act` failed: the tutorial offers to try again or go on. */
   stumbled: () => void;
-  /** After a 묵을곳 is saved in the guide: back to the map, then the first quest is offered. */
+  /** After a 묵을곳 is saved: back to the map, where the next step waits. */
   stayAdded: (point: LngLat | null) => void;
-  /** After a quest is registered: the map stays where it is and asks what next. */
+  /** After a quest is registered: the map stays where it is, and one more is a tap away. */
   questAdded: (id: string, name: string) => void;
   /** Close the open sheet one step: to the place it was opened from, else the tab's own page. */
   back: () => void;
@@ -169,15 +185,23 @@ export function useGame() {
 }
 
 /** Celebration overlay queue (level up, achievement, quest clear). A store so effects can post. */
+/** Two celebrations at one moment (a quest, and the badge or level it brought) are one card: the quest leads, the rest are lines on it. */
+export function joinRewards(now: Reward, next: Reward): Reward {
+  const extra = (r: Reward) => r.kind === 'badge' || r.kind === 'level';
+  if (!extra(now) && !extra(next)) return next;
+  const [lead, rest] = extra(now) && !extra(next) ? [next, now] : [now, next];
+  return { ...lead, levelUp: lead.levelUp || rest.levelUp, lines: [...new Set([...lead.lines, ...(rest.kind === 'badge' ? rest.lines.map(l => '배지 · ' + l) : rest.lines)])] };
+}
 export const useReward = create<{ reward: Reward | null; show: (reward: Reward) => void; clear: () => void }>(set => ({
   reward: null,
-  show: reward => set({ reward }),
+  show: next => set(({ reward: now }) => ({ reward: now ? joinRewards(now, next) : next })),
   clear: () => set({ reward: null }),
 }));
 
 /** Short on-map notices. A store (not component state) so effects and async code can post them. */
-export const useToast = create<{ message: string; at: number; show: (message: string) => void; clear: () => void }>(set => ({
+export type ToastAction = { label: string; run: () => void };
+export const useToast = create<{ message: string; at: number; action?: ToastAction; show: (message: string, action?: ToastAction) => void; clear: () => void }>(set => ({
   message: '', at: 0,
-  show: message => set({ message, at: Date.now() }),
-  clear: () => set({ message: '' }),
+  show: (message, action) => set({ message, action, at: Date.now() }),
+  clear: () => set({ message: '', action: undefined }),
 }));

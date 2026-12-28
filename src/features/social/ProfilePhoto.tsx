@@ -42,7 +42,7 @@ export function ProfilePhoto() {
       <Text style={{ color: color.muted, ...type.caption }}>프로필 사진 (선택) · 친구와 같은 여행 멤버에게만 보여요</Text>
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
         <Pressable accessibilityRole="button" disabled={busy} onPress={() => void pick()}
-          style={{ paddingHorizontal: 14, height: 38, borderRadius: radius.pill, backgroundColor: color.primary, justifyContent: 'center',
+          style={{ paddingHorizontal: 14, height: 44, borderRadius: radius.pill, backgroundColor: color.primary, justifyContent: 'center',
             opacity: busy ? 0.5 : 1 }}>
           <Text style={{ color: color.onPrimary, fontWeight: '800' }}>{busy ? '올리는 중…' : path ? '사진 변경' : '사진 선택'}</Text>
         </Pressable>
@@ -53,7 +53,7 @@ export function ProfilePhoto() {
             catch (error) { notify('지우지 못했어요', socialProblem(error)); }
             finally { setBusy(false); }
           })(), '삭제')}
-          style={{ paddingHorizontal: 14, height: 38, borderRadius: radius.pill, borderWidth: 1, borderColor: color.lineStrong,
+          style={{ paddingHorizontal: 14, height: 44, borderRadius: radius.pill, borderWidth: 1, borderColor: color.lineStrong,
             justifyContent: 'center', opacity: busy ? 0.5 : 1 }}>
           <Text style={{ color: color.text, fontWeight: '800' }}>삭제</Text>
         </Pressable>}

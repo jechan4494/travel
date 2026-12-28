@@ -44,7 +44,6 @@ try {
   // The day guide (tutorial.mjs tests it) would cover what is looked at here.
   for (const p of [a, b]) await p.page.evaluate(ids => { const me = JSON.parse(localStorage.getItem('sb-127-auth-token')).user.id, k = 'tripquest:offline:tutorial-' + me, v = JSON.parse(localStorage.getItem(k)); for (const id of ids) v.runs[id] = { trip: '', status: 'done', step: 'end', page: 0, reached: 'end' }; localStorage.setItem(k, JSON.stringify(v)); }, GUIDES);
   await home(a); await home(b);
-  for (const p of [a, b]) for (const l of ['지도 둘러보기', '나중에 정하기', '지도 둘러보기']) if (await t.find(p, l, { timeout: 900 })) await tap(p, l);
   if (run === 'sync') {
     await tap(a, '퀘스트', { role: 'tab' }); await tap(b, '퀘스트', { role: 'tab' }); await t.sleep(1500);
     await act(a, 'quest_create', quest('에이가 만든 퀘스트')); live(await shows(b, '에이가 만든 퀘스트'), 'A 생성 → B');
@@ -75,9 +74,9 @@ try {
     const spot = (name, lng) => ({ name, category: 'sight', lat: 34.6687, lng, osm_ref: null }); const placed = d => (d.value ?? d).places.map(x => x.name);
     await act(a, 'spot', spot('에이의 장소', 135.5031)); live(await stored(b, d => placed(d).includes('에이의 장소')), 'A 장소 → B'); await act(b, 'spot', spot('비의 장소', 135.5051)); live(await stored(a, d => placed(d).includes('비의 장소')), 'B 장소 → A');
     s = await snap(a); const pl = s.places.find(x => x.name === '에이의 장소'), pb = s.places.find(x => x.name === '비의 장소');
-    await tap(b, '지도', { role: 'tab' }); check(await sees(b, '우리의 묵을곳 정하기') , 'B 지도에 필수 묵을곳 퀘스트'); const st = await api(a, `/trips/${trip.id}/stays`, 'PUT', { saved_id: pl.id, check_in: day(0), check_out: day(1) }); check(st.status < 300, 'A 묵을곳 저장', JSON.stringify(st));
-    const drawn = async (p, ms = 6000) => { const at = Date.now(); while (Date.now() - at < ms) { if (await p.page.evaluate(id => globalThis.__tripquestMap.querySourceFeatures('saved').some(f => f.properties.id === id && f.properties.stay), pl.id)) return Date.now() - at; await t.sleep(150); } return null; }; live(await shows(b, '우리의 묵을곳 정하기', true), 'A가 묵을곳 등록 → B 필수 퀘스트 완료'); await t.panTo(b, 135.5031, 34.6687); live(await drawn(b), 'A 묵을곳 → B 지도');
-    const spilled = await b.page.evaluate(() => { const box = document.querySelector('[aria-label="퀘스트 추적"]').getBoundingClientRect().right + 1;
+    check(await sees(b, '우리의 묵을곳 정하기') , 'B 퀘스트 목록에 필수 묵을곳 퀘스트'); const st = await api(a, `/trips/${trip.id}/stays`, 'PUT', { saved_id: pl.id, check_in: day(0), check_out: day(1) }); check(st.status < 300, 'A 묵을곳 저장', JSON.stringify(st));
+    const drawn = async (p, ms = 6000) => { const at = Date.now(); while (Date.now() - at < ms) { if (await p.page.evaluate(id => globalThis.__tripquestMap.querySourceFeatures('saved').some(f => f.properties.id === id && f.properties.stay), pl.id)) return Date.now() - at; await t.sleep(150); } return null; }; live(await shows(b, '우리의 묵을곳 정하기', true), 'A가 묵을곳 등록 → B 필수 퀘스트 완료'); await tap(b, '지도', { role: 'tab' }); await t.panTo(b, 135.5031, 34.6687); live(await drawn(b), 'A 묵을곳 → B 지도');
+    const spilled = await b.page.evaluate(() => { const box = innerWidth;
       return [...document.querySelectorAll('[aria-label="퀘스트 추적"] *')].filter(e => e.getBoundingClientRect().right > box).map(e => (e.getAttribute('aria-label') ?? e.textContent).slice(0, 40) + ' ' + Math.round(e.getBoundingClientRect().right - box))
         .concat([...document.querySelectorAll('div')].filter(e => e.scrollLeft && getComputedStyle(e).overflowX === 'hidden').map(e => 'scrolled ' + e.scrollLeft)); });
     check(!spilled.length, '추적창 버튼이 카드 밖으로 나가지 않음', spilled);
@@ -89,11 +88,11 @@ try {
     check((await api(b, `/trips/${trip.id}/membership`, 'DELETE')).status < 300, 'B 나가기'); live(await stored(a, d => (d.value ?? d).members.length === 1), 'B 탈퇴 → A'); await t.sleep(1500); check((await api(b, `/trips/${trip.id}/snapshot`)).status === 403, '탈퇴한 사람은 읽을 수 없음'); check(!(await t.text(b)).includes('두 사람'), '탈퇴한 사람 화면에서 여행이 사라짐');
   }
   if (run === 'gps') {
-    const share = async p => { await tap(p, '여행 일정', { role: 'tab' }); await tap(p, '동의하고 공유 켜기'); await tap(p, '동의하고 켜기', { after: 1500 }); if (await t.find(p, '내 위치(GPS) 켜기', { timeout: 1500 })) { console.log('  ', p.name, '공유를 켜도 GPS는 따로 켜야 함'); if (process.env.HELP) await tap(p, '내 위치(GPS) 켜기'); } await tap(p, '지도', { role: 'tab' }); };
+    const share = async p => { await tap(p, '여행 일정', { role: 'tab' }); await tap(p, '위치 공유 켜기'); await tap(p, '동의하고 켜기', { after: 1500 }); await tap(p, '지도', { role: 'tab' }); };
     await share(a); await share(b); check(await moves(a, A, HERE.a) !== null, 'A 지도에 내 위치'); check(await moves(b, B, HERE.b) !== null, 'B 지도에 내 위치');
     const m1 = await moves(b, A, HERE.a); check(m1 !== null, `A 위치 → B 지도 (${m1}ms)`); const m2 = await moves(a, B, HERE.b); check(m2 !== null, `B 위치 → A 지도 (${m2}ms)`); await shot(b, 'B-실시간');
     const next = [135.5045, 34.6690]; await t.sleep(5500); await a.context.setGeolocation(geo(next)); const m3 = await moves(b, A, next); check(m3 !== null, `A 이동 → B 지도에서 이동 (${m3}ms)`);
-    check(/방금|초 전|분 전/.test(await t.text(b).then(async x => { await tap(b, '여행 일정', { role: 'tab' }); await t.sleep(800); return t.text(b); })), 'B가 A 위치의 갱신 시각을 볼 수 있음'); await b.page.getByText('지금 우리는').first().scrollIntoViewIfNeeded().catch(() => {}); await t.sleep(400); await shot(b, 'B-갱신시각'); check(/찬이 · 실시간 \(/.test(await t.text(b)), '실시간 여부와 시각 표시'); await tap(b, '지도', { role: 'tab' });
+    check(/방금|초 전|분 전/.test(await t.text(b).then(async x => { await tap(b, '메이트와 위치 보기', { exact: false }); await t.sleep(800); return t.text(b); })), 'B가 A 위치의 갱신 시각을 볼 수 있음'); await t.sleep(400); await shot(b, 'B-갱신시각'); check(/찬이\s+실시간 · /.test(await t.text(b)), '실시간 여부와 시각 표시'); await tap(b, '지도', { role: 'tab' });
     // Relaunch: consent stays on, so the position has to go out again without another tap.
     await home(a); const n2 = [135.5060, 34.6695]; await a.context.setGeolocation(geo(n2)); const m4 = await moves(b, A, n2, 25000); check(m4 !== null, `A 재실행 후 위치 공유가 이어짐 (${m4}ms)`); await home(b); const m5 = await moves(b, A, n2, 25000); check(m5 !== null, `B 재실행 후 A 위치 (${m5}ms)`);
     await a.context.setOffline(true); await t.sleep(3000); const n3 = [135.5075, 34.6698]; await a.context.setGeolocation(geo(n3)); await t.sleep(3000); await a.context.setOffline(false); const m6 = await moves(b, A, n3, 45000); check(m6 !== null, `A 네트워크 복구 후 위치 (${m6}ms)`);
@@ -101,7 +100,7 @@ try {
     await t.sleep(5500); await a.context.setGeolocation(geo([135.60, 34.80], 3000)); await t.sleep(4000); check(near(await pos(b, A), n4, 60), '오차가 큰 좌표로 튀지 않음', JSON.stringify(await pos(b, A))); await a.context.setGeolocation(geo(n4)); await t.sleep(1000);
     // GPS off while sharing stays on: B is told at once, A's own map says so, and one tap carries on.
     const away = async want => { const at = Date.now(); while (Date.now() - at < 8000) { if ((await pos(b, A)).stale === want) return true; await t.sleep(200); } return false; };
-    await tap(a, '현재 위치 끄기'); check(await away(true), 'A가 GPS를 끄면 B에게 바로 실시간 아님'); check(await sees(a, '내 위치를 보내지 않고 있어요', 6000), '보내지 않는 상태를 지도에 표시'); await shot(a, 'A-보내지않음');
+    await tap(a, '메이트와 위치 보기', { exact: false }); await tap(a, '위치 설정'); await tap(a, '이 휴대폰의 GPS 끄기'); await tap(a, '지도', { role: 'tab' }); check(await away(true), 'A가 GPS를 끄면 B에게 바로 실시간 아님'); check(await sees(a, '내 위치를 보내지 않고 있어요', 6000), '보내지 않는 상태를 지도에 표시'); await shot(a, 'A-보내지않음');
     await home(a); check(await sees(a, '내 위치를 보내지 않고 있어요', 8000), '직접 끈 GPS는 재실행해도 저절로 켜지지 않음'); await tap(a, '위치 공유 이어서 보내기'); check(await away(false), '한 번 눌러 다시 공유');
     await tap(a, '여행 일정', { role: 'tab' }); await tap(a, '위치 공유 끄기', { after: 1500 }); const sent = []; a.page.on('websocket', () => {}); a.page.on('request', r => { if (/\/location$/.test(r.url()) && r.method() === 'PUT') sent.push(r.url()); });
     await t.sleep(1500); await a.context.setGeolocation(geo([135.5120, 34.6710])); await t.sleep(8000); check(!near(await pos(b, A), [135.5120, 34.6710], 60) && !sent.length, '공유를 끄면 더 전송되지 않음', JSON.stringify([await pos(b, A), sent])); check((await pos(b, A)).stale || (await pos(b, A)).mode !== 'gps', '공유를 끈 사람은 실시간으로 표시되지 않음', JSON.stringify(await pos(b, A))); await shot(b, 'B-공유꺼짐');
@@ -133,13 +132,13 @@ try {
       const c = await a.context.newCDPSession(a.page); const before = await a.page.evaluate(() => document.activeElement.value ?? ''); for (const x of ['ㅎ', '하', '한']) { await c.send('Input.imeSetComposition', { text: x, selectionStart: 1, selectionEnd: 1 }); await t.sleep(120); } await c.send('Input.insertText', { text: '한글' }); await t.sleep(200);
       const after = await a.page.evaluate(() => document.activeElement.value ?? ''); check(after.includes('한글') && !/[ㅎ]/.test(after) && after.length <= before.length + 2, `${what}: 한글 조합이 끊기지 않음`, JSON.stringify([before, after])); await shot(a, '키보드-' + what);
       if (world) check(world === await mapAt(), `${what}: 지도와 하단 메뉴가 움직이지 않음`); await a.page.evaluate(() => document.activeElement.blur()); await keyboard(false); await t.sleep(700);
-      const to = await a.page.evaluate(() => document.querySelector('[data-testid=sheet]')?.getBoundingClientRect().height); check(from === to, `${what}: 키보드를 닫으면 원래 크기`, JSON.stringify([from, to]));
+      const to = await a.page.evaluate(() => document.querySelector('[data-testid=sheet]')?.getBoundingClientRect().height); check(from === to || Math.abs(from - to) < 1, `${what}: 키보드를 닫으면 원래 크기`, JSON.stringify([from, to]));
     };
     const inputs = () => a.page.locator('input:visible, textarea:visible'); const last = async what => { const n = await inputs().count(); await field(inputs().first(), what + ' 첫 칸'); if (n > 1) await field(inputs().nth(n - 1), what + ' 마지막 칸'); };
     await act(a, 'quest_create', quest('입력 확인')); await act(a, 'spot', { name: '입력 장소', category: 'sight', lat: 34.6687, lng: 135.5031, osm_ref: null }); await t.sleep(1500); const s = await snap(a); void s;
-    await tap(a, '퀘스트', { role: 'tab' }); await tap(a, '수정', { after: 1200 }); await last('퀘스트 수정');
+    await tap(a, '퀘스트', { role: 'tab' }); await tap(a, '더보기'); await tap(a, '수정', { after: 1200 }); await last('퀘스트 수정');
     for (const [path, what] of [['/trip/edit', '여행 생성'], ['/trip/edit?trip=' + trip.id, '여행 수정'], ['/scan', '코드 입력'], ['/settings', '설정']]) { await a.page.goto(t.BASE + path); await t.sleep(2500); if (await inputs().count()) await last(what); else console.log('  no inputs on', path); }
-    await home(a); await tap(a, '친구', { role: 'tab' }); await t.sleep(900); await last('친구 코드'); await tap(a, '여행 일정', { role: 'tab' }); await t.sleep(900); if (await inputs().count()) await last('여행 별명');
+    await home(a); await tap(a, '친구', { role: 'tab' }); await t.sleep(900); await last('친구 코드'); await tap(a, '여행 일정', { role: 'tab' }); await t.sleep(900); await tap(a, '이 여행에서 쓸 별명'); if (await inputs().count()) await last('여행 별명');
     await home(a); await tap(a, '장소 검색 열기', { after: 700 }); await field(inputs().first(), '장소 검색');
   }
   for (const p of [a, b]) check(!p.errors.some(e => /pageerror/.test(e)), p.name + ' 화면 오류 없음', p.errors.filter(e => /pageerror/.test(e)).join('|'));

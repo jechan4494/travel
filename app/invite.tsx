@@ -8,6 +8,7 @@ import { Screen } from '@/components/Screen';
 import { useUser } from '@/features/auth/user';
 import { socialProblem, tripCodes, useSocial, type Card, type Invitation, type Preview } from '@/features/social/api';
 import { Face } from '@/features/social/Friends';
+import { useToast } from '@/features/world/game';
 import { holdInvite } from '@/features/trips/invite';
 import { notify } from '@/lib/dialog';
 import { api } from '@/services/api';
@@ -45,6 +46,7 @@ export default function Invite() {
   const social = useSocial();
   const client = useQueryClient();
   const select = useSelection(s => s.select);
+  const toast = useToast(s => s.show);
   const [busy, setBusy] = useState(false);
   const invitation = useQuery({ queryKey: ['invitation', id], enabled: !!id && !!user,
     queryFn: () => api<Invitation>('/invitations/' + id) });
@@ -64,10 +66,10 @@ export default function Invite() {
     </Screen>;
   }
   const trip = invitation.data?.trip ?? preview.data?.trip;
-  const done = (tripId: string, title: string, body: string) => {
+  const done = (tripId: string, message: string) => {
     select(user, tripId);
     void client.invalidateQueries({ queryKey: ['trips', user] });
-    notify(title, body);
+    toast(message);
     router.replace('/');
   };
   async function accept() {
@@ -75,10 +77,10 @@ export default function Invite() {
     try {
       if (id) {
         const result = await social.answerInvitation(id, true);
-        done(result.trip_id, '여행에 참여했어요!', '이제 같은 지도에서 함께 움직여요. 위치 공유는 여행이 시작되고 동의했을 때만 켜져요.');
+        done(result.trip_id, '여행에 참여했어요! 이제 같은 지도에서 함께 준비해요');
       } else if (code) {
         const result = await tripCodes.join(code);
-        if (result.joined && result.trip_id) done(result.trip_id, '여행에 참여했어요!', `「${result.name ?? ''}」 지도로 이동해요.`);
+        if (result.joined && result.trip_id) done(result.trip_id, `「${result.name ?? ''}」 여행에 참여했어요!`);
         else if (result.pending) { notify('참여 요청을 보냈어요', '여행장이 승인하면 알림으로 알려 드려요.'); router.replace('/'); }
         else notify('초대 코드를 쓸 수 없어요', '만료됐거나, 사용 횟수가 다 찼거나, 여행장이 코드를 바꿨어요.');
       }
@@ -103,7 +105,7 @@ export default function Invite() {
         {invitation.data?.status === 'accepted' ? '이미 참여한 여행이에요.' : '이 초대는 더 이상 쓸 수 없어요. 만료됐거나 취소됐을 수 있어요. 초대한 사람에게 새 초대를 받아 주세요.'}</Text>}
       {trip && !dead && <>
         <TripCard trip={trip} inviter={invitation.data?.inviter} />
-        {preview.data?.member ? <Pressable accessibilityRole="button" onPress={() => done(trip.trip_id, '이미 참여 중이에요', '지도로 이동해요.')}
+        {preview.data?.member ? <Pressable accessibilityRole="button" onPress={() => done(trip.trip_id, '이미 참여 중인 여행이에요')}
           style={{ height: 52, borderRadius: radius.md, backgroundColor: color.secondary, alignItems: 'center', justifyContent: 'center' }}>
           <Text style={{ color: color.text, ...type.heading }}>여행 열기</Text>
         </Pressable> : <View style={{ flexDirection: 'row', gap: spacing.sm }}>

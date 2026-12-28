@@ -5,7 +5,7 @@ import { color, radius, spacing } from '@/theme/tokens';
 import { placeName } from '@/types/adventure';
 import { useGame } from '../game';
 import { tripDays } from '../stays';
-import { Btn, Chip, Input, P, Row, Section } from '../ui';
+import { Btn, Chip, Clock, Footer, Input, P, Row, Section } from '../ui';
 
 const times = ['09:00', '11:00', '13:00', '15:00', '18:00', '20:00'];
 export function SchedulePanel({ saved }: { saved: string }) {
@@ -31,12 +31,12 @@ export function SchedulePanel({ saved }: { saved: string }) {
     </Section>
     <Section title="몇 시쯤?">
       <Row>{times.map(t => <Chip key={t} label={t + (taken.includes(t) ? ' · 일정 있음' : '')} active={starts === t} onPress={() => setStarts(t)} />)}</Row>
-      <Input label="직접 입력 (예: 12:30)" value={starts} maxLength={5} onChangeText={setStarts} placeholder="12:30" />
+      <Clock label="직접 입력" value={starts} onChange={setStarts} />
     </Section>
     <Input label="메모 (선택)" value={memo} maxLength={300} onChangeText={setMemo} placeholder="예: 오픈 시간 맞춰 가기" />
-    <Row>
+    <Footer>
       <Btn grow icon="itinerary" label="일정에 추가하기" disabled={busy || !valid || !day} onPress={() => void add()} />
       <Btn tone="plain" label="취소" onPress={game.back} />
-    </Row>
+    </Footer>
   </>;
 }

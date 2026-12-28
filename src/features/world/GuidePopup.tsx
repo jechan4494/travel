@@ -1,17 +1,14 @@
-// The guide after a trip is made: one character-led popup at a time over the map (where we sleep, the first quest, what
-// next after a quest), the bar shown while choosing a place on the map, and the small 묵을곳 reminder.
-import { useEffect } from 'react';
+// The tutorial's closing popup, led by the characters, and the bar shown while choosing a place on the map.
 import { Pressable, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown, useReducedMotion } from 'react-native-reanimated';
 import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
-import { anchor } from '@/features/tutorial/anchors';
 import { color, radius, shadow, spacing, type } from '@/theme/tokens';
 import { avatarOf } from './characters';
 import { CharacterSprite } from './CharacterSprite';
 import type { Action } from './character-anim';
 import { useGame } from './game';
-import { Btn, Press, type Tone } from './ui';
+import { Btn, type Tone } from './ui';
 
 export type GuideAction = { label: string; icon?: string; tone?: Tone; run: () => void };
 
@@ -78,49 +75,4 @@ export function PickBar({ kind, bottom }: { kind: 'stay' | 'quest'; bottom: numb
       {kind === 'quest' && <Btn small grow tone="plain" icon="edit" label="장소 없이 만들기" onPress={() => game.open({ type: 'quest-quick' }, 'half')} />}
     </View>
   </Animated.View>;
-}
-
-/** "나중에 정하기" is not forgotten: a small, dismissible prompt on the trip map until every night has a 묵을곳. */
-export function StayReminder({ nights, none, bottom, onHide }: { nights: number; none: boolean; bottom: number; onHide?: () => void }) {
-  const game = useGame();
-  return <Animated.View ref={anchor('stay-pick')} entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)} style={{ position: 'absolute', left: 12, bottom, flexDirection: 'row',
-    alignItems: 'center', backgroundColor: color.surface, borderRadius: radius.md, ...shadow.float }}>
-    <Press label="묵을곳 정하기" scaleTo={0.96} onPress={() => none ? game.startPick('stay') : game.open({ type: 'stay' }, 'full')}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingLeft: 10, paddingRight: onHide ? 4 : 14 }}>
-      <View style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: '#D9694A', alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name="bed" size={16} color="#FFFFFF" active /></View>
-      <Text style={{ color: color.text, fontSize: 13, fontWeight: '800' }}>{none ? '묵을곳을 정해 볼까요?' : nights ? `묵을곳이 없는 밤 ${nights}박` : '우리의 묵을곳 보기'}</Text>
-    </Press>
-    {onHide && <Pressable accessibilityRole="button" accessibilityLabel="묵을곳 알림 숨기기" onPress={onHide}
-      style={{ width: 40, height: 46, alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={14} color={color.muted} /></Pressable>}
-  </Animated.View>;
-}
-
-/** I agreed to share, but this phone is not reading its position, so mates see nothing new. */
-export function NotSending({ bottom, onPress }: { bottom: number; onPress: () => void }) {
-  return <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)} style={{ position: 'absolute', left: 12, right: 76, bottom,
-    alignItems: 'flex-start' }}>
-    <Press label="위치 공유 이어서 보내기" scaleTo={0.96} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48,
-      paddingLeft: 10, paddingRight: 14, paddingVertical: 6, backgroundColor: color.surface, borderRadius: radius.md, ...shadow.float }}>
-      <View style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: '#D9694A', alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name="locate" size={16} color="#FFFFFF" active /></View>
-      <View style={{ flexShrink: 1 }}>
-        <Text style={{ color: color.text, fontSize: 13, fontWeight: '800' }}>내 위치를 보내지 않고 있어요</Text>
-        <Text style={{ color: color.muted, fontSize: 12, fontWeight: '700' }}>눌러서 GPS 켜기</Text>
-      </View>
-    </Press>
-  </Animated.View>;
-}
-
-export type Added = { id: string; name: string };
-/** "새로운 퀘스트가 등록됐어요!" with what to do next; the map behind has not moved. */
-export function AddedPopup({ added, bottom, onClose }: { added: Added; bottom: number; onClose: () => void }) {
-  const game = useGame();
-  const { stage } = game;
-  useEffect(() => { stage.perform(stage.frame().actors.map(a => a.id), 'love', 1400); }, [added.id, stage]);
-  return <GuidePopup mood="celebrate" bottom={bottom} title="새로운 퀘스트가 등록됐어요!" body={added.name} onClose={onClose} actions={[
-    { label: '다른 퀘스트 추가하기', icon: 'plus', run: () => { onClose(); game.startPick('quest'); } },
-    { label: '이 퀘스트 추적하기', icon: 'star', tone: 'mint', run: () => { onClose(); game.track(added.id, true); } },
-    { label: '지도 돌아가기', icon: 'map', run: onClose },
-  ]} />;
 }

@@ -47,7 +47,7 @@ export function Preview({ look, name, size = 1.3, cheer }: { look: Look; name?: 
       <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: 4, padding: 4, borderRadius: radius.md, backgroundColor: color.sunken }}>
         {(['idle', 'walk', 'jump', 'celebrate'] as const).map(a => <Pressable key={a} accessibilityRole="tab"
           accessibilityState={{ selected: action === a }} onPress={() => setAction(a)}
-          style={{ paddingHorizontal: 14, height: 34, borderRadius: radius.sm, justifyContent: 'center',
+          style={{ paddingHorizontal: 14, height: 44, borderRadius: radius.sm, justifyContent: 'center',
             backgroundColor: action === a ? color.surface : 'transparent' }}>
           <Text style={{ color: action === a ? color.text : color.muted, fontWeight: '700', fontSize: 13 }}>
             {{ idle: '가만히', walk: '걷기', jump: '점프', celebrate: '환호' }[a]}</Text>
@@ -143,7 +143,7 @@ export function Builder({ look, onChange, name, cheer }: { look: Look; onChange:
       {chibi && <>
         <View accessibilityRole="tablist" style={{ flexDirection: 'row', backgroundColor: color.sunken, borderRadius: radius.md, padding: 4 }}>
           {groups.map((g, i) => <Pressable key={g.title} accessibilityRole="tab" accessibilityState={{ selected: group === i }}
-            onPress={() => setGroup(i)} style={{ flex: 1, height: 38, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center',
+            onPress={() => setGroup(i)} style={{ flex: 1, height: 44, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center',
               backgroundColor: group === i ? color.surface : 'transparent' }}>
             <Text style={{ fontWeight: '700', color: group === i ? color.text : color.muted }}>{g.title}</Text>
           </Pressable>)}

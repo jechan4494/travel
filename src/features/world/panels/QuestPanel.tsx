@@ -10,18 +10,19 @@ import { tripToday, validDate } from '@/features/trips/model';
 import { confirmAction } from '@/lib/dialog';
 import { discard, pending, read, remember } from '@/services/offline';
 import { level } from '@/features/gamification/rules';
-import { color, motion, radius, shadow, spacing, type } from '@/theme/tokens';
+import { color, motion, radius, shadow, spacing, touch, type } from '@/theme/tokens';
 import { member, placeName, type Audience, type Proof, type Quest, type QuestType } from '@/types/adventure';
 import { avatarOf } from '../characters';
 import { useGame } from '../game';
 import { categories } from '../places';
 import { metres } from '../motion';
 import { crewOf, duplicateOf, isOpen, needOf, phaseOf, phases, progressOf, proofLabel, proofs, questTypeOrder, questTypes, swapped, typeOf, type Phase } from '../quests';
-import { Btn, Card, Chip, Empty, Input, P, Press, Row, Section, Segments, Xp } from '../ui';
+import { Btn, Card, Chip, Empty, Footer, Input, P, Press, Row, Section, Segments, Xp } from '../ui';
 import { Portrait } from './AvatarView';
 import { bookOrder, rowsOf } from '../quest-flow';
 import { distanceLabel } from '../quests';
 import { QuestThumb } from './QuestThumb';
+import { peopleLine, Whose } from './Whose';
 import { StayQuestRow } from '../StayQuest';
 
 type Filter = 'today' | 'near' | 'together' | 'all' | 'done';
@@ -39,7 +40,7 @@ const ideas: Record<QuestType, string[]> = {
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 /** Progress ring that fills to its value when the quest book opens or a quest is completed. */
-function Ring({ value, size = 64, label }: { value: number; size?: number; label: string }) {
+function Ring({ value, size = 54, label }: { value: number; size?: number; label: string }) {
   const reduced = useReducedMotion();
   const r = size / 2 - 5;
   const length = 2 * Math.PI * r;
@@ -107,38 +108,26 @@ export function QuestPanel() {
   const required = game.stayQuest && (game.stayQuest.done ? filter === 'done' || filter === 'all' && showDone : filter !== 'near' && filter !== 'done')
     ? game.stayQuest : null;
   const lv = level(data.xp);
-  const completed = data.quests.filter(q => q.status === 'COMPLETED').length;
   const todays = data.quests.filter(q => q.due === today);
   const scope = todays.length ? todays : data.quests;
   const progress = progressOf(scope);
   const left = scope.filter(q => isOpen(phaseIn(q)));
   const reward = left.reduce((sum, q) => sum + (q.reward ?? 0), 0);
   const ordering = (data.schema ?? 0) >= 3 && filter === 'all';
-  const members = membersAll;
   const sections: { title: string; quests: Quest[] }[] = [{ title: '', quests: shown }];
   return <>
-    {data.quests.length > 0 && <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.lg, padding: spacing.lg,
+    {data.quests.length > 0 && <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2,
       borderRadius: radius.lg + 2, backgroundColor: color.primary, borderBottomWidth: 4, borderBottomColor: color.primaryInk }}>
       <Ring value={progress.fraction} label={`${progress.done}/${progress.total}`} />
       <View style={{ flex: 1, gap: 3 }}>
-        <Text style={{ color: 'rgba(255,255,255,0.8)', ...type.eyebrow }}>{todays.length ? '오늘의 모험' : '이번 여행의 모험'}</Text>
-        <Text style={{ color: '#FFFFFF', fontSize: 18, fontWeight: '800', letterSpacing: -0.3 }}>
-          {left.length ? `${left.length}개 남았어요` : '모두 해냈어요!'}</Text>
-        <Text style={{ color: 'rgba(255,255,255,0.86)', ...type.caption }}>
-          {`${progress.done}/${progress.total} 완료`}{reward > 0 ? ` · 다 끝내면 +${reward} XP` : ''}</Text>
-        <Text style={{ color: '#FFFFFF', ...type.caption, fontWeight: '800' }}>Lv.{lv.rank} · {data.xp} XP · 지금까지 {completed}개 완료</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '800', letterSpacing: -0.4 }}>
+          {todays.length ? '오늘의 모험' : '이번 여행'} · {left.length ? `${left.length}개 남았어요` : '모두 해냈어요!'}</Text>
+        <Text style={{ color: '#FFFFFF', ...type.caption, fontWeight: '700' }}>Lv.{lv.rank} · {data.xp} XP{reward > 0 ? ` · 다 끝내면 +${reward} XP` : ''}</Text>
       </View>
-      <Crew ids={members} done={[]} />
     </View>}
     <Segments value={filter} onChange={setFilter} options={[
       { id: 'today', label: '오늘' }, { id: 'near', label: '내 주변' }, { id: 'together', label: '함께' }, { id: 'all', label: '전체' },
       { id: 'done', label: '완료' }]} />
-    <Row>
-      <Chip icon={quiet ? 'eyeOff' : 'bell'} label={quiet ? '근처 퀘스트 알림 꺼짐' : '근처 퀘스트 알림 켜짐'} active={!quiet}
-        onPress={() => { remember('discovery-off-' + game.me, !quiet); setQuiet(!quiet); }} />
-      {game.phase === 'ACTIVE' && <Chip icon="moon" label="오늘 마무리" onPress={() => game.open({ type: 'day-end' }, 'full')} />}
-      {(data.schema ?? 0) >= 4 && trip.end_date > trip.start_date && <Chip icon="bed" label="묵을곳" onPress={() => game.open({ type: 'stay' }, 'full')} />}
-    </Row>
     {queue.map(command => <Card key={command.request_id} tone="butter">
       <P>연결 대기 · {data.quests.find(q => q.id === command.payload.id)?.name ?? (command.operation === 'record' ? '여행 기록' : '변경 사항')}</P>
       <P soft>연결되면 한 번만 보내요. 다른 메이트가 먼저 바꿨다면 대기를 취소하세요.</P>
@@ -155,10 +144,8 @@ export function QuestPanel() {
       hint={filter === 'near' ? '위치를 켜면 가까운 순서로 보여요.' : filter !== 'today' ? undefined : data.quests.length
         ? [progressOf(data.quests).done && `완료 ${progressOf(data.quests).done}개`,
           data.quests.length - progressOf(data.quests).total && `보류 ${data.quests.length - progressOf(data.quests).total}개`]
-          .filter(Boolean).join(' · ') + '는 위의 ‘완료’·‘보류’ 탭에서 볼 수 있어요.'
-        : '장소를 검색하거나 지도를 길게 눌러 고른 뒤 만들어요. 장소 없이도 만들 수 있어요.'}
-      action={filter !== 'done' ? <Btn label={data.quests.length ? '새 퀘스트 추가' : '퀘스트 만들기'} icon="plus"
-        onPress={() => game.open({ type: 'quest-quick' }, 'half')} /> : undefined} />}
+          .filter(Boolean).join(' · ') + '는 위의 ‘전체’에서 볼 수 있어요.'
+        : '위의 ‘새 퀘스트’를 누르면 돼요. 장소는 지도에서 골라도 되고, 없어도 괜찮아요.'} />}
     {sections.map(section => <View key={section.title || 'all'} style={{ gap: spacing.sm + 2 }}>
       {!!section.title && <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 2, marginTop: 2 }}>
         <Text accessibilityRole="header" style={{ color: color.muted, ...type.label }}>{section.title}</Text>
@@ -169,6 +156,11 @@ export function QuestPanel() {
     </View>)}
     {folded > 0 && <Btn tone="plain" icon="down" label={`완료한 퀘스트 ${folded}개 보기`} onPress={() => setShowDone(true)} />}
     {(data.schema ?? 0) < 3 && data.quests.length > 1 && <P soft>순서 바꾸기는 서버에 새 마이그레이션(202612200001)이 적용되면 켜져요.</P>}
+    <Row>
+      {game.phase === 'ACTIVE' && <Chip icon="moon" label="오늘 마무리" onPress={() => game.open({ type: 'day-end' }, 'full')} />}
+      <Chip icon={quiet ? 'eyeOff' : 'bell'} label={quiet ? '근처 퀘스트 알림 꺼짐' : '근처 퀘스트 알림 켜짐'} active={!quiet}
+        onPress={() => { remember('discovery-off-' + game.me, !quiet); setQuiet(!quiet); }} />
+    </Row>
   </>;
 }
 
@@ -186,7 +178,6 @@ function QuestCard({ quest: q, phase, ordering, prev, next }: { quest: Quest; ph
   const place = game.savedPlace(q.saved_id);
   const me = game.stage.get(game.me)?.point;
   const distance = me && place && place.lat != null && place.lng != null ? metres(me, [place.lng, place.lat]) : null;
-  const together = q.audience !== 'me' && crew.length > 1;
   const finished = phase === 'done';
   // Moves within the chapter on screen: swaps this quest with its visible neighbour in the shared order.
   const reorder = async (other?: string) => {
@@ -194,15 +185,12 @@ function QuestCard({ quest: q, phase, ordering, prev, next }: { quest: Quest; ph
     const order = other ? swapped(all, q.id, other) : null;
     if (order) await act('quest_reorder', { before: all, ids: order });
   };
-  const remove = () => confirmAction('퀘스트를 삭제할까요?', q.name, () => void act('quest_delete', { id: q.id, revision: q.revision }), '삭제');
+  const [open, setOpen] = useState(false);
   const canComplete = !waiting && isOpen(phase) && mine && !mineDone && phase !== 'arrived' && need !== 'arrival';
   const completeLabel = (need === 'photo' ? '사진 올리고 ' : need === 'record' ? '기록하고 ' : '') + (q.together ? '내 몫 완료' : '완료');
   return <Animated.View entering={FadeInDown.duration(220)} layout={LinearTransition.springify().damping(20)}
     style={{ backgroundColor: color.surface, borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm,
       opacity: finished || phase === 'held' ? 0.78 : 1, ...shadow.card }}>
-    {/* A ribbon on the spine: orange for quests we share, green for my own. */}
-    <View style={{ position: 'absolute', left: 0, top: 16, width: 4, height: 30, borderTopRightRadius: 3, borderBottomRightRadius: 3,
-      backgroundColor: finished ? color.lineStrong : together ? color.secondary : color.primary }} />
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
       <Pressable accessibilityRole="button" accessibilityLabel={q.name} style={{ flex: 1, flexDirection: 'row', gap: spacing.md, alignItems: 'center' }}
         accessibilityHint="지도에 표시하고 자세히 봐요" onPress={() => game.showQuest(q.id)}>
@@ -211,29 +199,27 @@ function QuestCard({ quest: q, phase, ordering, prev, next }: { quest: Quest; ph
           <Text numberOfLines={2} style={{ color: finished ? color.muted : color.text, fontSize: 15.5, lineHeight: 21, fontWeight: '700',
             letterSpacing: -0.2, textDecorationLine: finished ? 'line-through' : 'none' }}>{q.name}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            {data.members.length > 1 && <Whose quest={q} />}
             {!finished && q.reward > 0 && <Xp value={q.reward} />}
             <Text numberOfLines={1} style={{ flexShrink: 1, color: color.muted, ...type.caption }}>
-              {isOpen(phase) ? `완료 조건 · ${proofLabel(q, data.places)}` : phases[phase].label}
-              {place ? ` · ${place.label || place.name}` : ''}{distance != null && isOpen(phase) ? ` · 직선 ${distanceLabel(distance)}` : ''}</Text>
+              {[phase === 'moving' || phase === 'arrived' || !isOpen(phase) ? phases[phase].label : '', place ? place.label || place.name : ''].filter(Boolean).join(' · ') || proofLabel(q, data.places)}{distance != null && isOpen(phase) ? ` · ${distanceLabel(distance)}` : ''}</Text>
           </View>
         </View>
       </Pressable>
       {canComplete ? <Press label={completeLabel} disabled={busy} scaleTo={0.88}
         // Proof by record or photo: the quick sheet (one line, stars or a photo); otherwise complete at once.
         onPress={() => need === 'record' ? game.open({ type: 'quest-done', id: q.id }, 'half') : void game.complete(q)}
-        style={{ width: 44, height: 44, borderRadius: 15, borderWidth: 2.5, borderColor: color.lineStrong,
+        style={{ width: 48, height: 48, borderRadius: 16, borderWidth: 2.5, borderColor: color.primary,
           alignItems: 'center', justifyContent: 'center', backgroundColor: color.raised }}>
-        <Icon name={need === 'photo' ? 'camera' : 'check'} size={20} color={color.faint} active />
+        <Icon name={need === 'photo' ? 'camera' : 'check'} size={20} color={color.primaryInk} active />
       </Press> : finished ? <View accessibilityLabel="완료됨" style={{ width: 44, height: 44, borderRadius: 15, backgroundColor: color.primary,
         alignItems: 'center', justifyContent: 'center' }}><Icon name="check" size={22} color="#FFFFFF" active /></View> : null}
     </View>
-    {(together || q.audience === 'members' || q.audience === 'me') && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 2 }}>
-      <Crew ids={crew} done={q.together ? done : []} />
-      <Text numberOfLines={1} style={{ color: color.muted, ...type.caption, flex: 1 }}>
-        {q.audience === 'me' ? `${q.created_by === game.me ? '나' : member(data, q.created_by ?? '')}만의 퀘스트`
-          : crew.map(id => (id === game.me ? '나' : member(data, id)) + (q.together && done.includes(id) ? ' ✓' : '')).join(', ')}
-        {q.together ? ` · 함께 완료 ${done.filter(id => crew.includes(id)).length}/${crew.length}` : ''}</Text>
-    </View>}
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 2 }}>
+      {data.members.length > 1 && <Crew ids={crew} done={q.together ? done : []} />}
+      <Text numberOfLines={2} style={{ color: color.muted, ...type.caption, flex: 1 }}>{data.members.length > 1 ? peopleLine(q, data, game.me) : `완료 조건 · ${proofLabel(q, data.places)}`}</Text>
+      {!waiting && isOpen(phase) && <SmallAction icon={open ? 'up' : 'down'} label={open ? '접기' : '더보기'} onPress={() => setOpen(!open)} />}
+    </View>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
       {waiting && <Text style={{ color: color.accentInk, ...type.caption }}>연결 대기 중</Text>}
       {!waiting && finished && <SmallAction icon="undo" label="완료 취소" disabled={busy}
@@ -245,28 +231,27 @@ function QuestCard({ quest: q, phase, ordering, prev, next }: { quest: Quest; ph
         {/* Quests at a place complete only after a real arrival there; the map card offers that step. */}
         {q.together && mineDone && <Text style={{ color: color.primaryInk, ...type.caption }}>내 몫 완료 · 다른 사람을 기다려요</Text>}
         {!mine && <Text style={{ color: color.muted, ...type.caption }}>내가 맡은 퀘스트가 아니에요</Text>}
-        <View style={{ flex: 1 }} />
-        {phase === 'moving' && <SmallAction icon="undo" label="예정으로" hideLabel disabled={busy} onPress={() => void game.setStatus(q, 'NOT_STARTED')} />}
-        <SmallAction icon="hold" label="보류" hideLabel disabled={busy} onPress={() => void game.setStatus(q, 'SKIPPED')} />
-        <SmallAction icon="edit" label="수정" hideLabel onPress={() => game.open({ type: 'quest-edit', quest: q }, 'full')} />
-        <SmallAction icon="trash" label="삭제" hideLabel disabled={busy} onPress={remove} />
-        {ordering && <>
-          <SmallAction icon="up" label="위로" hideLabel disabled={busy || !prev} onPress={() => void reorder(prev)} />
-          <SmallAction icon="down" label="아래로" hideLabel disabled={busy || !next} onPress={() => void reorder(next)} />
+        {open && <>
+          <SmallAction icon="edit" label="수정" onPress={() => game.open({ type: 'quest-edit', quest: q }, 'full')} />
+          <SmallAction icon="trash" label="삭제" disabled={busy} onPress={() => void game.removeQuest(q)} />
+          <SmallAction icon="hold" label="보류" disabled={busy} onPress={() => void game.setStatus(q, 'SKIPPED')} />
+          {phase === 'moving' && <SmallAction icon="undo" label="예정으로" disabled={busy} onPress={() => void game.setStatus(q, 'NOT_STARTED')} />}
+          {ordering && <>
+            <SmallAction icon="up" label="위로" disabled={busy || !prev} onPress={() => void reorder(prev)} />
+            <SmallAction icon="down" label="아래로" disabled={busy || !next} onPress={() => void reorder(next)} />
+          </>}
         </>}
       </>}
     </View>
   </Animated.View>;
 }
 
-function SmallAction({ icon, label, onPress, disabled, hideLabel, primary }: { icon: string; label: string; onPress: () => void;
-  disabled?: boolean; hideLabel?: boolean; primary?: boolean }) {
+function SmallAction({ icon, label, onPress, disabled }: { icon: string; label: string; onPress: () => void; disabled?: boolean }) {
   return <View style={{ opacity: disabled ? 0.35 : 1 }}>
-    <Press label={label} disabled={disabled} onPress={onPress} hitSlop={4} scaleTo={0.92}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 34, minWidth: 34, justifyContent: 'center',
-        paddingHorizontal: hideLabel ? 0 : 11, borderRadius: radius.sm, backgroundColor: primary ? color.primarySoft : color.sunken }}>
-      <Icon name={icon} size={15} color={primary ? color.primaryInk : color.muted} />
-      {!hideLabel && <Text style={{ color: primary ? color.primaryInk : color.text, fontSize: 12, fontWeight: '700' }}>{label}</Text>}
+    <Press label={label} disabled={disabled} onPress={onPress} scaleTo={0.94}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: touch, justifyContent: 'center', paddingHorizontal: 12, borderRadius: radius.sm + 2, backgroundColor: color.sunken }}>
+      <Icon name={icon} size={16} color={color.muted} />
+      <Text style={{ color: color.text, fontSize: 13, fontWeight: '700' }}>{label}</Text>
     </Press>
   </View>;
 }
@@ -327,7 +312,7 @@ export function QuestEditor({ quest, saved }: { quest?: Quest; saved?: string | 
     back();
   }
   return <>
-    <Section title="① 어떤 퀘스트인가요?">
+    <Section title="어떤 퀘스트인가요?">
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
         {questTypeOrder.map(t => {
           const on = kind === t;
@@ -341,7 +326,6 @@ export function QuestEditor({ quest, saved }: { quest?: Quest; saved?: string | 
         })}
       </View>
     </Section>
-    <Section title="② 무엇을 할까요?" />
     <Input label="퀘스트 이름" value={name} maxLength={80} placeholder={questTypes[kind].hint} onChangeText={setName} />
     {duplicate && <Card tone="butter">
       <P bold>이미 같은 퀘스트가 있어요</P>
@@ -351,7 +335,7 @@ export function QuestEditor({ quest, saved }: { quest?: Quest; saved?: string | 
     <Row>{ideas[kind].filter(s => !duplicateOf(data.quests, s, place, quest?.id))
       .map(s => <Chip key={s} label={s} onPress={() => setName(s)} />)}</Row>
 
-    <Section title="③ 어디서?">
+    <Section title="어디서?">
       <Row>
         <Chip label="장소 없음" active={!place} onPress={() => setPlace(null)} />
         {data.places.slice(0, 30).map(p => <Chip key={p.id} icon={categories[p.category].icon} label={placeName(data, p.id)}
@@ -360,14 +344,14 @@ export function QuestEditor({ quest, saved }: { quest?: Quest; saved?: string | 
       {!data.places.length && <P soft>장소는 지도에서 검색하거나 길게 눌러 추가해요. 한 장소에 퀘스트 여러 개를 만들 수 있어요.</P>}
     </Section>
 
-    <Section title="④ 언제?">
+    <Section title="언제?">
       <Row>
         <Chip label="언제든" active={!day} onPress={() => setDay('')} />
         {days.map((d, i) => <Chip key={d} label={`Day ${i + 1} · ${d.slice(5).replace('-', '/')}`} active={day === d} onPress={() => setDay(d)} />)}
       </Row>
     </Section>
 
-    {shared && data.members.length > 1 && <Section title="⑤ 누가 할까요?">
+    {shared && data.members.length > 1 && <Section title="누가 할까요?">
       <Row>
         <Chip icon="users" label="모두" active={audience === 'all'} onPress={() => setAudience('all')} />
         <Chip label="나만" active={audience === 'me'} onPress={() => { setAudience('me'); setTogether(false); }} />
@@ -386,10 +370,10 @@ export function QuestEditor({ quest, saved }: { quest?: Quest; saved?: string | 
     {shared && <Section title="완료 조건">
       <Row>{proofs.map(p => <Chip key={p.id} label={p.label} active={proof === p.id} onPress={() => setProof(p.id)} />)}</Row>
       <P soft>{proofs.find(p => p.id === proof)?.hint}</P>
-      {!proofOk && <P bold>GPS 도착으로 확인하려면 ③에서 지도에 있는 장소를 골라 주세요.</P>}
+      {!proofOk && <P bold>GPS 도착으로 확인하려면 위에서 지도에 있는 장소를 골라 주세요.</P>}
     </Section>}
 
-    <Pressable accessibilityRole="button" onPress={() => setMore(!more)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36 }}>
+    <Pressable accessibilityRole="button" onPress={() => setMore(!more)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }}>
       <Icon name={more ? 'up' : 'down'} size={16} color={color.muted} />
       <Text style={{ color: color.muted, ...type.label }}>메모 · 메뉴 · 예산 · 메인 퀘스트 (선택)</Text>
     </Pressable>
@@ -405,9 +389,10 @@ export function QuestEditor({ quest, saved }: { quest?: Quest; saved?: string | 
       <Chip icon="star" label={main ? '메인 퀘스트 (보상 200 XP)' : '메인 퀘스트로 만들기'} active={main} tone="butter" onPress={() => setMain(!main)} />
     </>}
     {!budgetOk && <P soft>비용은 숫자로 입력하세요.</P>}
-    <Row>
+    {quest && <Btn small tone="plain" icon="trash" label="퀘스트 삭제" disabled={busy} onPress={() => void game.removeQuest(quest)} />}
+    <Footer>
       <Btn grow label={quest ? '저장' : '퀘스트 만들기'} icon="check" disabled={busy || !valid} onPress={save} />
       <Btn tone="plain" label="취소" onPress={back} />
-    </Row>
+    </Footer>
   </>;
 }
