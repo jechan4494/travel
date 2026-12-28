@@ -51,7 +51,7 @@ export function CalendarPicker({ start, end, minimum, onSelect, onClose }: {
             <Text style={{ color: c.ink, fontSize: 20 }}>‹</Text>
           </Pressable>
           <Text style={{ color: c.ink, fontSize: 18, fontWeight: '800' }}>{year}년 {monthIndex + 1}월</Text>
-          <Pressable accessibilityLabel="다음 달" onPress={() => setMonth(new Date(year, monthIndex + 1, 1))}
+          <Pressable testID="다음 달" accessibilityLabel="다음 달" onPress={() => setMonth(new Date(year, monthIndex + 1, 1))}
             style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: c.ink, fontSize: 20 }}>›</Text></Pressable>
         </View>
         <View style={{ flexDirection: 'row' }}>

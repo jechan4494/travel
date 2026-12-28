@@ -50,7 +50,7 @@ export function Press({ children, onPress, disabled, style, label, role = 'butto
   const outer: ViewStyle = { flex: flat.flex, flexGrow: flat.flexGrow, flexShrink: flat.flexShrink, flexBasis: flat.flexBasis,
     alignSelf: flat.alignSelf, minWidth: flat.flexShrink ? 0 : undefined };
   return (
-    <Pressable accessibilityRole={role} accessibilityLabel={label} accessibilityState={{ disabled: !!disabled, selected }}
+    <Pressable testID={label && (role === 'tab' ? 'tab-' : 'btn-') + label} accessibilityRole={role} accessibilityLabel={label} accessibilityState={{ disabled: !!disabled, selected }}
       disabled={disabled} hitSlop={hitSlop} style={outer}
       onPressIn={() => { if (!reduced) scale.set(withSpring(scaleTo, motion.press)); }}
       onPressOut={() => { scale.set(reduced ? 1 : withSpring(1, motion.press)); }}
@@ -147,7 +147,7 @@ export function Segments<T extends string>({ value, options, onChange }: {
     {each > 0 && <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 3, bottom: 3, left: 3, width: each,
       borderRadius: radius.sm, backgroundColor: color.surface, ...shadow.card }, thumb]} />}
     {options.map(o => (
-      <Pressable key={o.id} accessibilityRole="tab" accessibilityState={{ selected: o.id === value }} onPress={() => { tick(); onChange(o.id); }}
+      <Pressable key={o.id} testID={'tab-' + o.label} accessibilityRole="tab" accessibilityState={{ selected: o.id === value }} onPress={() => { tick(); onChange(o.id); }}
         style={{ flex: 1, minHeight: touch - 2, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm,
           backgroundColor: each ? 'transparent' : o.id === value ? color.surface : 'transparent' }}>
         <Text style={{ fontSize: 14, fontWeight: o.id === value ? '700' : '600', color: o.id === value ? color.text : color.muted }}>{o.label}</Text>
@@ -188,7 +188,7 @@ export function Input({ label, ...props }: TextInputProps & { label: string }) {
   return (
     <View style={{ gap: 6 }}>
       <Text style={{ color: color.muted, ...type.label }}>{label}</Text>
-      <TextInput accessibilityLabel={label} placeholderTextColor={color.faint} autoCorrect={false}
+      <TextInput testID={'field-' + label} accessibilityLabel={label} placeholderTextColor={color.faint} autoCorrect={false}
         style={{ backgroundColor: color.surface, borderColor: focused ? color.primary : color.line, borderWidth: 1.5, borderRadius: radius.md,
           color: color.text, paddingHorizontal: spacing.md + 2, minHeight: touch + 4, paddingVertical: 11, fontSize: 16 }} {...props}
         onFocus={e => { setFocused(true); props.onFocus?.(e); }} onBlur={e => { setFocused(false); props.onBlur?.(e); }} />

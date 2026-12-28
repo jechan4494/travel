@@ -1,0 +1,33 @@
+# A day trip to Osaka, starting on the first of next month.
+appId: ${APP_ID}
+---
+- extendedWaitUntil:
+    visible: "여행 만들기|새 여행.*|첫 여행.*"
+    timeout: 30000
+- tapOn: "여행 만들기|새 여행.*|첫 여행.*"
+- extendedWaitUntil:
+    visible: "여행 선택"
+    timeout: 20000
+- tapOn: "새 여행 만들기"
+- extendedWaitUntil:
+    visible: "일본"
+    timeout: 20000
+- tapOn: "일본"
+- tapOn: "오사카"
+- tapOn: "날짜 고르기"
+- tapOn:
+    id: "다음 달"
+- tapOn: "1"
+- tapOn: "2"
+- scrollUntilVisible:
+    element:
+      id: "field-여행.이름.*"
+- tapOn:
+    id: "field-여행.이름.*"
+- inputText: "Osaka test"
+- assertVisible: "Osaka test"
+- hideKeyboard:
+    optional: true
+- scrollUntilVisible:
+    element: "여행 만들기"
+- tapOn: "여행 만들기"
