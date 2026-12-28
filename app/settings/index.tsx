@@ -1,4 +1,6 @@
+import { router } from 'expo-router';
 import { Pressable } from 'react-native';
+import { Action } from '@/components/Controls';
 import { Text } from '@/components/Text';
 import { Screen } from '@/components/Screen';
 import { Account } from '@/features/auth/Account';
@@ -26,6 +28,7 @@ export default function Settings() {
       ))}
       <Text style={{ color: c.muted }}>앱을 다시 시작하면 기기 설정을 따릅니다.</Text>
       <TutorialAgain />
+      {__DEV__ && <Action secondary title="진단 (개발용)" onPress={() => router.push('/dev/status')} />}
     </Screen>
   );
 }

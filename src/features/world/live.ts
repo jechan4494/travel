@@ -27,6 +27,7 @@ export function useGps(onFix: (fix: Fix, first: boolean) => void) {
     watcher.current = null;
     setState('off');
     setFix(null);
+    useSync.setState({ accuracy: null });
   }, []);
   /** quiet: carry on by itself (after a restart), without moving the map or saying hello. */
   const start = useCallback((quiet = false) => {
@@ -37,6 +38,7 @@ export function useGps(onFix: (fix: Fix, first: boolean) => void) {
     const got = (next: Fix) => {
       fixedAt.current = Date.now();
       setFix(next);
+      useSync.setState({ accuracy: next.accuracy ?? null });
       setState('on');
       handler.current(next, first);
       first = false;

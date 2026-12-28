@@ -13,11 +13,13 @@ type State = {
   synced: number;
   /** When my position was last sent and a mate's last arrived. */
   sent: number; heard: number;
+  /** How exact my last GPS position was, in metres; null while GPS is off. */
+  accuracy: number | null;
   failures: Failure[];
   /** Goes up when something is put in the waiting line, so it is tried soon rather than at the next minute. */
   waiting: number;
 };
-export const useSync = create<State>()(() => ({ channels: {}, pushed: null, synced: 0, sent: 0, heard: 0, failures: [], waiting: 0 }));
+export const useSync = create<State>()(() => ({ channels: {}, pushed: null, synced: 0, sent: 0, heard: 0, accuracy: null, failures: [], waiting: 0 }));
 
 export const channelStatus = (channel: Channel, status: string) => useSync.setState(s => ({ channels: { ...s.channels, [channel]: status } }));
 
