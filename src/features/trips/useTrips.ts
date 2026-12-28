@@ -22,6 +22,7 @@ export function useTrips() {
         if (ids.has(prior.id)) continue;
         remember(id + '-' + prior.id, undefined);
         remember('queue-' + id + '-' + prior.id, undefined);
+        remember('stays-' + id + '-' + prior.id, undefined);
         client.removeQueries({ queryKey: ['adventure', prior.id] });
         client.removeQueries({ queryKey: ['saved', prior.id] });
       }

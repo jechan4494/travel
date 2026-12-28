@@ -736,14 +736,16 @@ export default function World() {
       open({ type: 'home' }, 'peek');
       if (point) focusOn(point);
     },
-    questAdded(id, name) {
+    questAdded(id, name, queued) {
       setChoice({ key: tripKey, kind: null });
       setResults([]);
-      if (!order.some(r => r.quest.id === trackChoice)) setTrackChoice(id);
+      // A waiting quest gets its real id only once it is saved, so it cannot be followed yet.
+      if (!queued && !order.some(r => r.quest.id === trackChoice)) setTrackChoice(id);
       setTabState('map');
       open({ type: 'home' }, 'peek');
       // The tutorial goes on by itself once the quest is saved.
-      if (!teaching) toast(`퀘스트를 만들었어요 · ${name}`, { label: '하나 더', run: () => startPick('quest') });
+      if (queued) toast(`오프라인이라 보관했어요 · ${name} · 연결되면 저장돼요`);
+      else if (!teaching) toast(`퀘스트를 만들었어요 · ${name}`, { label: '하나 더', run: () => startPick('quest') });
       buzz();
     },
     async removeQuest(quest) {
@@ -859,6 +861,12 @@ export default function World() {
       showReward({ title: simulated ? '미리 도착!' : '도착!', kind: 'arrive', xp,
         lines: [place.label || place.name || '장소', simulated ? '미리보기 방문이라 경험치는 없어요' : '스탬프를 찍었어요'] });
       return true;
+    },
+    async completeLater(quest) {
+      await (quest.together ? state.act('quest_done', { id: quest.id })
+        : state.act('quest_status', { id: quest.id, revision: quest.revision, status: 'COMPLETED' }));
+      toast('오프라인이라 기록을 보관했어요. 연결되면 완료돼요');
+      open(rootOf[tab], snapFor[tab]);
     },
     async complete(quest: Quest, fresh?: boolean, quick?: boolean) {
       // Right after a photo upload the snapshot in this closure is stale.

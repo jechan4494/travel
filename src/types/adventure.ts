@@ -12,6 +12,8 @@ export type Quest = {
   created_by?: string | null; audience?: Audience; assignees?: string[]; proof?: Proof; together?: boolean;
   /** Members who finished their own part, and everyone the quest waits for. */
   done_by?: string[]; crew?: string[];
+  /** Made without a connection: still only on this phone (its id is the request's until it is saved). */
+  waiting?: boolean;
 };
 export type Audience = 'me' | 'members' | 'all';
 export type Proof = 'auto' | 'manual' | 'gps' | 'photo' | 'record';

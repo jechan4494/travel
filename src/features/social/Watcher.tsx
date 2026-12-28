@@ -10,6 +10,7 @@ import { useResubscribe } from '@/lib/realtime';
 import { api, configured } from '@/services/api';
 import { read, remember } from '@/services/offline';
 import { useSelection } from '@/stores/selection';
+import { channelStatus } from '@/stores/sync';
 import { noticeText, refreshSocial, useProfile, type Notice } from './api';
 
 /** Where tapping a notification goes. */
@@ -65,6 +66,7 @@ export function SocialWatcher() {
     void db.realtime.setAuth().catch(() => undefined).then(() => {
       if (!closed) channel.subscribe(status => {
         if (closed) return;
+        channelStatus('inbox', status);
         inbox.onStatus(status);
         if (status === 'SUBSCRIBED') void refreshSocial(client, user);
       });

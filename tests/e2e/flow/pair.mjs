@@ -1,5 +1,5 @@
 // Two people on one trip, each on a phone of their own: what one does has to show on the other's screen by itself.
-// RUN: sync (quests, places, stays...) | gps (live location) | net (offline, background, relaunch, other trip).
+// RUN: guard (someone not on the trip) | queue (changes made offline) | sync (quests, places, stays...) | gps (live location) | net (offline, background, relaunch, other trip).
 import { readFileSync } from 'node:fs';
 import * as t from './lib.mjs';
 const { check, tap, sees, shot, api } = t;
@@ -119,6 +119,43 @@ try {
     // Another trip: only its own data, and nothing from the first one keeps arriving.
     const other = await api(b, '/trips', 'POST', { name: '혜지 혼자 여행', country: '일본', city: '도쿄', start_date: day(3), end_date: day(3), timezone: 'Asia/Tokyo', relation: 'solo' }); check(other.status < 300, '다른 여행', JSON.stringify(other)); await b.page.goto(t.BASE + '/trips'); await tap(b, '혜지 혼자 여행', { exact: false, timeout: 20000, after: 1500 }).catch(() => {}); await shot(b, 'B-여행목록');
     await b.page.evaluate(([u, id]) => localStorage.setItem('tripquest:offline:active-' + u, JSON.stringify(id)), [B, other.body.id]); await b.page.goto('about:blank'); await b.page.goto(t.BASE + '/'); await sees(b, '혜지 혼자', 25000); await t.sleep(2500); await tap(b, '퀘스트', { role: 'tab' }); await t.sleep(700); check(!/만든 것|재실행 전/.test(await t.text(b)), '다른 여행에는 이전 여행 퀘스트 없음'); const calls = []; b.page.on('request', r => { if (r.url().includes(trip.id)) calls.push(r.url()); }); await act(a, 'quest_create', quest('이전 여행 새 퀘스트')); await t.sleep(5000); check(!calls.length && !(await t.text(b)).includes('이전 여행 새 퀘스트'), '이전 여행의 구독·요청이 남지 않음', calls);
+  }
+  if (run === 'guard') {
+    // Someone who is not on the trip: nothing of it may be read, changed or listened to.
+    const c = await t.phone('C'); await t.signup(c, `c.${stamp}@example.test`, '남남', '여성'); const T = '/trips/' + trip.id;
+    await act(a, 'quest_create', quest('우리만의 퀘스트')); await act(a, 'spot', { name: '비밀 장소', category: 'stay', lat: 34.6687, lng: 135.5031, osm_ref: null }); const s = await snap(a), saved = s.places[0].id;
+    check((await api(a, T + '/stays', 'PUT', { saved_id: saved, booking: 'SECRET-1' })).status < 300, '묵을곳 준비');
+    for (const [path, method, body] of [['/snapshot'], ['/stays'], ['/proposals'], ['/locations'], ['/requests'], ['/days/' + day(0)], ['/location', 'PUT', { lat: 34, lng: 135 }], ['/stays', 'PUT', { saved_id: saved, booking: 'x' }],
+      ['/actions', 'POST', { operation: 'quest_create', payload: quest('침입'), request_id: rid() }], ['/actions', 'POST', { operation: 'quest_delete', payload: { id: s.quests[0].id, revision: 1 }, request_id: rid() }]]) {
+      const r = await api(c, T + path, method, body), words = JSON.stringify(r.body ?? ''); check((r.status >= 400 && r.status < 500 || words === '[]') && !/우리만의|비밀 장소|SECRET/.test(words), `비참여자 ${method ?? 'GET'} ${path} 차단`, r.status + ' ' + words.slice(0, 160)); }
+    // Straight to the database, past the API, and to the live channels.
+    const token = await t.session(c), DB = 'http://127.0.0.1:54400', KEY = 'sb_publishable_local_e2e', head = { apikey: KEY, authorization: 'Bearer ' + token };
+    for (const table of ['trips', 'trip_members', 'quests', 'saved_places', 'itineraries', 'itinerary_items', 'trip_activity', 'travel_notes', 'travel_photos', 'expenses', 'checkins', 'experiences', 'location_settings']) {
+      const r = await fetch(`${DB}/rest/v1/${table}?select=*&${table === 'trips' ? 'id' : 'trip_id'}=eq.${trip.id}`, { headers: head }), rows = await r.json(); check(r.status >= 400 || rows.length === 0, `비참여자 테이블 ${table} 차단`, r.status + ' ' + JSON.stringify(rows).slice(0, 120)); }
+    const { createClient } = await import('../../../node_modules/@supabase/supabase-js/dist/index.mjs');
+    const listen = async p => { const db = createClient(DB, KEY, { auth: { persistSession: false } }), got = [], joined = {}; await db.realtime.setAuth(await t.session(p));
+      db.channel('trip:' + trip.id, { config: { private: true } }).on('broadcast', { event: '*' }, x => got.push(x)).subscribe(s => { joined.live ??= s; });
+      db.channel('x').on('postgres_changes', { event: '*', schema: 'public', table: 'trip_activity', filter: 'trip_id=eq.' + trip.id }, x => got.push(x)).on('postgres_changes', { event: '*', schema: 'public', table: 'trip_members' }, x => got.push(x)).subscribe(s => { joined.rows ??= s; });
+      await t.sleep(2500); return { got, joined, close: () => db.removeAllChannels() }; };
+    const spy = await listen(c), mate = await listen(b); await act(a, 'quest_create', quest('엿듣기 확인')); await t.sleep(2500);
+    check(spy.joined.live !== 'SUBSCRIBED', '비참여자는 위치 채널에 못 들어감', spy.joined); check(spy.got.length === 0, '비참여자에게 변경이 전달되지 않음', JSON.stringify(spy.got).slice(0, 200));
+    check(mate.joined.live === 'SUBSCRIBED' && mate.got.length > 0, '같은 방법으로 참여자는 받음', [mate.joined, mate.got.length]); await spy.close(); await mate.close();
+  }
+  if (run === 'queue') {
+    // Changes made without a connection: shown as waiting, sent once and in order, and a refused one is said, not swallowed.
+    const wait = p => p.page.evaluate(id => { const me = JSON.parse(localStorage.getItem('sb-127-auth-token')).user.id; return Object.entries(localStorage).filter(([k]) => k.includes('queue') && k.includes(id) && k.includes(me)).map(([, v]) => v).join(''); }, trip.id);
+    await act(a, 'quest_create', quest('둘이 겹칠 퀘스트')); await tap(a, '퀘스트', { role: 'tab' }); await tap(b, '퀘스트', { role: 'tab' }); await shows(b, '둘이 겹칠 퀘스트');
+    await b.context.setOffline(true); await t.sleep(1500); await tap(b, '기록하고 완료', { after: 900 }); await b.page.locator('input:visible, textarea:visible').first().fill('푸딩이 최고였다'); await tap(b, '기록하고 완료', { after: 1500, nth: -1 }); await shot(b, 'B-대기'); console.log('  queue', (await wait(b)).slice(0, 900));
+    check(/"operation":"record".*"operation":"quest_status"/.test(await wait(b)), '오프라인 완료: 기록 다음에 완료가 줄을 섬');
+    await tap(b, '퀘스트', { role: 'tab' }); await tap(b, '새 퀘스트', { after: 1000 });
+    const box = b.page.locator('input:visible, textarea:visible').first(); if (await box.count()) { await box.fill('끊긴 채 만든 퀘스트'); await shot(b, 'B-만들기'); await tap(b, '퀘스트 만들기', { after: 1500 }); }
+    await tap(b, '퀘스트', { role: 'tab' }); await t.sleep(700); check((await t.text(b)).includes('끊긴 채 만든 퀘스트'), '오프라인 새 퀘스트가 내 화면에 보임'); check((await t.text(b)).includes('연결 대기 중'), '대기 표시'); await shot(b, 'B-대기둘'); console.log('  queue', (await wait(b)).slice(0, 600));
+    const q = (await snap(a)).quests.find(x => x.name === '둘이 겹칠 퀘스트'); await act(a, 'quest_edit', { ...quest('에이가 먼저 바꿈'), id: q.id, revision: q.revision });
+    await b.context.setOffline(false); live(await shows(a, '끊긴 채 만든 퀘스트'), '재연결 → 밀린 새 퀘스트가 A에게'); await t.sleep(1500); await shot(b, 'B-거절안내');
+    check((await t.text(b)).includes('저장하지 못했어요'), '거절된 변경을 알림'); check((await snap(a)).quests.filter(x => x.name === '끊긴 채 만든 퀘스트').length === 1, '한 번만 저장'); // The same without anyone in between: the completion follows its record by itself.
+    const left = (await snap(a)).quests.find(x => x.name === '끊긴 채 만든 퀘스트'); await act(a, 'quest_delete', { id: q.id, revision: (await snap(a)).quests.find(x => x.id === q.id).revision }); await t.sleep(1500); await b.page.keyboard.press('Escape'); await home(b); await tap(b, '퀘스트', { role: 'tab' }); await b.context.setOffline(true); await t.sleep(1500);
+    await tap(b, '기록하고 완료', { after: 900 }); await tap(b, '기록하고 완료', { after: 1500, nth: -1 }); await b.context.setOffline(false); await t.sleep(5000); const end = await snap(a); check(end.quests.find(x => x.id === left.id).status === 'COMPLETED' && end.experiences.filter(e => e.quest_id === left.id).length === 1, '오프라인 완료가 연결 뒤 정말 완료되고 기록은 하나', end.quests.find(x => x.id === left.id).status);
+    check(!/request_id/.test(await wait(b)), '대기열이 비워짐', (await wait(b)).slice(0, 300));
   }
   if (run === 'keys') {
     // The browser's own picture of an open keyboard: the visible part shrinks, the page does not.

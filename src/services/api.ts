@@ -1,5 +1,6 @@
 import { cloud } from '@/lib/cloud';
 import { useConnection } from '@/stores/connection';
+import { requestFailed } from '@/stores/sync';
 
 /** status 0 means the request never got an HTTP answer (offline, timeout, CORS). */
 export class ApiError extends Error {
@@ -46,6 +47,7 @@ export async function api<T>(path: string, options: {
         : response.status === 429 ? '요청 한도에 도달했어요. 잠시 후 다시 시도해 주세요.'
         : response.status >= 500 ? '서버가 깨어나거나 일시적으로 응답하지 않아요. 잠시 후 다시 시도해 주세요.'
         : '요청을 처리하지 못했어요. 다시 시도해 주세요.';
+      requestFailed(options.method ?? 'GET', path, response.status);
       throw new ApiError(message, response.status);
     }
     return response.status === 204 ? undefined as T : await response.json();
@@ -53,6 +55,7 @@ export async function api<T>(path: string, options: {
     if (options.signal?.aborted) throw error;
     if (controller.signal.aborted || error instanceof TypeError) {
       useConnection.getState().answered(false);
+      requestFailed(options.method ?? 'GET', path, 0);
       throw new ApiError('서버에 연결하지 못했어요. 잠시 기다린 뒤 다시 시도해 주세요.', 0);
     }
     throw error;
