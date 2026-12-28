@@ -359,6 +359,21 @@ def delete_stay(trip: UUID, stay: UUID, db: DB):
     return db.call("POST", "rpc/stay_delete", body={"target": str(trip), "stay": str(stay)})
 
 
+class ItemPlan(Input):
+    """A stop of the itinerary: its time is booked, or it moves to another day."""
+    request_id: UUID
+    revision: int = Field(ge=1)
+    fixed: StrictBool | None = None
+    day: date | None = None
+
+
+@app.put("/v1/trips/{trip}/items/{item}")
+def plan_item(trip: UUID, item: UUID, body: ItemPlan, db: DB, tasks: BackgroundTasks):
+    tasks.add_task(push.flush)
+    return db.call("POST", "rpc/item_plan", body={"target": str(trip), "item": str(item),
+                                                   "changes": body.model_dump(mode="json", exclude_none=True)})
+
+
 @app.get("/v1/trips/{trip}/days/{day}")
 def day_summary(trip: UUID, day: date, db: DB):
     """My day on the trip (trip time zone): arrivals, quests, XP, photos and spending."""

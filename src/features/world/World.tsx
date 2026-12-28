@@ -8,6 +8,8 @@ import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { level } from '@/features/gamification/rules';
 import { pendingInvite } from '@/features/trips/invite';
+import { numberedDay, stopNumbers } from '@/features/itinerary/order';
+import { usePlanDay } from '@/stores/planDay';
 import { useAdventure, type Ready } from '@/features/trips/useAdventure';
 import { useUser } from '@/features/auth/user';
 import { read, remember } from '@/services/offline';
@@ -577,6 +579,10 @@ export default function World() {
   const stayIds = useMemo(() => new Set([...(stays.data ?? []).map(s => s.saved_id),
     ...(data?.places ?? []).filter(p => p.category === 'stay').map(p => p.id)]), [stays.data, data?.places]);
   useEffect(() => { stayIdsRef.current = stayIds; }, [stayIds]);
+  // The day's stops carry their number, and the plan line follows them; without a plan it follows the quests.
+  const chosenDay = usePlanDay(s => s && s.trip === trip?.id ? s.day : null);
+  const numbered = data ? numberedDay(data.items, today, chosenDay) : null;
+  const stops = useMemo(() => stopNumbers(data?.items ?? [], numbered), [data, numbered]);
   const places: MapPlace[] = useMemo(() => (data?.places ?? []).filter(located).map(p => {
     // The pin shows the place's photo once known, else the item of its first open (or any) quest.
     const quest = data!.quests.find(q => q.saved_id === p.id && isOpen(phaseOf(q, data!.visits)))
@@ -587,14 +593,18 @@ export default function World() {
       done: finished.get(p.id) ?? 0, favorite: p.favorite,
       photo: p.osm_ref ? read<string>(photoKey(p.osm_ref)) ?? null : null,
       art: quest ? questArt(quest.id, typeOf(quest, p)) : placeArt[p.category],
-      marker: markerOf(byPlace.get(p.id) ?? [], tracked, seen, data!, me), stay: stayIds.has(p.id),
+      marker: markerOf(byPlace.get(p.id) ?? [], tracked, seen, data!, me), stay: stayIds.has(p.id), order: stops.get(p.id),
     };
-  }), [data, visited, quests, finished, photoTick, byPlace, tracked, seen, me, stayIds]); // eslint-disable-line react-hooks/exhaustive-deps -- photoTick re-reads stored photos
+  }), [data, stops, visited, quests, finished, photoTick, byPlace, tracked, seen, me, stayIds]); // eslint-disable-line react-hooks/exhaustive-deps -- photoTick re-reads stored photos
   // Glow (a gentle pulse) on the destination and on the tracked quest's place.
   const trackedPoint: LngLat | null = trackedRow?.place && located(trackedRow.place) ? [trackedRow.place.lng, trackedRow.place.lat] : null;
   const active: LngLat[] = useMemo(() => [...(goal ? [goal.point] : []),
     ...(trackedPoint && (!goal || metres(goal.point, trackedPoint) > 5) ? [trackedPoint] : [])], [goal, trackedPoint?.[0], trackedPoint?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
-  const plan = useMemo(() => data ? planLine(data) : [], [data]);
+  const plan = useMemo(() => {
+    if (!data) return [];
+    const line = data.items.filter(i => i.day === numbered).map(i => data.places.find(p => p.id === i.saved_id)).flatMap(p => p && located(p) ? [[p.lng, p.lat] as LngLat] : []);
+    return line.length > 1 ? line : planLine(data);
+  }, [data, numbered]);
 
   // Deep link from other screens (e.g. the itinerary) shows that place until the player opens something else.
   const [linkSeen, setLinkSeen] = useState<string | undefined>();
@@ -1128,7 +1138,7 @@ export default function World() {
             }).catch(() => {});
           }}
           onInteract={moving => { if (moving) touched.current ??= 'hand'; setInteracting(moving); }}
-          edge={tab === 'map' && snap === 'peek' && !picking && trackedPoint && trackedRow ? { point: trackedPoint, label: trackedRow.quest.name.length > 9 ? trackedRow.quest.name.slice(0, 8) + '…' : trackedRow.quest.name,
+          edge={tab === 'map' && snap === 'peek' && !picking && !teaching && trackedPoint && trackedRow ? { point: trackedPoint, label: trackedRow.quest.name.length > 9 ? trackedRow.quest.name.slice(0, 8) + '…' : trackedRow.quest.name,
             inset: { top: topBar + 64, right: 76, left: 24, bottom: tabBar + PEEK + 24 + (invited ? 150 : 0) } } : null} />
 
         <TopBar top={insets.top} trip={trip} heroes={heroes} level={data ? level(data.xp) : null} unread={profile.data?.unread ?? 0}

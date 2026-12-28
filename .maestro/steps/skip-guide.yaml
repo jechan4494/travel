@@ -1,9 +1,0 @@
-# The first-trip guide has flows of its own; elsewhere it is closed the way a person would.
-appId: ${APP_ID}
----
-- extendedWaitUntil:
-    visible: "다음"
-    timeout: 40000
-- tapOn:
-    id: "(btn-)?안내 닫기"
-    optional: true

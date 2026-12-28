@@ -12,6 +12,8 @@ export type MapPlace = {
   photo: string | null; art: string;
   /** Quest state badge (quest-flow.markerOf): tracked star, ready gift, new "!", camera, cutlery, flag, check. */
   marker?: 'tracked' | 'ready' | 'new' | 'photo' | 'food' | 'goal' | 'done' | null;
+  /** Its number among the stops of the day being planned or travelled. */
+  order?: number;
   /** A 묵을곳 (basecamp): drawn as a building, not an ordinary pin. */
   stay?: boolean;
 };

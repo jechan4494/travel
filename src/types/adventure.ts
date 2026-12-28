@@ -38,6 +38,8 @@ export type Item = {
   id: string; saved_id: string; day: string; starts: string; minutes: number; done: boolean; memo: string;
   /** Who changed it last and its edit counter (202612240001). */
   updated_by?: string | null; updated_at?: string; revision?: number;
+  /** Its time is booked, so it keeps its place (202612290001); absent before that migration. */
+  fixed?: boolean;
 };
 export type Photo = Entry & { path: string; cover: boolean; saved_id: string | null; experience_id?: string | null };
 export type RecordKind = 'food' | 'sight' | 'shop' | 'other';

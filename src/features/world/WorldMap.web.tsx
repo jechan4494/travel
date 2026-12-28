@@ -142,6 +142,13 @@ export default function WorldMap(props: WorldMapProps) {
       map.addLayer({ id: 'saved-heart', type: 'symbol', source: 'saved', filter: ['all', single, ['==', ['get', 'favorite'], true]],
         layout: { 'icon-image': 'fav-heart', 'icon-size': 0.42, 'icon-anchor': 'bottom', 'icon-offset': [-50, -112],
           'icon-allow-overlap': true } });
+      // The stop's number on the day's plan, at the pin's upper left (the quest badge is at the upper right).
+      const numbered: FilterSpecification = ['all', single, ['has', 'order']] as FilterSpecification;
+      map.addLayer({ id: 'saved-order', type: 'circle', source: 'saved', minzoom: 12, filter: numbered, paint: { 'circle-radius': 10, 'circle-color': '#25332E',
+        'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 2, 'circle-translate': [-17, -44] } });
+      map.addLayer({ id: 'saved-order-number', type: 'symbol', source: 'saved', minzoom: 12, filter: numbered, layout: { 'text-field': ['to-string', ['get', 'order']],
+        'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-allow-overlap': true, 'text-ignore-placement': true },
+        paint: { 'text-color': '#FFFFFF', 'text-translate': [-17, -44] } });
       map.addLayer({ id: 'draft-ring', type: 'circle', source: 'draft', paint: { 'circle-radius': 20, 'circle-color': 'rgba(255,153,85,0.22)',
         'circle-stroke-color': '#FF9955', 'circle-stroke-width': 3 } });
       map.addLayer({ id: 'draft-mark', type: 'symbol', source: 'draft', layout: { 'icon-image': ['get', 'icon'], 'icon-anchor': 'bottom',
@@ -177,7 +184,7 @@ export default function WorldMap(props: WorldMapProps) {
           .then(zoom => map.easeTo({ center: at, zoom: Math.max(zoom, 15), duration: 500 })).catch(() => {});
         return;
       }
-      const saved = pick(['saved-pins', 'stay-mark', 'saved-quests'], e.point);
+      const saved = pick(['saved-pins', 'stay-mark', 'saved-quests', 'saved-order'], e.point);
       if (saved) { lift(e.point.y); return p.onPickSaved(String(saved.properties.id)); }
       const result = pick(['results-pins'], e.point);
       if (result) { lift(e.point.y); return p.onPickPlace(JSON.parse(String(result.properties.raw)) as Picked); }
@@ -316,7 +323,7 @@ export default function WorldMap(props: WorldMapProps) {
     const p = latest.current;
     (map.getSource('saved') as GeoJSONSource).setData(featureCollection(p.places.map(place => ({
       type: 'Feature', geometry: { type: 'Point', coordinates: [place.lng, place.lat] },
-      properties: { ...place, selected: place.id === p.selected, marker: place.marker ?? undefined,
+      properties: { ...place, order: place.order ?? undefined, selected: place.id === p.selected, marker: place.marker ?? undefined,
         badge: place.marker ? 'qm-' + place.marker : undefined, stay: !!place.stay,
         icon: picturePin(place.category, place.visited, place.photo, place.art) },
     }))));
