@@ -85,6 +85,7 @@ export function RecordForm({ saved, quest, kind: initialKind, existing, simulate
     const result = await act('record', { ...payload, saved_id: place, quest_id: quest?.id ?? null, manual: true,
       simulated: !!simulated });
     if (!result) return;
+    if (result.queued && proof === 'record' && quest) { await game.completeLater(quest); return; }
     if (result.queued) { game.toast('오프라인이라 기록을 보관했어요. 연결되면 한 번만 올라가요'); close(); return; }
     if (result.delta) game.stage.pop(game.me, `+${result.delta} XP`);
     const ids = game.stage.frame().actors.map(a => together ? a.id : a.me ? a.id : '').filter(Boolean);

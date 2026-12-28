@@ -5,7 +5,11 @@ import * as Network from 'expo-network';
 import { cloud } from '@/lib/cloud';
 import { useResubscribe } from '@/lib/realtime';
 import { ApiError } from '@/services/api';
+import { notify } from '@/lib/dialog';
 import { discard, pending } from '@/services/offline';
+import { channelStatus, useSync } from '@/stores/sync';
+import type { Snapshot } from '@/types/adventure';
+import { applyChange, drain, refusal } from './changes';
 import { send, useActive } from './useAdventure';
 
 export function Sync() {
@@ -37,22 +41,14 @@ export function Sync() {
       try {
         for (const row of trips.current ?? []) {
           const key = id + '-' + row.id;
-          for (const command of pending(key)) {
-            if (stopped) return;
-            try {
-              await send(row.id, command);
-              discard(key, command.request_id);
-            } catch (error) {
-              // A conflict means someone changed the quest first: drop it. Anything else: retry later.
-              if (!(error instanceof ApiError) || error.status !== 409) break;
-              discard(key, command.request_id);
-              continue;
-            }
-            if (!stopped) {
-              client.setQueryData(['queue', key], pending(key));
-              void client.invalidateQueries({ queryKey: ['adventure', row.id] });
-            }
-          }
+          await drain(pending(key), command => send(row.id, command), error => error instanceof ApiError ? error.status : undefined, (command, refused) => {
+            discard(key, command.request_id);
+            // Shown as saved until the fresh trip arrives, so it does not flicker back in between.
+            if (refused === null) client.setQueryData<Snapshot>(['adventure', row.id], data => data && applyChange(data, command, id!));
+            else { const said = refusal(command, refused); notify(said.title, said.body); }
+            client.setQueryData(['queue', key], pending(key));
+            void client.invalidateQueries({ queryKey: ['adventure', row.id] });
+          }, () => stopped);
         }
       } finally { running = false; }
     }
@@ -62,6 +58,7 @@ export function Sync() {
     if (target) channel.on('postgres_changes', {
       event: 'INSERT', schema: 'public', table: 'trip_activity', filter: 'trip_id=eq.' + target,
     }, event => {
+      useSync.setState({ pushed: { trip: target, at: Date.now() } });
       void client.invalidateQueries({ queryKey: ['adventure', target] });
       if (event.new.action === 'place') void client.invalidateQueries({ queryKey: ['saved', target] });
       void client.invalidateQueries({ queryKey: ['day', target] });
@@ -74,6 +71,7 @@ export function Sync() {
     void db.realtime.setAuth().catch(() => undefined).then(() => {
       if (!stopped) channel.subscribe(status => {
         if (stopped) return;
+        channelStatus('trip', status);
         onStatus(status);
         if (status === 'SUBSCRIBED') refresh();
       });
@@ -85,10 +83,16 @@ export function Sync() {
       if (state === 'active') { refresh(); void flush(); }
     });
     const timer = setInterval(() => void flush(), 60000);
+    let soon: ReturnType<typeof setTimeout> | undefined;
+    const line = useSync.subscribe((now, before) => {
+      if (now.waiting !== before.waiting) { clearTimeout(soon); soon = setTimeout(() => void flush(), 3000); }
+    });
     void flush();
     return () => {
       stopped = true;
       clearInterval(timer);
+      clearTimeout(soon);
+      line();
       sub.remove();
       net.remove();
       void db.removeChannel(channel);

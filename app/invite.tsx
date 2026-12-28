@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Failed, Loading } from '@/features/world/ui';
 import { Text } from '@/components/Text';
 import { Paper } from '@/components/Paper';
 import { Screen } from '@/components/Screen';
@@ -11,7 +12,7 @@ import { Face } from '@/features/social/Friends';
 import { useToast } from '@/features/world/game';
 import { holdInvite } from '@/features/trips/invite';
 import { notify } from '@/lib/dialog';
-import { api } from '@/services/api';
+import { ApiError, api } from '@/services/api';
 import { useSelection } from '@/stores/selection';
 import { color, radius, spacing, type } from '@/theme/tokens';
 
@@ -95,12 +96,17 @@ export default function Invite() {
     finally { setBusy(false); }
   }
   const loading = invitation.isPending && !!id || preview.isPending && !!code;
-  const dead = (preview.data && !preview.data.found) || invitation.isError || preview.isError
+  // Only the server can say that an invitation is gone; without a connection it may still be good.
+  const problem = invitation.error ?? preview.error;
+  const gone = problem instanceof ApiError && [403, 404, 409, 410, 422].includes(problem.status);
+  const dead = (preview.data && !preview.data.found) || gone
     || (invitation.data && invitation.data.status && invitation.data.status !== 'pending');
   return (
     <Screen modal title="여행 초대">
 <Paper>
-      {loading && <ActivityIndicator color={color.primary} />}
+      {loading && <Loading rows={2} />}
+      {!!problem && !gone && <Failed title="초대를 불러오지 못했어요" busy={invitation.isFetching || preview.isFetching}
+        onRetry={() => { if (id) void invitation.refetch(); if (code) void preview.refetch(); }} />}
       {dead && <Text style={{ color: color.text, ...type.body }}>
         {invitation.data?.status === 'accepted' ? '이미 참여한 여행이에요.' : '이 초대는 더 이상 쓸 수 없어요. 만료됐거나 취소됐을 수 있어요. 초대한 사람에게 새 초대를 받아 주세요.'}</Text>}
       {trip && !dead && <>

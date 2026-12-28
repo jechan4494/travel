@@ -103,7 +103,7 @@ export function swapped(ids: string[], a: string, b: string | undefined): string
 
 /** "350m" / "1.2km" */
 export function distanceLabel(m: number) {
-  return m < 1000 ? Math.max(1, Math.round(m / 10) * 10) + 'm' : (m / 1000).toFixed(m < 10000 ? 1 : 0) + 'km';
+  return m < 995 ? Math.max(1, Math.round(m / 10) * 10) + 'm' : (m / 1000).toFixed(m < 10000 ? 1 : 0) + 'km';
 }
 
 /** Spacing, punctuation and case do not make a different quest: "커플 사진 찍기!" equals "커플사진찍기". */

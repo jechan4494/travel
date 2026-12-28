@@ -7,7 +7,7 @@ export function Action({ title, onPress, disabled, secondary }: {
 }) {
   const c = useColors();
   return (
-    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
+    <Pressable testID={'btn-' + title} accessibilityRole="button" disabled={disabled} onPress={onPress}
       style={({ pressed }) => ({ opacity: disabled ? 0.45 : pressed ? 0.7 : 1,
         backgroundColor: secondary ? c.tint : c.action, padding: 15, borderRadius: 15 })}>
       <Text style={{ textAlign: 'center', fontSize: 16, fontWeight: '700',
@@ -21,7 +21,7 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
   return (
     <View style={{ gap: 6 }}>
       <Text style={{ color: c.muted, fontWeight: '600' }}>{label}</Text>
-      <TextInput accessibilityLabel={label} autoCapitalize="none" autoCorrect={false}
+      <TextInput testID={'field-' + label} accessibilityLabel={label} autoCapitalize="none" autoCorrect={false}
         style={{ backgroundColor: c.surface, borderColor: c.line, borderWidth: 1,
           color: c.ink, padding: 14, fontSize: 16, borderRadius: 14 }} {...props} />
     </View>

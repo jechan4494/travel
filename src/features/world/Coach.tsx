@@ -163,7 +163,7 @@ function Bubble({ guide, run, facts, title, say, ready, alone, offline, failedAt
       {!ready && <Quiet label="건너뛰기" onPress={() => onRun(forward(guide, run, facts, true))} />}
       {ready && <Btn small label="다음" icon="chevron" onPress={() => onRun(forward(guide, run, facts))} />}
     </View>
-    <Pressable accessibilityRole="button" accessibilityLabel="앱 사용법 그만 보기" onPress={() => onClose('paused')} hitSlop={4}
+    <Pressable accessibilityRole="button" testID="앱 사용법 그만 보기" accessibilityLabel="앱 사용법 그만 보기" onPress={() => onClose('paused')} hitSlop={4}
       style={{ position: 'absolute', right: 4, top: 2, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
       <Icon name="close" size={16} color={color.muted} /></Pressable>
   </View>;

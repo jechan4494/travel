@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cloud } from '@/lib/cloud';
 import { useResubscribe } from '@/lib/realtime';
+import { channelStatus, useSync } from '@/stores/sync';
 import { AppState } from 'react-native';
 import { currentLocation, watchLocation, type Fix, type GeoProblem, type Watcher } from '@/services/geo';
 import { CHECK_AFTER, distance, HEARTBEAT, MIN_MOVE, MOVE_GAP, plausible, shouldSend, STALE_AFTER, type Sample } from './gps-policy';
@@ -26,6 +27,7 @@ export function useGps(onFix: (fix: Fix, first: boolean) => void) {
     watcher.current = null;
     setState('off');
     setFix(null);
+    useSync.setState({ accuracy: null });
   }, []);
   /** quiet: carry on by itself (after a restart), without moving the map or saying hello. */
   const start = useCallback((quiet = false) => {
@@ -36,6 +38,7 @@ export function useGps(onFix: (fix: Fix, first: boolean) => void) {
     const got = (next: Fix) => {
       fixedAt.current = Date.now();
       setFix(next);
+      useSync.setState({ accuracy: next.accuracy ?? null });
       setState('on');
       handler.current(next, first);
       first = false;
@@ -109,6 +112,7 @@ export function useLiveShare(trip: string | undefined, me: string, sharing: bool
     // No reading for a while (signal lost, permission taken away): do not vouch for an old position.
     if (Date.now() - sample.at > STALE_AFTER) return;
     lastSent.current = { ...sample, at: Date.now() };
+    useSync.setState({ sent: Date.now() });
     void channel.send({ type: 'broadcast', event: 'pos',
       payload: { user: me, pos: { lng: sample.lng, lat: sample.lat, acc: sample.accuracy, at: Date.now() } } }).catch(() => {});
   }, [me]);
@@ -127,6 +131,7 @@ export function useLiveShare(trip: string | undefined, me: string, sharing: bool
       // Only people on this trip's member list move on my map (the topic is members-only too).
       if (allowed.current && !allowed.current.has(user)) return;
       seen.set(user, Date.now());
+      useSync.setState({ heard: Date.now() });
       heard.current.stopped.delete(user);
       setPartners([...seen.keys()]);
       stage.gps(user, [pos.lng, pos.lat]);
@@ -150,6 +155,7 @@ export function useLiveShare(trip: string | undefined, me: string, sharing: bool
     void db.realtime.setAuth().then(() => {
       if (!closed) channel.subscribe(status => {
         if (closed) return;
+        channelStatus('live', status);
         onStatus(status);
         if (status !== 'SUBSCRIBED') return;
         resend();
@@ -213,6 +219,7 @@ export function useLiveShare(trip: string | undefined, me: string, sharing: bool
     }
     if (pending.current) { clearTimeout(pending.current); pending.current = null; }
     lastSent.current = sample;
+    useSync.setState({ sent: Date.now() });
     void channel.send({ type: 'broadcast', event: 'pos',
       payload: { user: me, pos: { lng: point[0], lat: point[1], acc: accuracy, at: sample.at } } })
       // Not delivered: the next fix or heartbeat tries again instead of waiting as if it had been.

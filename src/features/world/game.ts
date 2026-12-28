@@ -126,6 +126,8 @@ export type Game = {
   arrive: (saved: string, simulated: boolean) => Promise<boolean>;
   /** fresh: re-read the snapshot first (right after uploading the proof photo). */
   complete: (quest: Quest, fresh?: boolean, quick?: boolean) => Promise<void>;
+  /** Its proof was just put in the waiting line: the completion follows it there. */
+  completeLater: (quest: Quest) => Promise<void>;
   /** Deletes a quest, with an undo while nobody has begun it. */
   removeQuest: (quest: Quest) => Promise<void>;
   setStatus: (quest: Quest, status: Quest['status']) => Promise<void>;
@@ -168,7 +170,7 @@ export type Game = {
   /** After a 묵을곳 is saved: back to the map, where the next step waits. */
   stayAdded: (point: LngLat | null) => void;
   /** After a quest is registered: the map stays where it is, and one more is a tap away. */
-  questAdded: (id: string, name: string) => void;
+  questAdded: (id: string, name: string, queued?: boolean) => void;
   /** Close the open sheet one step: to the place it was opened from, else the tab's own page. */
   back: () => void;
   /** Map is being dragged or zoomed: floating UI shrinks. */

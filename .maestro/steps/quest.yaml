@@ -1,0 +1,20 @@
+# A quest of my own: the field stays visible while typing, and the quest is in the list afterwards.
+appId: ${APP_ID}
+---
+- tapOn: "퀘스트"
+- tapOn: "새 퀘스트"
+- tapOn: "직접 만들기"
+- tapOn:
+    id: "field-퀘스트.이름.*"
+- eraseText: 40
+- inputText: "Maestro quest"
+- assertVisible: "Maestro quest"
+- takeScreenshot: quest-typing
+- hideKeyboard:
+    optional: true
+- tapOn: "퀘스트 만들기"
+- extendedWaitUntil:
+    notVisible: "새 퀘스트"
+    timeout: 15000
+- tapOn: "퀘스트"
+- assertVisible: "Maestro quest"

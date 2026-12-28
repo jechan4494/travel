@@ -3,6 +3,8 @@ import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { ApiError, api, configured } from '@/services/api';
 import type { QuestType } from '@/types/adventure';
 import type { Stay } from './stays';
+import { useUser } from '@/features/auth/user';
+import { read, remember } from '@/services/offline';
 
 export type Draft = { name: string; category: QuestType; proof?: 'auto' | 'gps' | 'photo' | 'record'; saved_id?: string | null;
   day?: string | null; description?: string };
@@ -34,12 +36,15 @@ export const answerProposal = (id: string, accept: boolean) =>
 export const cancelProposal = (id: string) => api('/proposals/' + id, { method: 'DELETE' });
 
 export function useStays(trip: string | undefined) {
+  const user = useUser(), key = 'stays-' + user + '-' + trip;
   return useQuery({
     queryKey: ['stays', trip], enabled: !!trip && configured, retry, staleTime: 15000,
+    // Address and check-in time of where we sleep are needed most where there is no signal.
+    initialData: () => trip ? read<Stay[]>(key) : undefined, initialDataUpdatedAt: 0,
     // Realtime refreshes this at once; polling is the fallback, as for the rest of the trip.
     refetchInterval: 30000,
     queryFn: async ({ signal }) => {
-      try { return await api<Stay[]>('/trips/' + trip + '/stays', { signal }); }
+      try { return remember(key, await api<Stay[]>('/trips/' + trip + '/stays', { signal })); }
       catch (error) { if (missing(error)) return [] as Stay[]; throw error; }
     },
   });

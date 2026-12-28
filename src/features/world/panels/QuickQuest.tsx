@@ -74,7 +74,7 @@ export function QuickQuest({ saved, picked, kind: initialKind, to, name: initial
         ...(shared ? { target: audience, assignees: audience === 'members' ? [who] : [], together: audience === 'all' && together && mates.length > 0 } : {}) });
       if (!result?.id) return;
       clearDrafts(key);
-      game.questAdded(result.id, draft.name);
+      game.questAdded(result.id, draft.name, result.queued);
     } finally { setBusy(false); }
   }
 

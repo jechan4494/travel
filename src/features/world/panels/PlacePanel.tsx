@@ -222,7 +222,7 @@ async function quickQuest(game: ReturnType<typeof useGame>, saved: string, name:
   const result = await game.ready?.act('quest_create', { name, description: '', kind: 'SUB', priority: 3, reward: 100,
     saved_id: saved, day: null, category: kind });
   if (!result) return false;
-  if (result.id) game.questAdded(result.id, name);
+  if (result.id) game.questAdded(result.id, name, result.queued);
   return true;
 }
 

@@ -8,6 +8,8 @@ import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { level } from '@/features/gamification/rules';
 import { pendingInvite } from '@/features/trips/invite';
+import { numberedDay, stopNumbers } from '@/features/itinerary/order';
+import { usePlanDay } from '@/stores/planDay';
 import { useAdventure, type Ready } from '@/features/trips/useAdventure';
 import { useUser } from '@/features/auth/user';
 import { read, remember } from '@/services/offline';
@@ -577,6 +579,10 @@ export default function World() {
   const stayIds = useMemo(() => new Set([...(stays.data ?? []).map(s => s.saved_id),
     ...(data?.places ?? []).filter(p => p.category === 'stay').map(p => p.id)]), [stays.data, data?.places]);
   useEffect(() => { stayIdsRef.current = stayIds; }, [stayIds]);
+  // The day's stops carry their number, and the plan line follows them; without a plan it follows the quests.
+  const chosenDay = usePlanDay(s => s && s.trip === trip?.id ? s.day : null);
+  const numbered = data ? numberedDay(data.items, today, chosenDay) : null;
+  const stops = useMemo(() => stopNumbers(data?.items ?? [], numbered), [data, numbered]);
   const places: MapPlace[] = useMemo(() => (data?.places ?? []).filter(located).map(p => {
     // The pin shows the place's photo once known, else the item of its first open (or any) quest.
     const quest = data!.quests.find(q => q.saved_id === p.id && isOpen(phaseOf(q, data!.visits)))
@@ -587,14 +593,18 @@ export default function World() {
       done: finished.get(p.id) ?? 0, favorite: p.favorite,
       photo: p.osm_ref ? read<string>(photoKey(p.osm_ref)) ?? null : null,
       art: quest ? questArt(quest.id, typeOf(quest, p)) : placeArt[p.category],
-      marker: markerOf(byPlace.get(p.id) ?? [], tracked, seen, data!, me), stay: stayIds.has(p.id),
+      marker: markerOf(byPlace.get(p.id) ?? [], tracked, seen, data!, me), stay: stayIds.has(p.id), order: stops.get(p.id),
     };
-  }), [data, visited, quests, finished, photoTick, byPlace, tracked, seen, me, stayIds]); // eslint-disable-line react-hooks/exhaustive-deps -- photoTick re-reads stored photos
+  }), [data, stops, visited, quests, finished, photoTick, byPlace, tracked, seen, me, stayIds]); // eslint-disable-line react-hooks/exhaustive-deps -- photoTick re-reads stored photos
   // Glow (a gentle pulse) on the destination and on the tracked quest's place.
   const trackedPoint: LngLat | null = trackedRow?.place && located(trackedRow.place) ? [trackedRow.place.lng, trackedRow.place.lat] : null;
   const active: LngLat[] = useMemo(() => [...(goal ? [goal.point] : []),
     ...(trackedPoint && (!goal || metres(goal.point, trackedPoint) > 5) ? [trackedPoint] : [])], [goal, trackedPoint?.[0], trackedPoint?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
-  const plan = useMemo(() => data ? planLine(data) : [], [data]);
+  const plan = useMemo(() => {
+    if (!data) return [];
+    const line = data.items.filter(i => i.day === numbered).map(i => data.places.find(p => p.id === i.saved_id)).flatMap(p => p && located(p) ? [[p.lng, p.lat] as LngLat] : []);
+    return line.length > 1 ? line : planLine(data);
+  }, [data, numbered]);
 
   // Deep link from other screens (e.g. the itinerary) shows that place until the player opens something else.
   const [linkSeen, setLinkSeen] = useState<string | undefined>();
@@ -736,14 +746,16 @@ export default function World() {
       open({ type: 'home' }, 'peek');
       if (point) focusOn(point);
     },
-    questAdded(id, name) {
+    questAdded(id, name, queued) {
       setChoice({ key: tripKey, kind: null });
       setResults([]);
-      if (!order.some(r => r.quest.id === trackChoice)) setTrackChoice(id);
+      // A waiting quest gets its real id only once it is saved, so it cannot be followed yet.
+      if (!queued && !order.some(r => r.quest.id === trackChoice)) setTrackChoice(id);
       setTabState('map');
       open({ type: 'home' }, 'peek');
       // The tutorial goes on by itself once the quest is saved.
-      if (!teaching) toast(`퀘스트를 만들었어요 · ${name}`, { label: '하나 더', run: () => startPick('quest') });
+      if (queued) toast(`오프라인이라 보관했어요 · ${name} · 연결되면 저장돼요`);
+      else if (!teaching) toast(`퀘스트를 만들었어요 · ${name}`, { label: '하나 더', run: () => startPick('quest') });
       buzz();
     },
     async removeQuest(quest) {
@@ -859,6 +871,12 @@ export default function World() {
       showReward({ title: simulated ? '미리 도착!' : '도착!', kind: 'arrive', xp,
         lines: [place.label || place.name || '장소', simulated ? '미리보기 방문이라 경험치는 없어요' : '스탬프를 찍었어요'] });
       return true;
+    },
+    async completeLater(quest) {
+      await (quest.together ? state.act('quest_done', { id: quest.id })
+        : state.act('quest_status', { id: quest.id, revision: quest.revision, status: 'COMPLETED' }));
+      toast('오프라인이라 기록을 보관했어요. 연결되면 완료돼요');
+      open(rootOf[tab], snapFor[tab]);
     },
     async complete(quest: Quest, fresh?: boolean, quick?: boolean) {
       // Right after a photo upload the snapshot in this closure is stale.
@@ -1120,7 +1138,7 @@ export default function World() {
             }).catch(() => {});
           }}
           onInteract={moving => { if (moving) touched.current ??= 'hand'; setInteracting(moving); }}
-          edge={tab === 'map' && snap === 'peek' && !picking && trackedPoint && trackedRow ? { point: trackedPoint, label: trackedRow.quest.name.length > 9 ? trackedRow.quest.name.slice(0, 8) + '…' : trackedRow.quest.name,
+          edge={tab === 'map' && snap === 'peek' && !picking && !teaching && trackedPoint && trackedRow ? { point: trackedPoint, label: trackedRow.quest.name.length > 9 ? trackedRow.quest.name.slice(0, 8) + '…' : trackedRow.quest.name,
             inset: { top: topBar + 64, right: 76, left: 24, bottom: tabBar + PEEK + 24 + (invited ? 150 : 0) } } : null} />
 
         <TopBar top={insets.top} trip={trip} heroes={heroes} level={data ? level(data.xp) : null} unread={profile.data?.unread ?? 0}

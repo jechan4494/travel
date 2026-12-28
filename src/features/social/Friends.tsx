@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
+import { Failed, Loading } from '@/features/world/ui';
 import { Text, TextInput } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { ChibiFace } from '@/features/character/ChibiView';
@@ -162,7 +163,7 @@ function SignedInFriends() {
   const list = (friends.data ?? []).filter(f => !query.trim() || f.card.nickname.toLowerCase().includes(query.trim().toLowerCase()));
   const received = requests.data?.received ?? [];
   const sent = requests.data?.sent ?? [];
-  if (profile.isError) return <Text style={{ color: color.muted }}>친구 기능은 서버 업데이트(202612240001 마이그레이션) 후에 쓸 수 있어요.</Text>;
+  if (profile.isError && !profile.data) return <Failed title="친구 정보를 불러오지 못했어요" hint={socialProblem(profile.error)} busy={profile.isFetching} onRetry={() => void profile.refetch()} />;
   return <>
     <View style={box}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
@@ -215,7 +216,8 @@ function SignedInFriends() {
       {(friends.data?.length ?? 0) > 4 && <TextInput value={query} onChangeText={setQuery} placeholder="친구 검색" accessibilityLabel="친구 검색"
         placeholderTextColor={color.faint} style={{ minHeight: touch, borderRadius: radius.md, borderWidth: 1, borderColor: color.line,
           paddingHorizontal: 12, color: color.text, backgroundColor: color.surface }} />}
-      {friends.isPending && <ActivityIndicator color={color.primary} />}
+      {friends.isPending && <Loading rows={2} />}
+      {friends.isError && !friends.data && <Failed title="친구 목록을 불러오지 못했어요" hint={socialProblem(friends.error)} busy={friends.isFetching} onRetry={() => void friends.refetch()} />}
       {friends.data?.length === 0 && <Text style={{ color: color.muted }}>아직 친구가 없어요. 친구 코드를 보내거나 친구의 코드를 입력해 보세요.</Text>}
       {list.map(f => <View key={f.card.user_id} style={box}>
         <Pressable accessibilityRole="button" onPress={() => setOpen(open === f.card.user_id ? null : f.card.user_id)}

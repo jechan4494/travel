@@ -137,7 +137,7 @@ export function QuestDone({ id }: { id: string }) {
             amount: null, currency: null, visited_at: new Date().toISOString(), saved_id: quest.saved_id, quest_id: quest.id, manual: true,
             simulated: false });
           if (!result) return;
-          if (result.queued) { game.toast('오프라인이라 기록을 보관했어요. 연결되면 완료돼요'); return; }
+          if (result.queued) { await game.completeLater(quest); return; }
           await game.complete(quest, true, true);
         } finally { setSaving(false); }
       }} />

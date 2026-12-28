@@ -24,7 +24,7 @@ import { useSpot } from '../useSpot';
 import { deleteStay, questProblem, saveStay, useDaySummary } from '../quest-api';
 import { distanceLabel, duplicateOf } from '../quests';
 import { dayPlan, nightsOf, stayFor, stayIdeas, staysWithPlaces, tripDays, type Stay } from '../stays';
-import { Btn, Card, Chip, Clock, Footer, Input, P, Row, Section } from '../ui';
+import { Btn, Card, Chip, Clock, Failed, Footer, Input, Loading, P, Row, Section } from '../ui';
 
 const time = (text: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(text.trim());
 
@@ -335,8 +335,8 @@ export function DayEnd({ day }: { day?: string }) {
       <Text accessibilityRole="header" style={{ color: '#FFFFFF', ...type.display, textAlign: 'center' }}>오늘의 모험을 마칠까요?</Text>
       <Text style={{ color: '#C9D3EA', ...type.label }}>{today.slice(5).replace('-', '/')} · Day {days.indexOf(today) + 1}</Text>
     </View>
-    {summary.isLoading && <P soft>오늘을 정리하는 중…</P>}
-    {summary.isError && <P soft>오늘의 기록을 불러오지 못했어요. {questProblem(summary.error)}</P>}
+    {summary.isLoading && <Loading rows={2} />}
+    {summary.isError && <Failed title="오늘의 기록을 불러오지 못했어요" hint={questProblem(summary.error)} busy={summary.isFetching} onRetry={() => void summary.refetch()} />}
     {s && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
       {facts.map(([icon, label, value]) => <View key={label} style={{ width: '31%', flexGrow: 1, backgroundColor: color.surface, borderRadius: radius.md,
         padding: 10, gap: 2, alignItems: 'center' }}>

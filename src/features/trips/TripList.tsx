@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 import { Text } from '@/components/Text';
 import { Screen } from '@/components/Screen';
 import { Action } from '@/components/Controls';
@@ -8,6 +8,7 @@ import { useColors } from '@/stores/appearance';
 import { useTrips } from './useTrips';
 import { status } from './model';
 import { Account } from '@/features/auth/Account';
+import { Failed, Loading } from '@/features/world/ui';
 import { configured } from '@/services/api';
 import { useSelection } from '@/stores/selection';
 import { useAdventure } from './useAdventure';
@@ -36,9 +37,9 @@ export default function TripList() {
         {network.isConnected === false || network.isInternetReachable === false
           ? '오프라인 · 마지막으로 동기화한 여행' : '계정에 저장된 여행'}
       </Text>
-      {query.isPending && <ActivityIndicator color={c.ink} />}
-      {query.isError && <Action title="목록을 불러오지 못했어요 · 다시 시도" onPress={() => query.refetch()} />}
-      {query.data?.length === 0 && <>
+      {query.isPending && <Loading />}
+      {query.isError && <Failed title="여행 목록을 불러오지 못했어요" busy={query.isFetching} onRetry={() => void query.refetch()} />}
+      {!query.isError && query.data?.length === 0 && <>
         <View style={{ height: 220, borderRadius: 26, overflow: 'hidden' }}><Landscape /></View>
         <Text style={{ color: c.ink, fontWeight: '800', fontSize: 24 }}>첫 여행을 준비해 보세요</Text>
         <Text style={{ color: c.muted }}>아직 등록한 여행이 없어요. 여행지와 날짜부터 정해 볼까요?</Text>

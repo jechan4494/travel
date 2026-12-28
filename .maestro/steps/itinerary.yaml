@@ -1,0 +1,11 @@
+# The full timeline opens for this trip.
+appId: ${APP_ID}
+---
+- tapOn: "여행 일정"
+- scrollUntilVisible:
+    element: "일정표.*"
+- tapOn: "일정표.*"
+- extendedWaitUntil:
+    visible: "DAY 1"
+    timeout: 15000
+- takeScreenshot: itinerary

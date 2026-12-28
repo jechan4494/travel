@@ -1,0 +1,35 @@
+# A new account with a character, up to the map. Only ever against the local stand-in backend (see README).
+# Fields are found by id: "field-이메일" on a phone, the same with a suffix on the web.
+appId: ${APP_ID}
+---
+- extendedWaitUntil:
+    visible:
+      id: "field-이메일.*"
+    timeout: 90000
+- tapOn:
+    id: "field-이메일.*"
+- inputText: ${EMAIL}
+- tapOn:
+    id: "field-비밀번호.*"
+- inputText: "travel-pass-1"
+- hideKeyboard:
+    optional: true
+- tapOn:
+    text: "회원가입"
+    index: 1
+- extendedWaitUntil:
+    visible: "닉네임"
+    timeout: 30000
+- tapOn: "예: 찬, 여행하는 곰"
+- inputText: ${NICKNAME}
+- hideKeyboard:
+    optional: true
+- tapOn: "여성"
+- tapOn: "다음"
+- tapOn: "연인.*"
+- tapOn: "다음"
+- tapOn: "이 캐릭터로 할게요"
+- extendedWaitUntil:
+    visible: "지도로 가기"
+    timeout: 20000
+- tapOn: "지도로 가기"

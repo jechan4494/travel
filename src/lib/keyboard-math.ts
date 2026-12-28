@@ -25,3 +25,6 @@ export function revealBy(area: { y: number; height: number }, field: { y: number
   if (below > 0) return Math.max(0, Math.min(below, above));
   return above < 0 ? above : 0;
 }
+
+/** The keyboard starts to move: the height it will have (0: it closes) and how long that takes. */
+export type KeyboardStart = (move: { height: number; duration: number }) => void;

@@ -58,7 +58,7 @@ export function PhotoButton({ state, saved, cover = false }: {
 
 export function PhotoView({ photo, thumb, square }: { photo?: Photo; thumb?: boolean; square?: number }) {
   const query = useQuery({
-    queryKey: ['photo', photo?.path], enabled: !!photo, staleTime: 240000, refetchInterval: 240000,
+    queryKey: ['photo', photo?.path], enabled: !!photo, staleTime: 240000,
     queryFn: async () => {
       if (!photo || !cloud) throw Error();
       const { data, error } = await cloud.storage.from('trip-photos').createSignedUrl(photo.path, 300);
@@ -70,6 +70,7 @@ export function PhotoView({ photo, thumb, square }: { photo?: Photo; thumb?: boo
     : thumb ? { width: 150, height: 110, borderRadius: 14 } : { width: '100%' as const, aspectRatio: 1.6, borderRadius: 0 };
   if (query.isError) return <View style={[style, { backgroundColor: color.sunken, alignItems: 'center', justifyContent: 'center' }]}>
     <Copy>사진을 불러오지 못했어요</Copy></View>;
-  return query.data ? <Image source={{ uri: query.data }} accessibilityLabel="여행 사진" style={style} />
+  return query.data ? <Image source={{ uri: query.data }} accessibilityLabel="여행 사진" style={style}
+    onError={() => { if (Date.now() - query.dataUpdatedAt > 240000) void query.refetch(); }} />
     : <View style={[style, { backgroundColor: color.sunken }]} />;
 }

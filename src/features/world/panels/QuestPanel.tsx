@@ -1,3 +1,4 @@
+import { waitingLabel } from '@/features/trips/changes';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -17,7 +18,7 @@ import { useGame } from '../game';
 import { categories } from '../places';
 import { metres } from '../motion';
 import { crewOf, duplicateOf, isOpen, needOf, phaseOf, phases, progressOf, proofLabel, proofs, questTypeOrder, questTypes, swapped, typeOf, type Phase } from '../quests';
-import { Btn, Card, Chip, Empty, Footer, Input, P, Press, Row, Section, Segments, Xp } from '../ui';
+import { Btn, Card, Chip, Empty, Footer, Input, P, Press, Row, Rows, Section, Segments, Xp } from '../ui';
 import { Portrait } from './AvatarView';
 import { bookOrder, rowsOf } from '../quest-flow';
 import { distanceLabel } from '../quests';
@@ -128,14 +129,18 @@ export function QuestPanel() {
     <Segments value={filter} onChange={setFilter} options={[
       { id: 'today', label: '오늘' }, { id: 'near', label: '내 주변' }, { id: 'together', label: '함께' }, { id: 'all', label: '전체' },
       { id: 'done', label: '완료' }]} />
-    {queue.map(command => <Card key={command.request_id} tone="butter">
-      <P>연결 대기 · {data.quests.find(q => q.id === command.payload.id)?.name ?? (command.operation === 'record' ? '여행 기록' : '변경 사항')}</P>
-      <P soft>연결되면 한 번만 보내요. 다른 메이트가 먼저 바꿨다면 대기를 취소하세요.</P>
-      <Btn small tone="plain" label="대기 취소" onPress={() => {
-        discard(key, command.request_id);
-        client.setQueryData(['queue', key], pending(key));
-      }} />
-    </Card>)}
+    {queue.length > 0 && <Card tone="butter">
+      <P soft>연결되면 차례대로 한 번씩만 보내요.</P>
+      {queue.map(command => <View key={command.request_id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <View style={{ flex: 1 }}><P>{waitingLabel(command, data)}</P></View>
+        <Btn small tone="plain" label="취소" onPress={() => {
+          // A record is the proof of the completion waiting behind it: without the one the other would only be refused.
+          const quest = command.operation === 'record' ? command.payload.quest_id : null;
+          for (const c of queue) if (c === command || quest && c.payload.id === quest) discard(key, c.request_id);
+          client.setQueryData(['queue', key], pending(key));
+        }} />
+      </View>)}
+    </Card>}
     {required && <StayQuestRow quest={required} card />}
     {!list.length && !(filter === 'done' && required) && <Empty icon={filter === 'done' ? 'check' : filter === 'near' ? 'locate' : 'flag'}
       title={filter === 'done' ? '아직 완료한 퀘스트가 없어요' : filter === 'near' ? `${distanceLabel(NEAR)} 안에 진행할 퀘스트가 없어요`
@@ -151,8 +156,8 @@ export function QuestPanel() {
         <Text accessibilityRole="header" style={{ color: color.muted, ...type.label }}>{section.title}</Text>
         <Text style={{ color: color.muted, ...type.label }}>{section.quests.length}</Text>
       </View>}
-      {section.quests.map((q, i) => <QuestCard key={q.id} quest={q} phase={phaseIn(q)} ordering={ordering}
-        prev={section.quests[i - 1]?.id} next={section.quests[i + 1]?.id} />)}
+      <Rows key={filter} items={section.quests} row={(q, i) => <QuestCard key={q.id} quest={q} phase={phaseIn(q)} ordering={ordering}
+        prev={section.quests[i - 1]?.id} next={section.quests[i + 1]?.id} />} />
     </View>)}
     {folded > 0 && <Btn tone="plain" icon="down" label={`완료한 퀘스트 ${folded}개 보기`} onPress={() => setShowDone(true)} />}
     {(data.schema ?? 0) < 3 && data.quests.length > 1 && <P soft>순서 바꾸기는 서버에 새 마이그레이션(202612200001)이 적용되면 켜져요.</P>}
@@ -168,7 +173,7 @@ function QuestCard({ quest: q, phase, ordering, prev, next }: { quest: Quest; ph
   prev?: string; next?: string }) {
   const game = useGame();
   const { data, busy, act, queue } = game.ready!;
-  const waiting = queue.some(c => c.payload.id === q.id);
+  const waiting = !!q.waiting || queue.some(c => c.payload.id === q.id);
   const need = needOf(q, data, game.me);
   const members = data.members.map(m => m.user_id);
   const crew = crewOf(q, members);
@@ -181,7 +186,7 @@ function QuestCard({ quest: q, phase, ordering, prev, next }: { quest: Quest; ph
   const finished = phase === 'done';
   // Moves within the chapter on screen: swaps this quest with its visible neighbour in the shared order.
   const reorder = async (other?: string) => {
-    const all = data.quests.map(x => x.id);
+    const all = data.quests.filter(x => !x.waiting).map(x => x.id);
     const order = other ? swapped(all, q.id, other) : null;
     if (order) await act('quest_reorder', { before: all, ids: order });
   };
@@ -307,7 +312,7 @@ export function QuestEditor({ quest, saved }: { quest?: Quest; saved?: string | 
         together: audience !== 'me' && together } : {}),
     });
     if (!result) return;
-    if (!quest && result.id) { game.questAdded(result.id, name.trim()); return; }
+    if (!quest && result.id) { game.questAdded(result.id, name.trim(), result.queued); return; }
     game.toast('퀘스트를 고쳤어요');
     back();
   }

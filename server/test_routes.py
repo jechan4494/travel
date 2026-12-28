@@ -131,6 +131,20 @@ class Routes(TestCase):
         self.assertEqual(self.client.get(f"/v1/trips/{trip}/days/not-a-day").status_code, 422)
         db.call.assert_not_called()
 
+    def test_itinerary_plan(self):
+        db = Mock()
+        app.dependency_overrides[authenticated] = lambda: db
+        db.call.return_value = {}
+        url = "/v1/trips/7f6a3016-ccfa-4cd2-8989-1fa057bcd441/items/00000000-0000-4000-8000-0000000000cc"
+        change = {"request_id": "00000000-0000-4000-8000-0000000000dd", "revision": 2, "fixed": True, "day": "2028-01-02"}
+        self.assertEqual(self.client.put(url, json=change).status_code, 200)
+        db.call.assert_called_with("POST", "rpc/item_plan", body={"target": "7f6a3016-ccfa-4cd2-8989-1fa057bcd441",
+                                                                 "item": "00000000-0000-4000-8000-0000000000cc", "changes": change})
+        db.call.reset_mock()
+        for body in [change | {"fixed": "yes"}, change | {"revision": 0}, change | {"day": "soon"}, change | {"position": 1}, {"fixed": True}]:
+            self.assertEqual(self.client.put(url, json=body).status_code, 422)
+        db.call.assert_not_called()
+
     def test_locations(self):
         db = Mock()
         app.dependency_overrides[authenticated] = lambda: db

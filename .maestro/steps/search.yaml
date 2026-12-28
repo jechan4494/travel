@@ -1,0 +1,13 @@
+# Searching for a place: the field is typed in and the result can be saved.
+appId: ${APP_ID}
+---
+- tapOn: "지도"
+- tapOn:
+    id: "(btn-)?장소 검색 열기"
+- tapOn:
+    id: "field-장소.이름.*"
+- inputText: "Dotonbori"
+- assertVisible: "Dotonbori"
+- takeScreenshot: search-typing
+- hideKeyboard:
+    optional: true

@@ -1,12 +1,17 @@
 import { router } from 'expo-router';
-import { Children, isValidElement, useRef, type ReactNode } from 'react';
-import { FlatList, Pressable, ScrollView, View, type ScrollViewInstance, type ViewInstance } from 'react-native';
+import { Children, createContext, isValidElement, useContext, useRef, type ReactNode } from 'react';
+import { FlatList, Pressable, View, type ViewInstance } from 'react-native';
+import Animated, { useAnimatedRef, type AnimatedRef } from 'react-native-reanimated';
 import { Text } from '@/components/Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardRoom, useReveal } from '@/lib/keyboard';
 import { useColors } from '@/stores/appearance';
 import { space } from '@/theme/tokens';
 import { Icon } from './Icon';
+
+/** The scroller of the screen around: a list being dragged moves it when the finger nears an edge. */
+const Scroller = createContext<AnimatedRef<Animated.ScrollView> | null>(null);
+export const useScroller = () => useContext(Scroller);
 
 export function Screen({ title, modal = false, children, virtual = false, footer }: {
   title: string;
@@ -20,7 +25,7 @@ export function Screen({ title, modal = false, children, virtual = false, footer
   const insets = useSafeAreaInsets();
   const frame = useRef<ViewInstance>(null);
   const offset = useRef(0);
-  const scroller = useRef<ScrollViewInstance>(null);
+  const scroller = useAnimatedRef<Animated.ScrollView>();
   const rows = useRef<FlatList>(null);
   useReveal(frame, offset, y => {
     scroller.current?.scrollTo({ y, animated: true });
@@ -59,8 +64,8 @@ export function Screen({ title, modal = false, children, virtual = false, footer
         renderItem={({ item }) => <View style={{ gap: space.md }}>{item}</View>}
         initialNumToRender={6} windowSize={5}
         keyboardShouldPersistTaps="handled" contentContainerStyle={layout} />
-        : <ScrollView ref={scroller} onScroll={e => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} keyboardShouldPersistTaps="handled"
-          contentContainerStyle={layout}>{header}{children}</ScrollView>}
+        : <Scroller.Provider value={scroller}><Animated.ScrollView ref={scroller} onScroll={e => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} keyboardShouldPersistTaps="handled"
+          contentContainerStyle={layout}>{header}{children}</Animated.ScrollView></Scroller.Provider>}
       </View>
       {footer && <View style={{ width: '100%', maxWidth: 600, alignSelf: 'center', paddingHorizontal: space.lg, paddingVertical: space.sm + 2, borderTopWidth: 1,
         borderColor: c.line, backgroundColor: c.bg }}>{footer}</View>}

@@ -1,22 +1,23 @@
-import { useState } from 'react';
-import { Animated as RNAnimated, PanResponder, ScrollView, View } from 'react-native';
-import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
+import { useEffect, useMemo, useState } from 'react';
+import { ScrollView, View } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { Text } from '@/components/Text';
-import { Icon } from '@/components/Icon';
 import { Board } from '@/components/Adventure';
 import { Paper } from '@/components/Paper';
 import { titleOf } from '@/constants/navigation';
 import { useAdventure, type Ready } from '@/features/trips/useAdventure';
 import { tripToday, validDate } from '@/features/trips/model';
 import { progress } from '@/features/gamification/rules';
-import { metres } from '@/features/world/motion';
 import { categories } from '@/features/world/places';
 import { distanceLabel } from '@/features/world/quests';
-import { Btn, Chip, Empty, Input, Meter, Press, Segments } from '@/features/world/ui';
+import { Btn, Chip, Clock, Empty, Input, Meter, Press, Segments } from '@/features/world/ui';
 import { color, radius, shadow, spacing, type } from '@/theme/tokens';
+import { usePlanDay } from '@/stores/planDay';
 import { placeName } from '@/types/adventure';
-import { move } from './order';
+import { planItem } from './api';
+import { shorterOrder } from './order';
+import { Stops } from './Stops';
 
 export default function Overview() {
   const state = useAdventure();
@@ -35,9 +36,12 @@ function tripDays(start: string, end: string) {
 }
 
 function Plan({ state: { data, trip, busy, act } }: { state: Ready }) {
+  const client = useQueryClient();
   const days = tripDays(trip.start_date, trip.end_date);
   const today = tripToday(trip);
   const [day, setDay] = useState(days.includes(today) ? today : trip.start_date);
+  // The map numbers the day that is open here.
+  useEffect(() => { usePlanDay.setState({ trip: trip.id, day }, true); }, [trip.id, day]);
   const [starts, time] = useState('');
   const [minutes, stay] = useState('60');
   const [memo, note] = useState('');
@@ -57,11 +61,15 @@ function Plan({ state: { data, trip, busy, act } }: { state: Ready }) {
     // The world map is the home screen; it focuses the place and opens its panel.
     router.dismissTo({ pathname: '/', params: { place: id ?? '' } });
   }
-  function reorder(index: number, delta: number) {
-    const before = items.map(i => i.id);
-    const ids = move(before, index, index + delta);
-    if (!timeline && !busy && ids[index] !== before[index]) void act('reorder', { day, before, ids });
-  }
+  const order = (ids: string[]) => void act('reorder', { day, before: data.items.filter(i => i.day === day).map(i => i.id), ids });
+  const canPlan = data.items.some(i => i.fixed !== undefined);
+  const shorter = useMemo(() => timeline ? null : shorterOrder(data.items.filter(i => i.day === day).map(i => {
+    const p = data.places.find(x => x.id === i.saved_id);
+    return { id: i.id, fixed: !!i.fixed || i.done, point: p?.lat != null && p.lng != null ? [p.lng, p.lat] : null };
+  })), [data, day, timeline]);
+  // Saved places nobody has put on any day yet come first in the form.
+  const planned = new Set(data.items.map(i => i.saved_id));
+  const loose = data.places.filter(p => !planned.has(p.id) && p.category !== 'stay'), rest = data.places.filter(p => !loose.includes(p));
   const valid = validDate(day) && day >= trip.start_date && day <= trip.end_date &&
     /^([01]\d|2[0-3]):[0-5]\d$/.test(starts) && !!place && Number.isInteger(+minutes) && +minutes > 0 && +minutes <= 1440;
   return <>
@@ -95,61 +103,27 @@ function Plan({ state: { data, trip, busy, act } }: { state: Ready }) {
     </View>
 
     {!items.length && <Empty icon="itinerary" title="이날 등록한 일정이 없어요" hint="아래에서 저장한 장소를 골라 시간을 정해요." />}
-    <View>
-      {items.map((item, i) => {
-        const saved = data.places.find(p => p.id === item.saved_id);
-        const prev = i ? data.places.find(p => p.id === items[i - 1]!.saved_id) : undefined;
-        const gap = saved?.lat != null && saved.lng != null && prev?.lat != null && prev.lng != null
-          ? metres([prev.lng, prev.lat], [saved.lng, saved.lat]) : null;
-        const cat = categories[saved?.category ?? 'other'];
-        return <Animated.View key={item.id} entering={FadeInDown.delay(i * 40).duration(220)} layout={LinearTransition.springify().damping(20)}>
-          {gap != null && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 82, paddingVertical: 2 }}>
-            <Icon name="route" size={13} color={color.faint} />
-            <Text style={{ color: color.muted, ...type.caption }}>직선 {distanceLabel(gap)}</Text>
-          </View>}
-          <View style={{ flexDirection: 'row', gap: spacing.md }}>
-            <View style={{ width: 48, alignItems: 'flex-end', paddingTop: 16 }}>
-              <Text style={{ color: item.done ? color.muted : color.text, fontSize: 15, fontWeight: '800' }}>{item.starts.slice(0, 5)}</Text>
-              <Text style={{ color: color.muted, ...type.caption }}>{item.minutes}분</Text>
-            </View>
-            <View style={{ alignItems: 'center', width: 14 }}>
-              <View style={{ width: 2, height: 18, backgroundColor: i ? color.lineStrong : 'transparent' }} />
-              <View style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 3,
-                borderColor: item.done ? color.primary : cat.color, backgroundColor: item.done ? color.primary : color.surface }} />
-              <View style={{ flex: 1, width: 2, backgroundColor: i < items.length - 1 ? color.lineStrong : 'transparent' }} />
-            </View>
-            <View style={{ flex: 1, backgroundColor: color.surface, borderRadius: radius.lg, padding: spacing.md, gap: 8, marginVertical: 4,
-              opacity: item.done ? 0.75 : 1, ...shadow.card }}>
-              {!timeline && <Handle onMove={delta => reorder(i, delta)} />}
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: timeline ? 0 : 34 }}>
-                <Icon name={cat.icon} size={15} color={cat.color} active />
-                <Text numberOfLines={1} style={{ flex: 1, color: color.text, fontSize: 16, fontWeight: '700',
-                  textDecorationLine: item.done ? 'line-through' : 'none' }}>{placeName(data, item.saved_id)}</Text>
-              </View>
-              {!!item.memo && <Text style={{ color: color.muted, ...type.body }}>{item.memo}</Text>}
-              <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-                <Chip icon="check" label={item.done ? '완료 취소' : '완료'} active={item.done}
-                  onPress={() => { if (!busy) void act('item_done', { id: item.id, done: !item.done }); }} />
-                <Chip icon="map" label="지도" onPress={() => map(item.saved_id)} />
-                {!timeline && items.length > 1 && <>
-                  <Chip icon="up" label="위로" onPress={() => { if (i) reorder(i, -1); }} />
-                  <Chip icon="down" label="아래로" onPress={() => { if (i < items.length - 1) reorder(i, 1); }} />
-                </>}
-                <Chip icon="trash" label="제거" onPress={() => { if (!busy) void act('item_delete', { id: item.id }); }} />
-              </View>
-            </View>
-          </View>
-        </Animated.View>;
-      })}
-    </View>
+    {shorter && <View style={{ backgroundColor: color.accentSoft, borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm }}>
+      <Text style={{ color: color.text, ...type.body, fontWeight: '700' }}>직선거리로 {distanceLabel(shorter.before)} → {distanceLabel(shorter.after)}로 줄일 수 있어요</Text>
+      <Text style={{ color: color.muted, ...type.caption }}>첫 장소와 예약, 끝낸 일정은 그대로 둬요. 실제 길과 이동 시간은 다를 수 있어요.</Text>
+      <Btn small tone="mint" icon="route" label="이 순서로 바꾸기" disabled={busy} onPress={() => order(shorter.ids)} />
+    </View>}
+    <Stops key={day} items={items} data={data} days={days} day={day} timeline={timeline} busy={busy} onOrder={order} onMap={map}
+      onDone={item => { if (!busy) void act('item_done', { id: item.id, done: !item.done }); }}
+      onRemove={item => void act('item_delete', { id: item.id })}
+      onTime={async (item, at, stayed) => !!await act('item_edit', { id: item.id, revision: item.revision ?? 1, starts: at, minutes: stayed })}
+      onPlan={canPlan ? (item, change) => void planItem(client, trip.id, item, change) : undefined} />
 
     {!data.places.length ? <Btn icon="map" label="지도에서 장소 저장" onPress={() => map()} />
       : <View style={{ backgroundColor: color.surface, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.md, ...shadow.card }}>
         <Text style={{ color: color.text, fontSize: 17, fontWeight: '800' }}>일정 추가</Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{data.places.map(p => <Chip key={p.id} label={placeName(data, p.id)}
-          icon={categories[p.category].icon} active={p.id === place} onPress={() => select(p.id)} />)}</View>
+        {[{ title: '아직 일정에 없는 곳', places: loose }, { title: loose.length ? '다른 저장한 곳' : '저장한 곳', places: rest }].map(({ title, places }) => places.length > 0 && <View key={title} style={{ gap: 6 }}>
+          <Text style={{ color: color.muted, ...type.label }}>{title} {places.length}</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{places.map(p => <Chip key={p.id} label={placeName(data, p.id)}
+            icon={categories[p.category].icon} active={p.id === place} onPress={() => select(p.id)} />)}</View>
+        </View>)}
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          <View style={{ flex: 1 }}><Input label="방문 시간 · HH:mm" value={starts} onChangeText={time} maxLength={5} placeholder="10:30" /></View>
+          <View style={{ flex: 1 }}><Clock label="방문 시간" value={starts} onChange={time} /></View>
           <View style={{ flex: 1 }}><Input label="머무는 시간 (분)" keyboardType="number-pad" value={minutes} onChangeText={stay} /></View>
         </View>
         <Input label="메모" maxLength={2000} value={memo} onChangeText={note} />
@@ -160,23 +134,4 @@ function Plan({ state: { data, trip, busy, act } }: { state: Ready }) {
         }} />
       </View>}
   </>;
-}
-
-/** Drag the grip up or down to move a stop; the arrows do the same for those who prefer tapping. */
-function Handle({ onMove }: { onMove: (delta: number) => void }) {
-  const [y] = useState(() => new RNAnimated.Value(0));
-  const drag = PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onPanResponderMove: (_, g) => y.setValue(g.dy),
-    onPanResponderRelease: (_, g) => {
-      y.setValue(0);
-      if (Math.abs(g.dy) >= 36) onMove(Math.sign(g.dy) * Math.max(1, Math.round(Math.abs(g.dy) / 150)));
-    },
-    onPanResponderTerminate: () => y.setValue(0),
-  });
-  return <RNAnimated.View {...drag.panHandlers} accessibilityLabel="끌어서 순서 변경"
-    style={{ position: 'absolute', right: 6, top: 6, zIndex: 2, width: 34, height: 34, borderRadius: 10, alignItems: 'center',
-      justifyContent: 'center', backgroundColor: color.sunken, transform: [{ translateY: y }] }}>
-    <Icon name="list" size={16} color={color.muted} />
-  </RNAnimated.View>;
 }

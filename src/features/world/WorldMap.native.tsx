@@ -1,16 +1,18 @@
 import Constants from 'expo-constants';
-import { memo, useEffect, useRef, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/Text';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import { Icon } from '@/components/Icon';
 import { color } from '@/theme/tokens';
 import { facingFor } from './character-anim';
 import { CharacterSprite } from './CharacterSprite';
+import { indexPins, visiblePins, type Bubble, type Region } from './cluster';
 import type { MapPlace, WorldMapProps } from './map-types';
 import { metres, type LngLat } from './motion';
+import { pace } from './pace';
 import { categories, type Picked } from './places';
-import type { Frame } from './stage';
+import type { Actor, Frame, Stage } from './stage';
 
 const coord = ([lng, lat]: LngLat) => ({ latitude: lat, longitude: lng });
 const delta = (zoom: number) => 360 / 2 ** zoom;
@@ -22,27 +24,26 @@ const delta = (zoom: number) => 360 / 2 ** zoom;
  */
 export default function WorldMap(props: WorldMapProps) {
   const map = useRef<MapView>(null);
-  const [frame, setFrame] = useState<Frame>(() => props.stage.frame());
-  const last = useRef(0);
+  const { width } = useWindowDimensions();
+  const [region, setRegion] = useState<Region>(() => ({ ...coord(props.home), latitudeDelta: delta(15.5), longitudeDelta: delta(15.5) }));
   const latest = useRef(props);
   useEffect(() => { latest.current = props; });
+  // The same functions for good, so a moving character does not make the pins draw again.
+  const pickSaved = useCallback((id: string) => latest.current.onPickSaved(id), []);
+  const openBubble = useCallback((b: Bubble) => map.current?.animateToRegion({ latitude: b.lat, longitude: b.lng, latitudeDelta: delta(b.zoom + 1), longitudeDelta: delta(b.zoom + 1) }, 450), []);
+  const tapCharacter = useCallback((id: string) => latest.current.onCharacterTap(id), []);
   const androidKey = Boolean(Constants.expoConfig?.extra?.maps?.android);
 
-  useEffect(() => props.stage.subscribe(next => {
-    const t = Date.now();
-    // 30 fps is plenty for two markers and keeps the JS thread free.
-    if (t - last.current < 33 && next.route && !next.paused) return;
-    last.current = t;
-    setFrame(next);
-    const p = latest.current;
-    if (p.follow && next.leader && t % 300 < 40) {
-      map.current?.animateCamera({ center: coord(next.leader) }, { duration: 250 });
-    }
-  }), [props.stage]);
+  // Following moves the camera itself; nothing here is drawn again for it.
+  useEffect(() => {
+    const follow = pace((center: LngLat) => map.current?.animateCamera({ center: coord(center) }, { duration: 250 }), 300);
+    const off = props.stage.subscribe(next => { if (latest.current.follow && next.leader) follow.push([...next.leader]); });
+    return () => { off(); follow.stop(); };
+  }, [props.stage]);
 
   useEffect(() => props.stage.onCamera(({ center, zoom = 16, lift }) =>
     map.current?.animateToRegion({ ...coord([center[0], center[1] - (lift ? delta(zoom) * 0.2 : 0)]), latitudeDelta: delta(zoom),
-      longitudeDelta: delta(zoom) }, 800)),
+      longitudeDelta: delta(zoom) }, props.stage.reduced ? 0 : 800)),
   [props.stage]);
 
   if (Platform.OS === 'android' && !androidKey) return (
@@ -58,7 +59,7 @@ export default function WorldMap(props: WorldMapProps) {
       onMapReady={() => latest.current.onReady?.()}
       onPanDrag={() => latest.current.onFollowChange(false)}
       onLongPress={e => latest.current.onPickPoint(e.nativeEvent.coordinate.latitude, e.nativeEvent.coordinate.longitude)}
-      onRegionChangeComplete={r => latest.current.onMove([r.longitude, r.latitude])}
+      onRegionChangeComplete={r => { setRegion(r); latest.current.onMove([r.longitude, r.latitude]); }}
       onPress={e => {
         if ((e.nativeEvent as { action?: string }).action === 'marker-press') return;
         latest.current.onTapEmpty(e.nativeEvent.coordinate.latitude, e.nativeEvent.coordinate.longitude);
@@ -78,49 +79,83 @@ export default function WorldMap(props: WorldMapProps) {
       </Marker>}
       {props.plan.length > 1 && <Polyline coordinates={props.plan.map(coord)} strokeColor={color.plan} strokeWidth={3}
         lineDashPattern={[2, 8]} />}
-      {frame.trail.length > 1 && <Polyline coordinates={frame.trail.map(coord)} strokeColor={color.gps} strokeWidth={4} />}
-      {frame.guide && <Polyline coordinates={frame.guide.map(coord)} strokeColor={color.walk} strokeWidth={4}
-        lineDashPattern={[8, 7]} />}
-      {frame.done && <Polyline coordinates={frame.done.map(coord)} strokeColor={color.walk} strokeWidth={5} />}
-      <Pins places={props.places} selected={props.selected} onPick={id => latest.current.onPickSaved(id)} />
+      <Lines stage={props.stage} />
+      <Pins places={props.places} selected={props.selected} region={region} width={width} onPick={pickSaved} onOpen={openBubble} />
       <Results results={props.results} onPick={r => latest.current.onPickPlace(r)} />
-      {[...(frame.destination ? [frame.destination] : []), ...props.active].map(pt => (
-        <Marker key={'glow' + pt.join(',')} coordinate={coord(pt)} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false}>
-          <View style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 3, borderColor: color.accent,
-            backgroundColor: 'rgba(255,200,87,0.3)' }} />
-        </Marker>
-      ))}
-      {frame.actors.map(a => {
-        const near = frame.actors.filter(o => metres(o.point, a.point) < 12).map(o => o.id).sort();
-        // Side by side: a few metres apart across the map, matching the web layout.
-        const dx = (near.indexOf(a.id) - (near.length - 1) / 2) * 0.00009;
-        return (
-          <Marker key={a.id} coordinate={coord([a.point[0] + dx, a.point[1]])} anchor={{ x: 0.5, y: 0.92 }}
-            tracksViewChanges onPress={() => latest.current.onCharacterTap(a.id)}>
-            <View style={{ alignItems: 'center', opacity: a.stale ? 0.45 : 1 }}>
-              {a.me && <Text style={{ backgroundColor: color.primary, color: '#FFFFFF', borderRadius: 8, overflow: 'hidden',
-                paddingHorizontal: 6, fontSize: 11, fontFamily: 'Jua', borderWidth: 2, borderColor: '#FFFFFF' }}>나</Text>}
-              {!!a.speech && <Text style={{ backgroundColor: color.surface, borderWidth: 2, borderColor: color.text, borderRadius: 8,
-                paddingHorizontal: 8, paddingVertical: 3, color: color.text, fontFamily: 'Jua', maxWidth: 180 }}>{a.speech.text}</Text>}
-              {!!a.float && <Text style={{ color: color.accentInk, fontFamily: 'Jua', fontSize: 16 }}>{a.float.text}</Text>}
-              <CharacterSprite who={a.who} look={a.avatar.look} action={a.action} facing={facingFor(a.heading)} scale={0.5} />
-              <Text style={{ fontSize: 11, fontFamily: 'Jua', color: color.text, backgroundColor: color.surface, borderWidth: 2,
-                borderColor: a.avatar.accent, borderRadius: 8, paddingHorizontal: 6, overflow: 'hidden' }}>{a.name}</Text>
-            </View>
-          </Marker>
-        );
-      })}
+      {props.active.map(pt => <Glow key={pt.join(',')} at={pt} />)}
+      <Characters stage={props.stage} onTap={tapCharacter} />
     </MapView>
   );
 }
 
-const Pins = memo(function Pins({ places, selected, onPick }: { places: MapPlace[]; selected: string | null;
-  onPick: (id: string) => void }) {
-  return <>{places.map(p => {
+/** What the characters are doing, 30 times a second at most: plenty for a few markers, and it keeps the JS thread free. */
+function useFrame(stage: Stage) {
+  const [frame, setFrame] = useState<Frame>(() => stage.frame());
+  useEffect(() => {
+    const drawn = pace(setFrame, 33), off = stage.subscribe(drawn.push);
+    return () => { off(); drawn.stop(); };
+  }, [stage]);
+  return frame;
+}
+
+const Glow = memo(function Glow({ at }: { at: LngLat }) {
+  return <Marker coordinate={coord(at)} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false}>
+    <View style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 3, borderColor: color.accent, backgroundColor: 'rgba(255,200,87,0.3)' }} />
+  </Marker>;
+});
+
+/** Where I walked, the way ahead and what is done of it. Apart from the map, so a step does not draw the map again. */
+const Lines = memo(function Lines({ stage }: { stage: Stage }) {
+  const frame = useFrame(stage);
+  return <>
+    {frame.trail.length > 1 && <Polyline coordinates={frame.trail.map(coord)} strokeColor={color.gps} strokeWidth={4} />}
+    {frame.guide && <Polyline coordinates={frame.guide.map(coord)} strokeColor={color.walk} strokeWidth={4} lineDashPattern={[8, 7]} />}
+    {frame.done && <Polyline coordinates={frame.done.map(coord)} strokeColor={color.walk} strokeWidth={5} />}
+    {frame.destination && <Glow key={frame.destination.join(',')} at={frame.destination} />}
+  </>;
+});
+
+const Characters = memo(function Characters({ stage, onTap }: { stage: Stage; onTap: (id: string) => void }) {
+  const { actors } = useFrame(stage);
+  return <>{actors.map(a => {
+    const near = actors.filter(o => metres(o.point, a.point) < 12).map(o => o.id).sort();
+    // Side by side: a few metres apart across the map, matching the web layout.
+    const dx = (near.indexOf(a.id) - (near.length - 1) / 2) * 0.00009;
+    return <Marker key={a.id} coordinate={coord([a.point[0] + dx, a.point[1]])} anchor={{ x: 0.5, y: 0.92 }} tracksViewChanges onPress={() => onTap(a.id)}>
+      <Figure who={a.who} look={a.avatar.look} accent={a.avatar.accent} name={a.name} me={a.me} stale={!!a.stale} action={a.action}
+        facing={facingFor(a.heading)} speech={a.speech?.text} float={a.float?.text} />
+    </Marker>;
+  })}</>;
+});
+
+/** One character's picture. Walking only moves its marker; this is drawn again when what it shows changes. */
+const Figure = memo(function Figure({ who, look, accent, name, me, stale, action, facing, speech, float }: Pick<Actor, 'who' | 'name' | 'me' | 'action'>
+  & { look: Actor['avatar']['look']; accent: string; stale: boolean; facing: ReturnType<typeof facingFor>; speech?: string; float?: string }) {
+  return <View style={{ alignItems: 'center', opacity: stale ? 0.45 : 1 }}>
+    {me && <Text style={{ backgroundColor: color.primary, color: '#FFFFFF', borderRadius: 8, overflow: 'hidden',
+      paddingHorizontal: 6, fontSize: 11, fontFamily: 'Jua', borderWidth: 2, borderColor: '#FFFFFF' }}>나</Text>}
+    {!!speech && <Text style={{ backgroundColor: color.surface, borderWidth: 2, borderColor: color.text, borderRadius: 8,
+      paddingHorizontal: 8, paddingVertical: 3, color: color.text, fontFamily: 'Jua', maxWidth: 180 }}>{speech}</Text>}
+    {!!float && <Text style={{ color: color.accentInk, fontFamily: 'Jua', fontSize: 16 }}>{float}</Text>}
+    <CharacterSprite who={who} look={look} action={action} facing={facing} scale={0.5} />
+    <Text style={{ fontSize: 11, fontFamily: 'Jua', color: color.text, backgroundColor: color.surface, borderWidth: 2,
+      borderColor: accent, borderRadius: 8, paddingHorizontal: 6, overflow: 'hidden' }}>{name}</Text>
+  </View>;
+});
+
+const Pins = memo(function Pins({ places, selected, region, width, onPick, onOpen }: { places: MapPlace[]; selected: string | null;
+  region: Region; width: number; onPick: (id: string) => void; onOpen: (bubble: Bubble) => void }) {
+  const index = useMemo(() => indexPins(places, selected), [places, selected]);
+  const { pins, bubbles } = useMemo(() => visiblePins(index, region, width), [index, region, width]);
+  return <>{bubbles.map(b => <Marker key={'c' + b.id + '-' + b.count} coordinate={{ latitude: b.lat, longitude: b.lng }} anchor={{ x: 0.5, y: 0.5 }}
+    tracksViewChanges={false} accessibilityLabel={`장소 ${b.count}곳, 누르면 확대`} onPress={() => onOpen(b)}>
+    <View style={{ width: 42, height: 42, borderRadius: 21, borderWidth: 3, borderColor: '#FFFFFF', backgroundColor: color.primary, alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '800' }}>{b.count}</Text></View>
+  </Marker>)}{pins.map(p => {
     const cat = categories[p.category];
     const on = selected === p.id;
     return (
-      <Marker key={p.id + (on ? 's' : '') + p.quests + p.done + (p.visited ? 'v' : '') + (p.stay ? 'b' : '')} coordinate={{ latitude: p.lat, longitude: p.lng }}
+      <Marker key={p.id + (on ? 's' : '') + p.quests + p.done + (p.visited ? 'v' : '') + (p.stay ? 'b' : '') + (p.order ?? '')} coordinate={{ latitude: p.lat, longitude: p.lng }}
         anchor={{ x: 0.5, y: 1 }} tracksViewChanges={false} onPress={() => onPick(p.id)}>
         <View style={{ alignItems: 'center' }}>
           {(p.quests > 0 || p.done > 0) && <View style={{ backgroundColor: p.quests > 0 ? color.accent : color.secondary,
@@ -128,6 +163,8 @@ const Pins = memo(function Pins({ places, selected, onPick }: { places: MapPlace
             <Text style={{ fontWeight: '900', color: p.quests > 0 ? color.text : '#FFFFFF', fontSize: 11 }}>
               {p.quests > 0 ? p.quests : '✓'}</Text>
           </View>}
+          {p.order != null && <View style={{ backgroundColor: color.text, borderRadius: 9, minWidth: 18, height: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 2 }}>
+            <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>{p.order}</Text></View>}
           <View style={{ backgroundColor: p.stay ? '#D9694A' : p.visited ? color.accent : cat.color, borderRadius: p.stay ? 10 : 20, padding: p.stay ? 8 : 6,
             borderWidth: on ? 3 : 2, borderColor: on ? color.primary : '#FFFFFF' }}>
             <Icon name={p.stay ? 'bed' : cat.icon} size={p.stay ? 22 : 18} color={p.visited && !p.stay ? color.text : '#FFFFFF'} active />

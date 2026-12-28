@@ -1,0 +1,12 @@
+url: http://localhost:8081/account/signup
+name: first-trip
+tags: [smoke]
+---
+- launchApp
+- runFlow: ../steps/signup.yaml
+- runFlow: ../steps/trip.yaml
+- runFlow: ../steps/guide.yaml
+- runFlow: ../steps/quest.yaml
+- runFlow: ../steps/search.yaml
+- runFlow: ../steps/tabs.yaml
+- runFlow: ../steps/itinerary.yaml

@@ -149,7 +149,7 @@ export function TabBar({ tab, onTab, bottom, badge }: { tab: Tab; onTab: (tab: T
       {tabs.map(t => {
         const on = t.id === tab;
         return (
-          <Pressable key={t.id} ref={anchor('tab-' + t.id)} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: on }}
+          <Pressable key={t.id} ref={anchor('tab-' + t.id)} testID={'menu-' + t.label} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: on }}
             onPress={() => { if (!on) tick(); onTab(t.id); }}
             style={{ flex: 1, height: TAB_HEIGHT, alignItems: 'center', justifyContent: 'center', gap: 2 }}>
             <View style={{ width: 52, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center',

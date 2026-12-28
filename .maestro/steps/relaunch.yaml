@@ -1,0 +1,11 @@
+# Closed and opened again: still signed in, the same trip, the same quest, and the guide that was stopped stays away.
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible: "Osaka test"
+    timeout: 45000
+- assertNotVisible: ".*[1-8]/8.*"
+- tapOn: "퀘스트"
+- assertVisible: "Maestro quest"

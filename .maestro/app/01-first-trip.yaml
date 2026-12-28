@@ -1,0 +1,18 @@
+appId: ${APP_ID}
+name: first-trip
+tags: [smoke]
+---
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- tapOn:
+    text: "회원가입.*"
+    retryTapIfNoChange: true
+- runFlow: ../steps/signup.yaml
+- runFlow: ../steps/trip.yaml
+- runFlow: ../steps/guide.yaml
+- runFlow: ../steps/quest.yaml
+- runFlow: ../steps/search.yaml
+- runFlow: ../steps/tabs.yaml
+- runFlow: ../steps/itinerary.yaml
+- runFlow: ../steps/relaunch.yaml

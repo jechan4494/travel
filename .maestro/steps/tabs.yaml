@@ -1,0 +1,10 @@
+# Every tab opens.
+appId: ${APP_ID}
+---
+- tapOn: "여행 일정"
+- takeScreenshot: tab-schedule
+- tapOn: "친구"
+- takeScreenshot: tab-friends
+- tapOn: "마이"
+- takeScreenshot: tab-me
+- tapOn: "지도"

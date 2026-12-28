@@ -5,7 +5,7 @@ import * as Haptics from 'expo-haptics';
 import { create } from 'zustand';
 import { Text, TextInput } from '@/components/Text';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming }
+import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSpring, withTiming }
   from 'react-native-reanimated';
 import { Icon } from '@/components/Icon';
 import { anchor, sheetScroll } from '@/features/tutorial/anchors';
@@ -50,7 +50,7 @@ export function Press({ children, onPress, disabled, style, label, role = 'butto
   const outer: ViewStyle = { flex: flat.flex, flexGrow: flat.flexGrow, flexShrink: flat.flexShrink, flexBasis: flat.flexBasis,
     alignSelf: flat.alignSelf, minWidth: flat.flexShrink ? 0 : undefined };
   return (
-    <Pressable accessibilityRole={role} accessibilityLabel={label} accessibilityState={{ disabled: !!disabled, selected }}
+    <Pressable testID={label && (role === 'tab' ? 'tab-' : 'btn-') + label} accessibilityRole={role} accessibilityLabel={label} accessibilityState={{ disabled: !!disabled, selected }}
       disabled={disabled} hitSlop={hitSlop} style={outer}
       onPressIn={() => { if (!reduced) scale.set(withSpring(scaleTo, motion.press)); }}
       onPressOut={() => { scale.set(reduced ? 1 : withSpring(1, motion.press)); }}
@@ -147,7 +147,7 @@ export function Segments<T extends string>({ value, options, onChange }: {
     {each > 0 && <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 3, bottom: 3, left: 3, width: each,
       borderRadius: radius.sm, backgroundColor: color.surface, ...shadow.card }, thumb]} />}
     {options.map(o => (
-      <Pressable key={o.id} accessibilityRole="tab" accessibilityState={{ selected: o.id === value }} onPress={() => { tick(); onChange(o.id); }}
+      <Pressable key={o.id} testID={'tab-' + o.label} accessibilityRole="tab" accessibilityState={{ selected: o.id === value }} onPress={() => { tick(); onChange(o.id); }}
         style={{ flex: 1, minHeight: touch - 2, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm,
           backgroundColor: each ? 'transparent' : o.id === value ? color.surface : 'transparent' }}>
         <Text style={{ fontSize: 14, fontWeight: o.id === value ? '700' : '600', color: o.id === value ? color.text : color.muted }}>{o.label}</Text>
@@ -188,7 +188,7 @@ export function Input({ label, ...props }: TextInputProps & { label: string }) {
   return (
     <View style={{ gap: 6 }}>
       <Text style={{ color: color.muted, ...type.label }}>{label}</Text>
-      <TextInput accessibilityLabel={label} placeholderTextColor={color.faint} autoCorrect={false}
+      <TextInput testID={'field-' + label} accessibilityLabel={label} placeholderTextColor={color.faint} autoCorrect={false}
         style={{ backgroundColor: color.surface, borderColor: focused ? color.primary : color.line, borderWidth: 1.5, borderRadius: radius.md,
           color: color.text, paddingHorizontal: spacing.md + 2, minHeight: touch + 4, paddingVertical: 11, fontSize: 16 }} {...props}
         onFocus={e => { setFocused(true); props.onFocus?.(e); }} onBlur={e => { setFocused(false); props.onBlur?.(e); }} />
@@ -231,12 +231,45 @@ export function Skeleton({ height = 16, width = '100%', round = radius.sm }: { h
   const o = useSharedValue(0.55);
   useEffect(() => {
     if (reduced) return;
-    let up = true;
-    const id = setInterval(() => { up = !up; o.set(withTiming(up ? 0.55 : 1, { duration: 700 })); }, 720);
-    return () => clearInterval(id);
+    o.set(withRepeat(withTiming(1, { duration: 700 }), -1, true));
+    return () => cancelAnimation(o);
   }, [reduced, o]);
   const s = useAnimatedStyle(() => ({ opacity: o.get() }));
-  return <Animated.View accessibilityLabel="불러오는 중" style={[{ height, width, borderRadius: round, backgroundColor: color.sunken }, s]} />;
+  return <Animated.View style={[{ height, width, borderRadius: round, backgroundColor: color.sunken }, s]} />;
+}
+
+/** The shape of the rows to come while they load, so nothing jumps when they arrive. */
+export function Loading({ rows = 3 }: { rows?: number }) {
+  return <View accessible accessibilityRole="progressbar" accessibilityLabel="불러오는 중" style={{ gap: spacing.md }}>
+    {Array.from({ length: rows }, (_, i) => <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56 }}>
+      <Skeleton width={44} height={44} round={radius.md} />
+      <View style={{ flex: 1, gap: spacing.sm }}><Skeleton width="60%" /><Skeleton width="85%" height={12} /></View>
+    </View>)}
+  </View>;
+}
+
+/** Called while the sheet is scrolled near its end. */
+const nearEnd = new Set<() => void>();
+/** A long list in the sheet, drawn a dozen rows at a time as they are scrolled to. Give it a `key` that changes with the filter. */
+export function Rows<T>({ items, row, step = 12 }: { items: T[]; row: (item: T, index: number) => ReactNode; step?: number }) {
+  const [count, setCount] = useState(step);
+  const more = count < items.length;
+  useEffect(() => {
+    if (!more) return;
+    const grow = () => setCount(c => c + step);
+    nearEnd.add(grow);
+    return () => { nearEnd.delete(grow); };
+  }, [more, step]);
+  return <>{items.slice(0, count).map(row)}</>;
+}
+
+/** Something could not be loaded: what, why, and a way to try again. */
+export function Failed({ title, hint = '연결을 확인하고 다시 시도해 주세요.', busy, onRetry }: { title: string; hint?: string; busy?: boolean; onRetry: () => void }) {
+  return <View accessibilityRole="alert" style={{ gap: spacing.sm, backgroundColor: color.sunken, borderRadius: radius.lg, padding: spacing.md }}>
+    <Text style={{ color: color.text, ...type.body, fontWeight: '700' }}>{title}</Text>
+    <Text style={{ color: color.muted, ...type.caption }}>{hint}</Text>
+    <Btn small tone="mint" label={busy ? '다시 불러오는 중' : '다시 시도'} disabled={busy} onPress={onRetry} />
+  </View>;
 }
 
 /** Friendly empty state: a picture, one line saying what is missing and one action. */
@@ -322,8 +355,7 @@ export function Sheet({ snap, onSnap, header, children, bottom = 0, top = 0, pag
   const overlap = useKeyboard(s => s.overlap);
   const moving = useKeyboard(s => s.duration);
   /** How far the sheet's bottom edge rises to stand on the keyboard. The map and the tab bar stay where they are. */
-  const outside = useKeyboard(s => s.outside);
-  const lift = outside ? 0 : Math.max(0, overlap - bottom);
+  const lift = Math.max(0, overlap - bottom);
   const scroller = useRef<ScrollViewInstance>(null);
   const area = useRef<ViewInstance>(null);
   useEffect(() => { scroller.current?.scrollTo({ y: 0, animated: false }); }, [page]);
@@ -381,7 +413,10 @@ export function Sheet({ snap, onSnap, header, children, bottom = 0, top = 0, pag
         </View>
       </GestureDetector>
       <View ref={anchor('sheet')} collapsable={false} style={{ flex: 1 }}><View ref={area} collapsable={false} style={{ flex: 1 }}>
-      <ScrollView ref={scroller} onScroll={e => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} keyboardShouldPersistTaps="handled" // In a browser "on-drag" means any scroll, also the one that brings the field into view: it closed the keyboard mid-word.
+      <ScrollView ref={scroller} onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+        offset.current = contentOffset.y;
+        if (contentSize.height - contentOffset.y - layoutMeasurement.height < 1000) nearEnd.forEach(grow => grow());
+      }} scrollEventThrottle={32} keyboardShouldPersistTaps="handled" // In a browser "on-drag" means any scroll, also the one that brings the field into view: it closed the keyboard mid-word.
         keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xs, gap: spacing.lg, paddingBottom: fixed ? spacing.lg : 40 }}>
         <FooterSlot.Provider value={setFooter}>{children}</FooterSlot.Provider>

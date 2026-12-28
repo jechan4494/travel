@@ -11,7 +11,7 @@ const shots = join(OUT, 'screenshots', LABEL), videos = join(OUT, 'videos');
 mkdirSync(shots, { recursive: true }); mkdirSync(videos, { recursive: true });
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-const browser = await chromium.launch({ channel: 'chrome', args: process.env.GPU === '0' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ channel: 'chrome', args: [...(process.env.CHROME_ARGS?.split('|') ?? []), ...(process.env.GPU === '0' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--enable-gpu', '--ignore-gpu-blocklist'])] });
 const phones = [];
 export const results = [];
 export function check(ok, what, detail = '') {

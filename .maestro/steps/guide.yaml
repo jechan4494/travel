@@ -1,0 +1,14 @@
+# The first-trip guide starts by itself, moves on, and stops when asked.
+appId: ${APP_ID}
+---
+- extendedWaitUntil:
+    visible: ".*1/8.*"
+    timeout: 45000
+- tapOn: "다음"
+- assertVisible: ".*2/8.*"
+- takeScreenshot: guide
+- tapOn:
+    id: "앱 사용법 그만 보기"
+- extendedWaitUntil:
+    notVisible: ".*2/8.*"
+    timeout: 5000
