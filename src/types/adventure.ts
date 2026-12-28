@@ -9,7 +9,7 @@ export type Quest = {
   /** Quest type and shared order (202612200001); absent before that migration. */
   category?: QuestType; position?: number | null;
   /** Shared quests (202612240001): who is asked, how it is proven, and whether everyone must finish. */
-  created_by?: string | null; audience?: Audience; assignees?: string[]; proof?: Proof; together?: boolean;
+  created_by?: string | null; created_at?: string; audience?: Audience; assignees?: string[]; proof?: Proof; together?: boolean;
   /** Members who finished their own part, and everyone the quest waits for. */
   done_by?: string[]; crew?: string[];
   /** Made without a connection: still only on this phone (its id is the request's until it is saved). */

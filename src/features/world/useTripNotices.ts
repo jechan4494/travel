@@ -34,7 +34,9 @@ export function useTripNotices(data: Snapshot | undefined, trip: Trip | undefine
       quest_create: ['새 퀘스트를 만들었어요', 'love'], join: ['여행에 참여했어요! 이제 같이 다녀요', 'love'],
       quest_done: ['퀘스트에서 자기 몫을 완료했어요', 'celebrate'], place_plan: ['장소 계획을 바꿨어요', 'jump'],
       schedule: ['일정을 추가했어요', 'jump'], leave: ['여행에서 나갔어요', 'jump'] }[latest.action] as [string, 'celebrate'] | undefined;
-    if (what) { toast(`${who}: ${what[0]}`); stage.perform([latest.user_id], what[1]); }
+    // Says which quest, so it can be looked for.
+    const made = latest.action === 'quest_create' ? data.quests.filter(q => q.created_by === latest.user_id).sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))[0] : undefined;
+    if (what) { toast(made ? `${who}: 새 퀘스트 ‘${made.name}’` : `${who}: ${what[0]}`); stage.perform([latest.user_id], what[1]); }
   }, [data, trip, me, stage, toast]);
 
   // The partner added places they want to go: say so at once (the home banner and 가고 싶은 곳 keep it).

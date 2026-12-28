@@ -14,11 +14,11 @@ import { level } from '@/features/gamification/rules';
 import { color, motion, radius, shadow, spacing, touch, type } from '@/theme/tokens';
 import { member, placeName, type Audience, type Proof, type Quest, type QuestType } from '@/types/adventure';
 import { avatarOf } from '../characters';
-import { useGame } from '../game';
+import { useGame, type Game } from '../game';
 import { categories } from '../places';
 import { metres } from '../motion';
-import { crewOf, duplicateOf, isOpen, needOf, phaseOf, phases, progressOf, proofLabel, proofs, questTypeOrder, questTypes, swapped, typeOf, type Phase } from '../quests';
-import { Btn, Card, Chip, Empty, Footer, Input, P, Press, Row, Rows, Section, Segments, Xp } from '../ui';
+import { byDay, crewOf, duplicateOf, isOpen, needOf, phaseOf, phases, progressOf, proofLabel, proofs, questTypeOrder, questTypes, swapped, typeOf, type Phase } from '../quests';
+import { Btn, Card, Chip, Empty, Footer, Input, P, Pill, Press, Row, Rows, Section, Segments, Xp } from '../ui';
 import { Portrait } from './AvatarView';
 import { bookOrder, rowsOf } from '../quest-flow';
 import { distanceLabel } from '../quests';
@@ -75,12 +75,23 @@ function Crew({ ids, done }: { ids: string[]; done: string[] }) {
   </View>;
 }
 
+/** Quests a mate made since I last had this list open. They stay marked until I leave it; the first time nothing is. */
+function useFresh(ready: Game['ready'], me: string) {
+  const trip = ready?.trip.id, quests = ready?.data.quests;
+  const key = `quests-seen-${me}-${trip}`;
+  const [opened, setOpened] = useState<{ key: string; seen: Set<string> } | null>(null);
+  if (quests && opened?.key !== key) setOpened({ key, seen: new Set(read<string[]>(key) ?? quests.map(q => q.id)) });
+  useEffect(() => { if (quests) remember(key, quests.map(q => q.id)); }, [key, quests]);
+  return (q: Quest) => !!q.created_by && q.created_by !== me && !q.waiting && opened?.key === key && !opened.seen.has(q.id);
+}
+
 export function QuestPanel() {
   const game = useGame();
   const ready = game.ready;
   const client = useQueryClient();
   const [filter, setFilter] = useState<Filter>('today');
   const [showDone, setShowDone] = useState(false);
+  const fresh = useFresh(ready, game.me);
   const [quiet, setQuiet] = useState(() => read<boolean>('discovery-off-' + game.me) === true);
   if (!ready) return <P soft>여행을 선택하면 퀘스트를 만들 수 있어요.</P>;
   const { data, trip } = ready;
@@ -92,13 +103,12 @@ export function QuestPanel() {
   const distances = new Map(rows.map(r => [r.quest.id, r.distance]));
   const membersAll = data.members.map(m => m.user_id);
   const shared = (q: Quest) => q.audience !== 'me' && crewOf(q, membersAll).length > 1;
-  const anyToday = data.quests.some(q => q.due === today);
   const picked = rows.map(r => r.quest).filter(q => {
     const p = phaseIn(q);
     if (filter === 'done') return p === 'done';
     if (filter === 'all') return true;
     if (!isOpen(p)) return false;
-    if (filter === 'today') return anyToday ? q.due === today || p === 'moving' || p === 'arrived' : true;
+    if (filter === 'today') return true;
     if (filter === 'near') { const d = distances.get(q.id); return d != null && d <= NEAR; }
     return shared(q);
   });
@@ -115,7 +125,9 @@ export function QuestPanel() {
   const left = scope.filter(q => isOpen(phaseIn(q)));
   const reward = left.reduce((sum, q) => sum + (q.reward ?? 0), 0);
   const ordering = (data.schema ?? 0) >= 3 && filter === 'all';
-  const sections: { title: string; quests: Quest[] }[] = [{ title: '', quests: shown }];
+  const groups = filter === 'today' ? byDay(shown, today, q => ['moving', 'arrived'].includes(phaseIn(q))) : [];
+  // One group alone needs no title, unless it is all for another day.
+  const sections: { title: string; quests: Quest[] }[] = groups.length > 1 || groups[0]?.title === '다른 날' ? groups : [{ title: '', quests: shown }];
   return <>
     {data.quests.length > 0 && <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2,
       borderRadius: radius.lg + 2, backgroundColor: color.primary, borderBottomWidth: 4, borderBottomColor: color.primaryInk }}>
@@ -156,7 +168,7 @@ export function QuestPanel() {
         <Text accessibilityRole="header" style={{ color: color.muted, ...type.label }}>{section.title}</Text>
         <Text style={{ color: color.muted, ...type.label }}>{section.quests.length}</Text>
       </View>}
-      <Rows key={filter} items={section.quests} row={(q, i) => <QuestCard key={q.id} quest={q} phase={phaseIn(q)} ordering={ordering}
+      <Rows key={filter} items={section.quests} row={(q, i) => <QuestCard key={q.id} quest={q} phase={phaseIn(q)} ordering={ordering} fresh={fresh(q)}
         prev={section.quests[i - 1]?.id} next={section.quests[i + 1]?.id} />} />
     </View>)}
     {folded > 0 && <Btn tone="plain" icon="down" label={`완료한 퀘스트 ${folded}개 보기`} onPress={() => setShowDone(true)} />}
@@ -169,7 +181,7 @@ export function QuestPanel() {
   </>;
 }
 
-function QuestCard({ quest: q, phase, ordering, prev, next }: { quest: Quest; phase: Phase; ordering: boolean;
+function QuestCard({ quest: q, phase, ordering, fresh, prev, next }: { quest: Quest; phase: Phase; ordering: boolean; fresh: boolean;
   prev?: string; next?: string }) {
   const game = useGame();
   const { data, busy, act, queue } = game.ready!;
@@ -204,6 +216,7 @@ function QuestCard({ quest: q, phase, ordering, prev, next }: { quest: Quest; ph
           <Text numberOfLines={2} style={{ color: finished ? color.muted : color.text, fontSize: 15.5, lineHeight: 21, fontWeight: '700',
             letterSpacing: -0.2, textDecorationLine: finished ? 'line-through' : 'none' }}>{q.name}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            {fresh && <Pill icon="sparkle" tone="accent" label={`${member(data, q.created_by!)}의 새 퀘스트`} />}
             {data.members.length > 1 && <Whose quest={q} />}
             {!finished && q.reward > 0 && <Xp value={q.reward} />}
             <Text numberOfLines={1} style={{ flexShrink: 1, color: color.muted, ...type.caption }}>
