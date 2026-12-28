@@ -183,6 +183,16 @@ export function proofLabel(quest: Pick<Quest, 'saved_id' | 'category' | 'proof'>
   return parts.join(' + ') + ' 인증';
 }
 
+/**
+ * Open quests by when they can be done. Every one is in a group: a mate's quest without a date once disappeared behind
+ * my own one for today. What is left from an earlier day can still be done any time.
+ */
+export function byDay<Q extends Pick<Quest, 'due'>>(quests: Q[], today: string, underWay: (quest: Q) => boolean) {
+  const now: Q[] = [], anytime: Q[] = [], later: Q[] = [];
+  for (const q of quests) (q.due === today || underWay(q) ? now : q.due && q.due > today ? later : anytime).push(q);
+  return [{ title: '오늘', quests: now }, { title: '언제든', quests: anytime }, { title: '다른 날', quests: later }].filter(g => g.quests.length);
+}
+
 /** Who a quest is for, in the order the server resolves it (quest_crew). */
 export function crewOf(quest: Pick<Quest, 'audience' | 'assignees' | 'created_by' | 'crew'>, members: string[]): string[] {
   if (quest.crew?.length) return quest.crew;
