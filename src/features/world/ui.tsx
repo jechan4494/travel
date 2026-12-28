@@ -322,8 +322,7 @@ export function Sheet({ snap, onSnap, header, children, bottom = 0, top = 0, pag
   const overlap = useKeyboard(s => s.overlap);
   const moving = useKeyboard(s => s.duration);
   /** How far the sheet's bottom edge rises to stand on the keyboard. The map and the tab bar stay where they are. */
-  const outside = useKeyboard(s => s.outside);
-  const lift = outside ? 0 : Math.max(0, overlap - bottom);
+  const lift = Math.max(0, overlap - bottom);
   const scroller = useRef<ScrollViewInstance>(null);
   const area = useRef<ViewInstance>(null);
   useEffect(() => { scroller.current?.scrollTo({ y: 0, animated: false }); }, [page]);

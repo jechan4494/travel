@@ -5,6 +5,7 @@ import { Dimensions, Keyboard, Platform, TextInput, View, useWindowDimensions, t
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { create } from 'zustand';
 import { covered, revealBy } from './keyboard-math';
+import { KeyboardSource, onKeyboardStart } from './keyboard-source';
 
 type State = {
   /** Points of the app's own frame hidden behind the keyboard, counted from its bottom edge. 0 when it is closed. */
@@ -15,10 +16,8 @@ type State = {
   height: number;
   /** Counts every time a field takes focus or grows, so it is brought into view. */
   focus: number;
-  /** The field being typed in is outside the sheet (the map's search box), so the sheet stays where it is. */
-  outside: boolean;
 };
-export const useKeyboard = create<State>()(() => ({ overlap: 0, duration: 0, height: 0, focus: 0, outside: false }));
+export const useKeyboard = create<State>()(() => ({ overlap: 0, duration: 0, height: 0, focus: 0 }));
 /** A field took focus or changed height. Called by the app's TextInput (components/Text). */
 export const fieldMoved = () => useKeyboard.setState(s => ({ focus: s.focus + 1 }));
 
@@ -65,7 +64,13 @@ export function KeyboardRoot({ children, style }: { children: ReactNode; style?:
       top.current = null;
       update(ios ? e?.duration || 250 : 160);
     });
-    return () => { show.remove(); hide.remove(); };
+    // Android: the same news as it starts, with the system's own duration. The two above then only confirm it, and still
+    // do the whole job where the start is not reported (a floating keyboard, animations turned off).
+    const stop = onKeyboardStart(({ height, duration }) => {
+      top.current = height > 0 ? frame.current.full - height : null;
+      update(duration || 160);
+    });
+    return () => { show.remove(); hide.remove(); stop(); };
   }, [update]);
   return <View style={[{ flex: 1 }, style]} onLayout={e => {
     const { width, height } = e.nativeEvent.layout;
@@ -73,7 +78,7 @@ export function KeyboardRoot({ children, style }: { children: ReactNode; style?:
     const same = frame.current.width === width;
     frame.current = { width, full: same ? Math.max(frame.current.full, height) : height, now: height };
     update(0);
-  }}>{children}</View>;
+  }}><KeyboardSource>{children}</KeyboardSource></View>;
 }
 
 /** The app's height, steady while the keyboard is open. */
