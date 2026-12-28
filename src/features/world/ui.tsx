@@ -248,6 +248,21 @@ export function Loading({ rows = 3 }: { rows?: number }) {
   </View>;
 }
 
+/** Called while the sheet is scrolled near its end. */
+const nearEnd = new Set<() => void>();
+/** A long list in the sheet, drawn a dozen rows at a time as they are scrolled to. Give it a `key` that changes with the filter. */
+export function Rows<T>({ items, row, step = 12 }: { items: T[]; row: (item: T, index: number) => ReactNode; step?: number }) {
+  const [count, setCount] = useState(step);
+  const more = count < items.length;
+  useEffect(() => {
+    if (!more) return;
+    const grow = () => setCount(c => c + step);
+    nearEnd.add(grow);
+    return () => { nearEnd.delete(grow); };
+  }, [more, step]);
+  return <>{items.slice(0, count).map(row)}</>;
+}
+
 /** Something could not be loaded: what, why, and a way to try again. */
 export function Failed({ title, hint = '연결을 확인하고 다시 시도해 주세요.', busy, onRetry }: { title: string; hint?: string; busy?: boolean; onRetry: () => void }) {
   return <View accessibilityRole="alert" style={{ gap: spacing.sm, backgroundColor: color.sunken, borderRadius: radius.lg, padding: spacing.md }}>
@@ -398,7 +413,10 @@ export function Sheet({ snap, onSnap, header, children, bottom = 0, top = 0, pag
         </View>
       </GestureDetector>
       <View ref={anchor('sheet')} collapsable={false} style={{ flex: 1 }}><View ref={area} collapsable={false} style={{ flex: 1 }}>
-      <ScrollView ref={scroller} onScroll={e => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} keyboardShouldPersistTaps="handled" // In a browser "on-drag" means any scroll, also the one that brings the field into view: it closed the keyboard mid-word.
+      <ScrollView ref={scroller} onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+        offset.current = contentOffset.y;
+        if (contentSize.height - contentOffset.y - layoutMeasurement.height < 1000) nearEnd.forEach(grow => grow());
+      }} scrollEventThrottle={32} keyboardShouldPersistTaps="handled" // In a browser "on-drag" means any scroll, also the one that brings the field into view: it closed the keyboard mid-word.
         keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xs, gap: spacing.lg, paddingBottom: fixed ? spacing.lg : 40 }}>
         <FooterSlot.Provider value={setFooter}>{children}</FooterSlot.Provider>

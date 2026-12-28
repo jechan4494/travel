@@ -18,7 +18,7 @@ import { useGame } from '../game';
 import { categories } from '../places';
 import { metres } from '../motion';
 import { crewOf, duplicateOf, isOpen, needOf, phaseOf, phases, progressOf, proofLabel, proofs, questTypeOrder, questTypes, swapped, typeOf, type Phase } from '../quests';
-import { Btn, Card, Chip, Empty, Footer, Input, P, Press, Row, Section, Segments, Xp } from '../ui';
+import { Btn, Card, Chip, Empty, Footer, Input, P, Press, Row, Rows, Section, Segments, Xp } from '../ui';
 import { Portrait } from './AvatarView';
 import { bookOrder, rowsOf } from '../quest-flow';
 import { distanceLabel } from '../quests';
@@ -156,8 +156,8 @@ export function QuestPanel() {
         <Text accessibilityRole="header" style={{ color: color.muted, ...type.label }}>{section.title}</Text>
         <Text style={{ color: color.muted, ...type.label }}>{section.quests.length}</Text>
       </View>}
-      {section.quests.map((q, i) => <QuestCard key={q.id} quest={q} phase={phaseIn(q)} ordering={ordering}
-        prev={section.quests[i - 1]?.id} next={section.quests[i + 1]?.id} />)}
+      <Rows key={filter} items={section.quests} row={(q, i) => <QuestCard key={q.id} quest={q} phase={phaseIn(q)} ordering={ordering}
+        prev={section.quests[i - 1]?.id} next={section.quests[i + 1]?.id} />} />
     </View>)}
     {folded > 0 && <Btn tone="plain" icon="down" label={`완료한 퀘스트 ${folded}개 보기`} onPress={() => setShowDone(true)} />}
     {(data.schema ?? 0) < 3 && data.quests.length > 1 && <P soft>순서 바꾸기는 서버에 새 마이그레이션(202612200001)이 적용되면 켜져요.</P>}

@@ -9,7 +9,7 @@ import { byDay, stamps, timeline, type Stop } from '../dex';
 import { useGame } from '../game';
 import { straight, type LngLat } from '../motion';
 import { categories } from '../places';
-import { Btn, Card, Chip, P, Row, Section, Segments } from '../ui';
+import { Btn, Card, Chip, P, Row, Rows, Section, Segments } from '../ui';
 import { RecordCard, localStamp } from './RecordForm';
 
 type View_ = 'timeline' | 'album' | 'places' | 'replay';
@@ -65,14 +65,15 @@ function Album() {
   const size = Math.floor((Math.min(width, 640) - spacing.lg * 2 - spacing.sm * 2) / 3);
   if (!data.photos.length) return <Empty text="기록에서 '사진 추가'를 누르면 여기 앨범에 모여요." />;
   return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-    {data.photos.map(p => {
+    {/* Each picture asks for its own address and is downloaded: only as far as one has scrolled. */}
+    <Rows items={data.photos} step={30} row={p => {
       const record = data.experiences.find(e => e.id === p.experience_id);
       return <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={record?.title ?? '여행 사진'}
         onPress={() => record && game.open({ type: 'record', existing: record }, 'full')}
         style={{ width: size, height: size, borderRadius: radius.md, overflow: 'hidden' }}>
         <PhotoView photo={p} square={size} />
       </Pressable>;
-    })}
+    }} />
   </View>;
 }
 

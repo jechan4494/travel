@@ -7,6 +7,7 @@ import { Screen } from '@/components/Screen';
 import { useColors } from '@/stores/appearance';
 import { cloud } from '@/lib/cloud';
 import { authProblem } from './messages';
+import { needsOnboarding, useProfile } from '@/features/social/api';
 import { useUser } from './user';
 
 export function Signup() {
@@ -17,14 +18,17 @@ export function Signup() {
   const [message, setMessage] = useState('');
   const [complete, setComplete] = useState(false);
   // Signed in at once (no e-mail confirmation): the new session remounts the app, which drops this screen's state.
-  // A signed-in person has nothing to do here, so go on (the onboarding gate takes a new account from '/').
+  // A signed-in person has nothing to do here, so go on: straight to where they belong, in one move. Going to the map
+  // first and being sent to onboarding from there changed screens twice while the navigator was still remounting.
   const signedIn = !!useUser();
+  const profile = useProfile();
+  const next = profile.isPending ? null : needsOnboarding(profile) ? '/onboarding' as const : '/' as const;
   useEffect(() => {
     if (!signedIn) return;
-    // The navigator is remounting with the new session: navigate once it has settled.
-    const timer = setTimeout(() => router.replace('/'), 50);
+    // A sleeping server is not waited for: the onboarding gate takes over from the map.
+    const timer = setTimeout(() => router.replace(next ?? '/'), next ? 50 : 4000);
     return () => clearTimeout(timer);
-  }, [signedIn]);
+  }, [signedIn, next]);
   const validEmail = /^\S+@\S+\.\S+$/.test(email.trim());
   const disabled = busy || !validEmail || password.length < 8;
 

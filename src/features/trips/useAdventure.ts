@@ -39,8 +39,9 @@ export function useAdventure(explicit?: string) {
       return remember(key, data);
     },
     // Realtime pushes changes when it can; polling is the fallback so a partner joining, arriving or
-    // recording shows up without a reload. Faster for a while when alone (invite waiting). Visible tab only.
-    refetchInterval: q => !q.state.data ? false : q.state.data.members.length < 2 ? waitingInterval(opened()) : 15000,
+    // recording shows up without a reload. Someone asking to join is looked for more often, by a much smaller request
+    // (joins.tsx). Visible tab only.
+    refetchInterval: q => !q.state.data ? false : q.state.data.members.length < 2 ? Math.max(15000, waitingInterval(opened())) : 15000,
     // Coming back to the app refetches once (Sync's AppState refresh joins this request, it does not restart it).
     refetchOnWindowFocus: true,
   });
