@@ -5,7 +5,7 @@ import * as Haptics from 'expo-haptics';
 import { create } from 'zustand';
 import { Text, TextInput } from '@/components/Text';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming }
+import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSpring, withTiming }
   from 'react-native-reanimated';
 import { Icon } from '@/components/Icon';
 import { anchor, sheetScroll } from '@/features/tutorial/anchors';
@@ -231,12 +231,30 @@ export function Skeleton({ height = 16, width = '100%', round = radius.sm }: { h
   const o = useSharedValue(0.55);
   useEffect(() => {
     if (reduced) return;
-    let up = true;
-    const id = setInterval(() => { up = !up; o.set(withTiming(up ? 0.55 : 1, { duration: 700 })); }, 720);
-    return () => clearInterval(id);
+    o.set(withRepeat(withTiming(1, { duration: 700 }), -1, true));
+    return () => cancelAnimation(o);
   }, [reduced, o]);
   const s = useAnimatedStyle(() => ({ opacity: o.get() }));
-  return <Animated.View accessibilityLabel="불러오는 중" style={[{ height, width, borderRadius: round, backgroundColor: color.sunken }, s]} />;
+  return <Animated.View style={[{ height, width, borderRadius: round, backgroundColor: color.sunken }, s]} />;
+}
+
+/** The shape of the rows to come while they load, so nothing jumps when they arrive. */
+export function Loading({ rows = 3 }: { rows?: number }) {
+  return <View accessible accessibilityRole="progressbar" accessibilityLabel="불러오는 중" style={{ gap: spacing.md }}>
+    {Array.from({ length: rows }, (_, i) => <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56 }}>
+      <Skeleton width={44} height={44} round={radius.md} />
+      <View style={{ flex: 1, gap: spacing.sm }}><Skeleton width="60%" /><Skeleton width="85%" height={12} /></View>
+    </View>)}
+  </View>;
+}
+
+/** Something could not be loaded: what, why, and a way to try again. */
+export function Failed({ title, hint = '연결을 확인하고 다시 시도해 주세요.', busy, onRetry }: { title: string; hint?: string; busy?: boolean; onRetry: () => void }) {
+  return <View accessibilityRole="alert" style={{ gap: spacing.sm, backgroundColor: color.sunken, borderRadius: radius.lg, padding: spacing.md }}>
+    <Text style={{ color: color.text, ...type.body, fontWeight: '700' }}>{title}</Text>
+    <Text style={{ color: color.muted, ...type.caption }}>{hint}</Text>
+    <Btn small tone="mint" label={busy ? '다시 불러오는 중' : '다시 시도'} disabled={busy} onPress={onRetry} />
+  </View>;
 }
 
 /** Friendly empty state: a picture, one line saying what is missing and one action. */

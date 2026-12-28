@@ -109,8 +109,6 @@ function QuestNow({ nearby }: { nearby: string | null }) {
 
   const { quest, place, phase, distance: away } = lead;
   const here = nearby != null && nearby === quest.saved_id;
-  // Walking pace of about 4.5 km/h, rounded up: "걸어서 4분".
-  const minutes = away != null ? Math.max(1, Math.ceil(away / 75)) : null;
   const eyebrow = here ? '근처에 도착했어요' : phase === 'moving' || phase === 'arrived' ? phases[phase].label : '추적 중인 퀘스트';
   return <Animated.View key={quest.id} entering={FadeIn.duration(200)} accessibilityLabel="퀘스트 추적" style={{ gap: 8, minHeight: 116 }} {...pan.panHandlers}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
@@ -119,10 +117,10 @@ function QuestNow({ nearby }: { nearby: string | null }) {
         <QuestThumb quest={quest} place={place} size={54} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text numberOfLines={1} style={{ color: here ? color.primaryInk : color.secondaryInk, ...type.eyebrow }}>
-            {eyebrow}{minutes != null && !here ? ` · 걸어서 ${minutes}분` : ''}</Text>
+            {eyebrow}</Text>
           <Text numberOfLines={1} style={{ color: color.text, fontSize: 18, lineHeight: 24, fontWeight: '800', letterSpacing: -0.4 }}>{quest.name}</Text>
           <Text numberOfLines={1} style={{ color: color.muted, ...type.caption }}>
-            {[place ? place.label || place.name : '장소 없는 퀘스트', away != null ? distanceLabel(away) : null].filter(Boolean).join(' · ')}</Text>
+            {[place ? place.label || place.name : '장소 없는 퀘스트', away != null ? '직선 ' + distanceLabel(away) : null].filter(Boolean).join(' · ')}</Text>
         </View>
       </Pressable>
       <NextStep quest={quest} phase={phase} here={here} />

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { color, radius, spacing, type } from '@/theme/tokens';
@@ -7,7 +7,7 @@ import { useGame } from '../game';
 import { metres } from '../motion';
 import { categories, savedMatch } from '../places';
 import { distanceLabel } from '../quests';
-import { Btn, Input, P } from '../ui';
+import { Btn, Failed, Input, Loading, P } from '../ui';
 import { useDraft } from '../drafts';
 
 /** Search results from OpenStreetMap (Photon). Each one opens the place sheet. */
@@ -29,8 +29,8 @@ export function SearchPanel() {
         placeholder={stay ? '예: 호텔 포르자 오사카 난바' : '예: 도톤보리, 라멘'} returnKeyType="search" onSubmitEditing={() => void run()} /></View>
       <Btn icon="search" label="검색" disabled={state === 'busy' || text.trim().length < 2} onPress={() => void run()} />
     </View>
-    {state === 'busy' && <ActivityIndicator color={color.primary} />}
-    {state === 'failed' && <P soft>검색하지 못했어요. 연결을 확인하고 다시 시도해 주세요.</P>}
+    {state === 'busy' && <Loading />}
+    {state === 'failed' && <Failed title="검색하지 못했어요" onRetry={() => void run()} />}
     {state !== 'busy' && !rows.length && state !== 'failed' && <P soft>{state === 'done' ? '결과가 없어요. 다른 이름이나 현지어(예: 道頓堀)로 찾아보세요.'
       : stay ? '찾은 곳을 고르면 지도에 표시되고, 이름과 주소를 확인한 뒤 정할 수 있어요.' : '한글로 찾아도 현지 이름까지 함께 찾아요.'}</P>}
     {rows.map(r => {

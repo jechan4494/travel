@@ -11,7 +11,7 @@ import { kindLabels, saveProfile, socialProblem, styles, useProfile, useSocial, 
 import { notify } from '@/lib/dialog';
 import { color, spacing, type } from '@/theme/tokens';
 import { useGame } from '../game';
-import { Btn, Card, Chip, Input, P, Row, Section } from '../ui';
+import { Btn, Card, Chip, Failed, Input, Loading, P, Row, Section } from '../ui';
 
 const genders = [{ id: 'male', label: '남성' }, { id: 'female', label: '여성' }, { id: 'none', label: '선택 안 함' }] as const;
 
@@ -26,11 +26,11 @@ export function MePanel() {
   const [nickname, setNickname] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (!user) return <P soft>로그인하면 내 캐릭터와 친구, 알림을 관리할 수 있어요.</P>;
-  if (profile.isError) return <>
-    <P soft>프로필 기능은 서버 업데이트 후에 쓸 수 있어요.</P>
+  if (profile.isError && !p) return <>
+    <Failed title="내 정보를 불러오지 못했어요" busy={profile.isFetching} onRetry={() => void profile.refetch()} />
     <Btn tone="plain" icon="settings" label="설정 · 계정" onPress={() => router.push('/settings')} />
   </>;
-  if (!p) return <P soft>불러오는 중…</P>;
+  if (!p) return <Loading />;
   const save = async (changes: Parameters<typeof saveProfile>[2], done?: string) => {
     setBusy(true);
     try { await saveProfile(client, user, changes); if (done) game.toast(done); }

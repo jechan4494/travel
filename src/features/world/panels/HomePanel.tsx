@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { ActivityIndicator, Image, Pressable, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { Account } from '@/features/auth/Account';
@@ -15,7 +15,7 @@ import { straight, type LngLat } from '../motion';
 import { distanceLabel, journey, phaseOf, phases, planLine } from '../quests';
 import { scene } from '../sprite-assets';
 import { QuestThumb } from './QuestThumb';
-import { Btn, Card, Item, P, Pill, Row, Section } from '../ui';
+import { Btn, Card, Failed, Item, Loading, P, Pill, Row, Section } from '../ui';
 import { NextStep } from './NextStep';
 import { JoinRequests, PrepList } from './PartyPanel';
 import { WishNews, wishesOf } from './WishPanel';
@@ -51,8 +51,8 @@ export function HomePanel() {
     <Btn label="여행 만들기 · 참여하기" icon="plus" onPress={() => router.push('/trips')} />
   </Card>;
   if (!ready) return state.query.isError
-    ? <Btn label="여행을 불러오지 못했어요 · 다시 시도" tone="plain" onPress={() => state.query.refetch()} />
-    : <ActivityIndicator color={color.primary} />;
+    ? <Failed title="여행을 불러오지 못했어요" busy={state.query.isFetching} onRetry={() => void state.query.refetch()} />
+    : <Loading />;
   const { data, trip } = ready;
   const today = tripToday(trip);
   const todays = data.quests.filter(q => q.due === today);

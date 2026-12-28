@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Failed, Loading } from '@/features/world/ui';
 import { Text } from '@/components/Text';
 import { Paper } from '@/components/Paper';
 import { Screen } from '@/components/Screen';
@@ -49,8 +50,8 @@ export default function Notifications() {
         </Pressable>
       </View>
       {!user && <Text style={{ color: color.muted }}>로그인하면 친구 요청, 여행 초대, 일정 소식을 여기서 받아요.</Text>}
-      {!!user && list.isPending && <ActivityIndicator color={color.primary} />}
-      {list.isError && <Text style={{ color: color.muted }}>알림을 불러오지 못했어요. {socialProblem(list.error)}</Text>}
+      {!!user && list.isPending && <Loading />}
+      {list.isError && <Failed title="알림을 불러오지 못했어요" hint={socialProblem(list.error)} busy={list.isFetching} onRetry={() => void list.refetch()} />}
       {list.data?.length === 0 && <Text style={{ color: color.muted }}>아직 알림이 없어요. 친구 요청, 여행 초대, 새 장소와 퀘스트 소식이 여기에 쌓여요.</Text>}
       {list.data?.map(n => <View key={n.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md,
         borderRadius: radius.lg, backgroundColor: n.read_at ? color.surface : color.primarySoft, borderWidth: 1,
