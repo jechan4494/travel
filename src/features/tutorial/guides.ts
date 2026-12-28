@@ -53,14 +53,14 @@ export const basics: Guide<Facts> = {
       { when: f => f.panel === 'stay' && f.placed, say: '이름과 날짜가 맞으면 ‘이곳을 묵을곳으로’를 눌러 줘!', target: 'sheet:stay-save' },
       { when: f => f.panel === 'stay', say: '호텔 이름으로 찾거나 ‘지도에서 선택하기’를 눌러 봐!' },
       { when: f => f.panel === 'search' && f.results, say: '묵을 곳을 목록에서 골라 줘!' },
-      { when: f => f.panel === 'search', say: '묵을곳 이름을 적고 ‘찾기’를 눌러 봐!' },
+      { when: f => f.panel === 'search', say: '묵을곳 이름을 적고 ‘검색’을 눌러 봐!' },
       { when: f => f.picking === 'stay', say: '지도에서 묵을 건물을 눌러 봐! 이름을 알면 아래 ‘장소 검색하기’가 빨라.' },
       { when: f => f.home, say: '우리 이번 여행에서 어디에 묵을까? 묵을곳을 등록해 보자!', target: 'stay-pick' },
       backToMap] },
 
     { id: 'place', title: '가고 싶은 곳', done: f => f.places > 0 || (f.panel === 'place' && f.placed), scenes: [
       { when: f => f.panel === 'search' && f.results, say: '마음에 드는 곳을 목록에서 골라 봐!' },
-      { when: f => f.panel === 'search', say: '가고 싶은 곳 이름을 적고 ‘찾기’를 눌러 봐!' },
+      { when: f => f.panel === 'search', say: '가고 싶은 곳 이름을 적고 ‘검색’을 눌러 봐!' },
       { when: f => f.home, say: '가보고 싶은 장소를 지도에서 찾아봐! 가게 아이콘을 누르거나, 돋보기로 검색해도 돼.', target: 'search', light: true },
       backToMap] },
 

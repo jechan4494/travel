@@ -15,7 +15,7 @@ import { categories } from '../places';
 import { finishLine, kindFor, quickKinds, quickTitle } from '../quest-flow';
 import { duplicateOf, phaseOf, phases, proofs } from '../quests';
 import { tripDays } from '../stays';
-import { Btn, Card, Chip, Input, P, Row, Section } from '../ui';
+import { Btn, Card, Chip, Fold, Footer, Input, P, Row, Section } from '../ui';
 
 export function QuickQuest({ saved, picked, kind: initialKind, to, name: initialName }: { saved?: string; picked?: Picked & { address?: string };
   kind?: QuestType; to?: string; name?: string }) {
@@ -30,11 +30,12 @@ export function QuickQuest({ saved, picked, kind: initialKind, to, name: initial
   const [kind, setKindState] = useDraft<QuestType>(key + 'kind', initialKind ?? kindFor(placeInfo?.category));
   const [title, setTitle] = useDraft(key + 'title', initialName ?? quickTitle(initialKind ?? kindFor(placeInfo?.category), placeInfo));
   const [edited, setEdited] = useDraft(key + 'edited', !!initialName);
-  const [more, setMore] = useState(false);
   const [day, setDay] = useDraft(key + 'day', '');
   const [details, setDetails] = useDraft(key + 'details', '');
   const [goals, setGoals] = useDraft(key + 'goals', '');
   const [audience, setAudience] = useDraft<Audience>(key + 'audience', 'all');
+  /** With `audience` 'members': the one mate it is for. */
+  const [who, setWho] = useDraft<string>(key + 'who', '');
   const [proof, setProof] = useDraft<Exclude<Proof, 'manual'>>(key + 'proof', 'auto');
   const [busy, setBusy] = useState(false);
   if (!ready) return <P soft>여행을 선택하면 퀘스트를 만들 수 있어요.</P>;
@@ -70,7 +71,7 @@ export function QuickQuest({ saved, picked, kind: initialKind, to, name: initial
       const shared = (data.schema ?? 0) >= 4;
       const result = await ready!.act('quest_create', { ...draft, kind: 'SUB', priority: 3, reward: 100, menu: null, activity: null,
         budget: null, budget_currency: null,
-        ...(shared ? { target: audience, assignees: [], together: audience !== 'me' && together && mates.length > 0 } : {}) });
+        ...(shared ? { target: audience, assignees: audience === 'members' ? [who] : [], together: audience === 'all' && together && mates.length > 0 } : {}) });
       if (!result?.id) return;
       clearDrafts(key);
       game.questAdded(result.id, draft.name);
@@ -86,7 +87,7 @@ export function QuickQuest({ saved, picked, kind: initialKind, to, name: initial
       {quickKinds.map(k => {
         const on = kind === k.id;
         return <Pressable key={k.id} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={k.label}
-          onPress={() => setKind(k.id)} style={{ width: '31%', flexGrow: 1, minHeight: 64, borderRadius: radius.lg, alignItems: 'center',
+          onPress={() => setKind(k.id)} style={{ width: '31%', flexGrow: 1, minHeight: 58, borderRadius: radius.lg, alignItems: 'center',
             justifyContent: 'center', gap: 4, borderWidth: on ? 2 : 1, borderColor: on ? color.primary : color.line,
             backgroundColor: on ? color.primarySoft : color.surface }}>
           <Icon name={k.icon} size={22} color={on ? color.primaryInk : color.text} active={on} />
@@ -101,26 +102,23 @@ export function QuickQuest({ saved, picked, kind: initialKind, to, name: initial
       <P soft>{`‘${duplicate.name}’ · ${phases[phaseOf(duplicate, data.visits)].label}`}</P>
       <Btn small tone="plain" label="그 퀘스트 보기" onPress={() => game.showQuest(duplicate.id)} />
     </Card>}
-    <View style={{ gap: 6, backgroundColor: color.surface, borderRadius: radius.lg, padding: spacing.md }}>
-      <Line icon="pin" label="장소" value={place ? placeName(data, place.id) : picked ? picked.name : '장소 없음'} />
-      <Line icon="users" label="참여자" value={proposing ? `나 · ${member(data, to!)} (함께)`
-        : audience === 'me' ? '나만' : mates.length ? `나 · ${mates.map(m => member(data, m.user_id)).join(', ')}${together ? ' (모두 각자 완료)' : ''}` : '나'} />
-      <Line icon="check" label="완료 방식" value={photoRequired ? '사진을 올리면 완료' : finishLine(kind, !!(place?.lat != null || picked))} />
-      <Line icon="star" label="보상" value="+100 XP" />
-    </View>
-    {!place && !picked && !proposing && <Btn small tone="mint" icon="map" label="지도에서 장소 고르기" onPress={() => game.startPick('quest')} />}
-    {!place && !picked && data.places.length > 0 && <Section title="장소 고르기 (선택)">
+    {(place || picked) && <Line icon="pin" label="장소" value={place ? placeName(data, place.id) : picked!.name} />}
+    {!place && !picked && !proposing && <Btn small tone="mint" icon="map" label="지도에서 장소 고르기 (선택)" onPress={() => game.startPick('quest')} />}
+    {!place && !picked && data.places.length > 0 && <Section title="저장한 장소">
       <Row>{data.places.slice(-8).reverse().map(p => <Chip key={p.id} icon={categories[p.category].icon} label={placeName(data, p.id)}
         active={placeId === p.id} onPress={() => { setPlaceId(placeId === p.id ? null : p.id);
           if (!edited) setTitle(quickTitle(kind, placeId === p.id ? null : { name: p.label || p.name || '', category: p.category })); }} />)}</Row>
     </Section>}
 
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded: more }} onPress={() => setMore(!more)}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }}>
-      <Icon name={more ? 'up' : 'down'} size={16} color={color.muted} />
-      <Text style={{ color: color.muted, ...type.label }}>더 설정하기 · 날짜, 설명, 수행 대상, 완료 조건</Text>
-    </Pressable>
-    {more && <>
+    {!proposing && mates.length > 0 && (data.schema ?? 0) >= 4 && <Section title="누가 할까요?">
+      <Row>
+        <Chip icon="users" label="모두 함께" active={audience === 'all'} onPress={() => setAudience('all')} />
+        <Chip icon="user" label="나만" active={audience === 'me'} onPress={() => setAudience('me')} />
+        {mates.map(m => <Chip key={m.user_id} label={`${member(data, m.user_id)} 담당`} active={audience === 'members' && who === m.user_id}
+          onPress={() => { setAudience('members'); setWho(m.user_id); }} />)}
+      </Row>
+    </Section>}
+    <Fold title="더 설정하기" hint={`${day ? day.slice(5).replace('-', '/') : '날짜 없음'} · ${photoRequired ? '사진을 올리면 완료' : finishLine(kind, !!(place?.lat != null || picked))} · +100 XP`}>
       <Section title="날짜">
         <Row>
           <Chip label="언제든" active={!day} onPress={() => setDay('')} />
@@ -130,25 +128,16 @@ export function QuickQuest({ saved, picked, kind: initialKind, to, name: initial
       </Section>
       <Input label="상세 설명" value={details} maxLength={1000} multiline onChangeText={setDetails} placeholder="예: 줄이 길면 오픈 시간에 맞춰 가기" />
       <Input label="세부 목표 (한 줄에 하나)" value={goals} maxLength={800} multiline onChangeText={setGoals} placeholder={'예: 같은 포즈 하기\n야경 배경으로 한 장 더'} />
-      {!proposing && mates.length > 0 && <Section title="수행 대상 · 공개 범위">
-        <Row>
-          <Chip icon="users" label="모두" active={audience === 'all'} onPress={() => setAudience('all')} />
-          <Chip label="나만 (나만의 퀘스트)" active={audience === 'me'} onPress={() => setAudience('me')} />
-        </Row>
-        <P soft>퀘스트는 이 여행의 메이트에게만 보여요. 친구에게는 보이지 않아요.</P>
-      </Section>}
       <Section title="완료 조건">
         <Row>{proofs.map(p => <Chip key={p.id} label={p.label} active={proof === p.id} onPress={() => setProof(p.id)} />)}</Row>
-        <Chip icon="camera" label={photoRequired ? '사진 필수' : '사진 필수로 하기'} active={photoRequired} onPress={() => setProof(photoRequired ? 'auto' : 'photo')} />
         <P soft>{proofs.find(p => p.id === proof)?.hint}</P>
       </Section>
-    </>}
-    <Row>
+    </Fold>
+    <Footer>
       <View ref={anchor('sheet:quest-save')} collapsable={false} style={{ flexGrow: 1, flexDirection: 'row' }}>
         <Btn grow label={proposing ? '제안 보내기' : '퀘스트 만들기'} icon={proposing ? 'share' : 'check'} disabled={busy || !valid} onPress={() => void save()} /></View>
-      <Btn tone="plain" label="취소" onPress={game.back} />
-    </Row>
-    {!proposing && mates.length > 0 && <Btn small tone="lilac" icon="share" label={`${mates.length === 1 ? member(data, mates[0]!.user_id) + '님' : '메이트'}에게 제안하기`}
+    </Footer>
+    {!proposing && mates.length > 0 && <Btn small tone="lilac" icon="share" label={`${mates.length === 1 ? member(data, mates[0]!.user_id) + '님' : '메이트'}에게 먼저 물어보기`}
       disabled={busy || !valid} onPress={() => game.open({ type: 'quest-quick', saved: placeKey ?? undefined, picked, kind, name: title,
         to: mates[0]!.user_id }, 'half')} />}
   </>;

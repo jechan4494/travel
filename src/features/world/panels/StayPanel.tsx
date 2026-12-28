@@ -24,24 +24,26 @@ import { useSpot } from '../useSpot';
 import { deleteStay, questProblem, saveStay, useDaySummary } from '../quest-api';
 import { distanceLabel, duplicateOf } from '../quests';
 import { dayPlan, nightsOf, stayFor, stayIdeas, staysWithPlaces, tripDays, type Stay } from '../stays';
-import { Btn, Card, Chip, Input, P, Row, Section } from '../ui';
+import { Btn, Card, Chip, Clock, Footer, Input, P, Row, Section } from '../ui';
 
 const time = (text: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(text.trim());
 
 type Pick = Picked & { address?: string };
 
-export function StayPanel({ saved, picked: spot }: { saved?: string; picked?: Pick }) {
+export function StayPanel({ saved, picked: spot, quests }: { saved?: string; picked?: Pick; /** Start at the quests of the 묵을곳 at this place. */ quests?: string }) {
   const game = useGame();
   const ready = game.ready;
   const [picked, setPicked] = useState<string | null>(saved ?? null);
   const [adding, setAdding] = useState(false);
+  const [skipped, setSkipped] = useState(false);
   const [questsFor, setQuestsFor] = useState<Stay | null>(null);
   if (!ready) return <P soft>여행을 고르면 묵을곳을 정할 수 있어요.</P>;
   const { data, trip } = ready;
   const list = staysWithPlaces(game.stays, data.places);
   const nights = nightsOf(trip.start_date, trip.end_date);
   const open = openNights(trip.start_date, trip.end_date, game.stays);
-  if (questsFor) return <StayQuests stay={questsFor} onDone={() => setQuestsFor(null)} />;
+  const asked = questsFor ?? (quests && !skipped ? list.find(s => s.place.id === quests)?.stay : undefined);
+  if (asked) return <StayQuests key={asked.id} stay={asked} onDone={() => { setQuestsFor(null); setSkipped(true); }} />;
   // Not on the trip map yet: check its name, address and nights first. Nothing is saved until then.
   if (spot) return <StayForm key={spot.lat + ',' + spot.lng} picked={spot} stay={null} onDone={() => game.open({ type: 'stay' }, 'full')} />;
   const editing = picked ? list.find(s => s.place.id === picked)?.stay ?? null : null;
@@ -166,7 +168,6 @@ function StayForm({ saved, picked, stay, onDone }: { saved?: string; picked?: Pi
   const [typed, setTyped] = useDraft<string | null>(draft + 'name', null);
   const [more, setMore] = useState(!!(stay?.booking || stay?.memo));
   const [busy, setBusy] = useState(false);
-  const [saved2, setSaved] = useState<Stay | null>(null);
   const place = game.savedPlace(saved);
   const point: Pick = picked ?? { name: place?.label || place?.name || '묵을곳', category: 'stay', lat: place?.lat ?? 0, lng: place?.lng ?? 0, osm_ref: null };
   const spot = useSpot(picked || place?.lat != null ? point : undefined, true);
@@ -178,24 +179,20 @@ function StayForm({ saved, picked, stay, onDone }: { saved?: string; picked?: Pi
     try {
       const id = saved ?? await game.saveSpot({ ...picked!, name: name.trim().slice(0, 80), category: 'stay' });
       if (!id) return;
-      const result = await saveStay(client, trip.id, { saved_id: id, check_in: checkIn || null, check_out: checkIn ? checkOut || null : null,
+      await saveStay(client, trip.id, { saved_id: id, check_in: checkIn || null, check_out: checkIn ? checkOut || null : null,
         check_in_time: inTime || null, check_out_time: outTime || null, booking: booking.trim() || null, memo: memo.trim() || null,
         revision: stay?.revision });
       clearDrafts(draft);
-      const fresh: Stay = { id: result.id, saved_id: id, check_in: checkIn || null, check_out: checkOut || null, check_in_time: inTime || null,
-        check_out_time: outTime || null, booking: booking || null, memo: memo || null, revision: result.revision };
-      game.toast('묵을곳을 정했어요! 지도에 우리의 묵을곳이 생겼어요');
       game.stage.perform(game.stage.frame().actors.map(a => a.id), 'celebrate', 1600);
-      // In a new trip's guide the first quest comes next; the 묵을곳's own quests wait on its card.
-      if (!stay && game.guiding) { game.stayAdded([point.lng, point.lat]); return; }
-      if (picked || (place && located(place))) game.focus([point.lng, point.lat], undefined, true);
-      if (stay) onDone(); else setSaved(fresh);
+      if (stay) { game.toast('묵을곳을 고쳤어요'); onDone(); return; }
+      // Back to the map, where the next step waits; the 묵을곳's own quests are offered, never put in the way.
+      game.stayAdded([point.lng, point.lat]);
+      game.toast('묵을곳을 정했어요! 지도에 표시했어요', game.teaching ? undefined : { label: '체크인 퀘스트', run: () => game.open({ type: 'stay', quests: id }, 'full') });
     } catch (error) {
       game.stumbled();
       game.toast(questProblem(error));
     } finally { setBusy(false); }
   };
-  if (saved2) return <StayQuests stay={saved2} onDone={onDone} />;
   return <>
     {picked && !picked.name ? <Input label="묵을곳 이름" value={name} maxLength={80} onChangeText={setTyped}
       placeholder={spot.loading ? '이름을 찾는 중…' : '예: 우리 호텔'} />
@@ -212,19 +209,19 @@ function StayForm({ saved, picked, stay, onDone }: { saved?: string; picked?: Pi
         onPress={() => setCheckOut(d)} />)}</Row>
       {!datesOk && <P soft>체크아웃은 체크인 다음 날 이후여야 해요.</P>}
     </Section>}
-    <Row>
+    <Footer>
       <View ref={anchor('sheet:stay-save')} collapsable={false} style={{ flexGrow: 1, flexDirection: 'row' }}>
         <Btn grow label="이곳을 묵을곳으로" icon="check" disabled={busy || !datesOk || !timesOk || !name.trim()} onPress={() => void save()} /></View>
       <Btn tone="plain" label="취소" onPress={picked ? game.back : onDone} />
-    </Row>
+    </Footer>
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: more }} onPress={() => setMore(!more)}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }}>
       <Icon name={more ? 'up' : 'down'} size={16} color={color.muted} />
       <Text style={{ color: color.muted, ...type.label }}>시간 · 예약 정보 · 메모 (선택)</Text>
     </Pressable>
     {more && <><Row style={{ flexWrap: 'nowrap' }}>
-      <View style={{ flex: 1 }}><Input label="체크인 시간" value={inTime} onChangeText={setInTime} placeholder="15:00" maxLength={5} /></View>
-      <View style={{ flex: 1 }}><Input label="체크아웃 시간" value={outTime} onChangeText={setOutTime} placeholder="11:00" maxLength={5} /></View>
+      <View style={{ flex: 1 }}><Clock label="체크인 시간" value={inTime} onChange={setInTime} /></View>
+      <View style={{ flex: 1 }}><Clock label="체크아웃 시간" value={outTime} onChange={setOutTime} /></View>
     </Row>
     {!timesOk && <P soft>시간은 15:00처럼 적어 주세요.</P>}
     <Input label="예약 정보 (선택)" value={booking} onChangeText={setBooking} maxLength={300} placeholder="예: 예약번호 끝 4자리, 예약한 사이트" />
@@ -274,10 +271,10 @@ function StayQuests({ stay, onDone }: { stay: Stay; onDone: () => void }) {
         {idea.day && <Text style={{ color: color.muted, ...type.caption }}>Day {days.indexOf(idea.day) + 1}</Text>}
       </Pressable>;
     })}
-    <Row>
+    <Footer>
       <Btn grow label={`선택한 ${chosen.size}개 추가`} icon="plus" disabled={busy || !chosen.size} onPress={() => void add()} />
       <Btn tone="plain" label="건너뛰기" onPress={onDone} />
-    </Row>
+    </Footer>
   </>;
 }
 

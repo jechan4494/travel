@@ -11,8 +11,6 @@ import { begin, startsWithTrip } from '@/features/tutorial/engine';
 import { basics } from '@/features/tutorial/guides';
 import { openGuide, tutorialBook } from '@/features/tutorial/store';
 import { useTrips } from './useTrips';
-import { read, remember } from '@/services/offline';
-import { firstStep, guideKey } from '@/features/world/guide';
 import { useToast } from '@/features/world/game';
 import { localDate, validate, type Draft, type Trip, type TripRelation } from './model';
 import { Face } from '@/features/social/Friends';
@@ -75,16 +73,13 @@ const destinations = [
   ] },
 ];
 
-type CalendarField = 'start_date' | 'end_date';
-
 function deviceTimezone() {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 }
 
 function dateLabel(value: string) {
-  if (!value) return '날짜 선택';
-  const [year, month, day] = value.split('-');
-  return `${year}년 ${Number(month)}월 ${Number(day)}일`;
+  const [, month, day] = value.split('-');
+  return `${Number(month)}월 ${Number(day)}일`;
 }
 
 export default function Editor() {
@@ -92,13 +87,9 @@ export default function Editor() {
   const { id, query } = useTrips();
   const current = query.data?.find(t => t.id === trip);
   const c = useColors();
-  return (
-    <Screen modal title={trip ? '여행 편집' : '새 여행'}>
-      {!id || (trip && current?.owner_id !== id)
-        ? <Text style={{ color: c.ink }}>{query.isLoading ? '불러오는 중…' : '편집할 수 없는 여행입니다.'}</Text>
-        : <Form current={current} key={trip ?? 'new'} />}
-    </Screen>
-  );
+  if (!id || (trip && current?.owner_id !== id)) return <Screen modal title={trip ? '여행 편집' : '새 여행'}>
+    <Text style={{ color: c.ink }}>{query.isLoading ? '불러오는 중…' : '편집할 수 없는 여행입니다.'}</Text></Screen>;
+  return <Form current={current} key={trip ?? 'new'} />;
 }
 
 function Form({ current }: { current?: Trip }) {
@@ -119,7 +110,7 @@ function Form({ current }: { current?: Trip }) {
   const [customCountry, setCustomCountry] = useState(Boolean(current?.country && !knownCountry));
   const [customCity, setCustomCity] = useState(Boolean(current?.city &&
     !knownCountry?.cities.some(item => item.name === current.city)));
-  const [calendar, setCalendar] = useState<CalendarField | null>(null);
+  const [calendar, setCalendar] = useState(false);
   const [error, setError] = useState('');
   const c = useColors();
   const { id, save, query } = useTrips();
@@ -144,12 +135,6 @@ function Form({ current }: { current?: Trip }) {
       timezone: destination?.timezone ?? deviceTimezone() }));
   }
 
-  function chooseDate(field: CalendarField, date: string) {
-    setDraft(old => field === 'start_date'
-      ? { ...old, start_date: date, end_date: !old.end_date || old.end_date < date ? date : old.end_date }
-      : { ...old, end_date: date });
-  }
-
   function write(remove: boolean) {
     const city = draft.city.trim();
     const clean: Draft = { ...draft, name: draft.name.trim() || (city ? `우리의 ${city}` : ''), country: draft.country.trim(), city,
@@ -166,11 +151,10 @@ function Form({ current }: { current?: Trip }) {
           try {
             const { invited } = await social.invite(created.id, people);
             toast(`친구 ${invited}명에게 초대를 보냈어요. 수락하면 같은 지도에 나타나요`);
-          } catch (reason) { notify('초대를 보내지 못했어요', socialProblem(reason) + ' 여행 탭에서 다시 초대할 수 있어요.'); }
+          } catch (reason) { notify('초대를 보내지 못했어요', socialProblem(reason) + ' 여행 일정 탭에서 다시 초대할 수 있어요.'); }
         }
-        // Straight to the new trip's map, where the guide asks for the 묵을곳 (trips with nights) and the first quest.
+        // Straight to the new trip's map, where the card at the bottom leads through the rest: 묵을곳, places, quests, mates.
         if (created) {
-          if (id && !read(guideKey(id, created.id))) remember(guideKey(id, created.id), firstStep(clean.start_date, clean.end_date));
           // The very first trip: the tutorial leads through all of it instead.
           if (id && tripsBefore && startsWithTrip(tutorialBook(id), basics.id, tripsBefore, id)) openGuide(id, basics.id, begin(basics, created.id));
           router.replace({ pathname: '/', params: { tab: 'map', at: String(Date.now()) } });
@@ -185,8 +169,29 @@ function Form({ current }: { current?: Trip }) {
           : '저장하지 못했어요. 연결을 확인하고 최신 목록에서 다시 열어 주세요.'));
   }
 
-  return <>
-    <Text style={{ color: c.muted }}>여행 이름을 정하고, 국가와 도시를 선택하세요. 함께 갈 친구도 바로 초대할 수 있어요.</Text>
+  const nights = draft.start_date && draft.end_date ? Math.round((Date.parse(draft.end_date) - Date.parse(draft.start_date)) / 86400_000) : 0;
+  const missing = !draft.city.trim() ? '도시를 골라 주세요' : !draft.start_date ? '날짜를 골라 주세요' : '';
+  return <Screen modal title={current ? '여행 편집' : '새 여행'} footer={<View style={{ gap: 8 }}>
+    {!!error && <Text accessibilityRole="alert" style={{ color: c.accent, fontWeight: '700' }}>{error}</Text>}
+    <Action title={save.isPending ? '처리 중…' : missing || (current ? '저장' : '여행 만들기')} disabled={save.isPending || !!missing} onPress={() => write(false)} />
+  </View>}>
+    <Text style={{ color: c.ink, fontWeight: '700' }}>어디로 가요?</Text>
+    <ChoiceChips options={[...countryOptions, '직접 입력']}
+      selected={customCountry ? '직접 입력' : draft.country} onSelect={chooseCountry} />
+    {customCountry && <Field label="국가 직접 입력" maxLength={80} value={draft.country}
+      onChangeText={value => setDraft(old => ({ ...old, country: value, city: '', timezone: deviceTimezone() }))} />}
+
+    {!customCountry && !!draft.country && <ChoiceChips options={[...cityOptions.map(item => item.name), '직접 입력']}
+      selected={customCity ? '직접 입력' : draft.city} onSelect={chooseCity} />}
+    {customCity && <Field label="도시 직접 입력" maxLength={80} value={draft.city}
+      onChangeText={value => setDraft(old => ({ ...old, city: value, timezone: deviceTimezone() }))} />}
+
+    <Text style={{ color: c.ink, fontWeight: '700' }}>언제 가요?</Text>
+    <Action secondary title={!draft.start_date ? '날짜 고르기' : `${dateLabel(draft.start_date)} – ${dateLabel(draft.end_date)} · ${nights ? `${nights}박 ${nights + 1}일` : '당일치기'}`}
+      onPress={() => setCalendar(true)} />
+    {calendar && <CalendarPicker start={draft.start_date} end={draft.end_date} minimum={current && current.start_date < today ? current.start_date : today}
+      onSelect={(start_date, end_date) => setDraft(old => ({ ...old, start_date, end_date }))} onClose={() => setCalendar(false)} />}
+
     <Field label="여행 이름" maxLength={80} value={draft.name}
       placeholder={draft.city ? `비워 두면 '우리의 ${draft.city}'` : '예: 우리의 첫 오사카'}
       onChangeText={value => setDraft(old => ({ ...old, name: value }))} />
@@ -195,39 +200,11 @@ function Form({ current }: { current?: Trip }) {
 
     <Text style={{ color: c.ink, fontWeight: '700' }}>누구와 가요?</Text>
     <ChoiceChips options={relationOptions.map(r => r.label)} selected={relationOptions.find(r => r.id === relation)?.label ?? ''}
-      onSelect={label => setDraft(old => ({ ...old, relation: relationOptions.find(r => r.id === label)?.id ?? null }))} />
-    <Field label="여행 설명 (선택)" maxLength={500} value={draft.description ?? ''} multiline
-      placeholder="예: 먹방 위주! 하루 2만 보 걷기 도전"
-      onChangeText={value => setDraft(old => ({ ...old, description: value }))} />
-
-    <Text style={{ color: c.ink, fontWeight: '700' }}>국가</Text>
-    <ChoiceChips options={[...countryOptions, '직접 입력']}
-      selected={customCountry ? '직접 입력' : draft.country} onSelect={chooseCountry} />
-    {customCountry && <Field label="국가 직접 입력" maxLength={80} value={draft.country}
-      onChangeText={value => setDraft(old => ({ ...old, country: value, city: '', timezone: deviceTimezone() }))} />}
-
-    <Text style={{ color: c.ink, fontWeight: '700' }}>도시</Text>
-    {!customCountry && <ChoiceChips options={[...cityOptions.map(item => item.name), '직접 입력']}
-      selected={customCity ? '직접 입력' : draft.city} onSelect={chooseCity} />}
-    {customCity && <Field label="도시 직접 입력" maxLength={80} value={draft.city}
-      onChangeText={value => setDraft(old => ({ ...old, city: value, timezone: deviceTimezone() }))} />}
-
-    <Text style={{ color: c.ink, fontWeight: '700' }}>여행 날짜</Text>
-    <Action secondary title={`시작일 · ${dateLabel(draft.start_date)}`}
-      onPress={() => setCalendar('start_date')} />
-    <Action secondary title={`종료일 · ${dateLabel(draft.end_date)}`}
-      onPress={() => setCalendar('end_date')} />
-    {calendar === 'start_date' && <CalendarPicker visible value={draft.start_date} minimum={today}
-      onSelect={date => chooseDate('start_date', date)} onClose={() => setCalendar(null)} />
-    }
-    {calendar === 'end_date' && <CalendarPicker visible value={draft.end_date}
-      minimum={draft.start_date > today ? draft.start_date : today}
-      onSelect={date => chooseDate('end_date', date)} onClose={() => setCalendar(null)} />
-    }
+      onSelect={label => setDraft(old => ({ ...old, relation: relationOptions.find(r => r.label === label)?.id ?? null }))} />
 
     {!current && (friends.data?.length ?? 0) > 0 && <>
       <Text style={{ color: c.ink, fontWeight: '700' }}>함께 갈 친구 ({people.length}명 선택)</Text>
-      <Text style={{ color: c.muted }}>저장하면 고른 친구에게 초대 알림이 가요. 몇 명이든 함께할 수 있어요.</Text>
+      <Text style={{ color: c.muted }}>여행을 만들면 고른 친구에게 초대 알림이 가요. 몇 명이든 함께할 수 있어요.</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {friends.data!.map(f => {
           const on = people.includes(f.card.user_id);
@@ -242,12 +219,12 @@ function Form({ current }: { current?: Trip }) {
         })}
       </View>
     </>}
-    {!!error && <Text accessibilityRole="alert" style={{ color: c.ink }}>{error}</Text>}
-    <Action title={save.isPending ? '처리 중…' : '저장'} disabled={save.isPending}
-      onPress={() => write(false)} />
+    <Field label="여행 설명 (선택)" maxLength={500} value={draft.description ?? ''} multiline
+      placeholder="예: 먹방 위주! 하루 2만 보 걷기 도전"
+      onChangeText={value => setDraft(old => ({ ...old, description: value }))} />
     {current && <Action title="여행 삭제" secondary disabled={save.isPending}
       onPress={() => confirmAction('여행을 삭제할까요?', '관련 기록도 삭제되며 되돌릴 수 없어요.', () => write(true), '삭제')} />}
-  </>;
+  </Screen>;
 }
 
 function ChoiceChips({ options, selected, onSelect }: {
@@ -259,7 +236,7 @@ function ChoiceChips({ options, selected, onSelect }: {
       {options.map(option => {
         const active = option === selected;
         return <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected: active }}
-          onPress={() => onSelect(option)} style={{ borderRadius: 18, paddingVertical: 10, paddingHorizontal: 14,
+          onPress={() => onSelect(option)} style={{ borderRadius: 18, minHeight: 44, justifyContent: 'center', paddingHorizontal: 16,
             backgroundColor: active ? c.action : c.surface, borderWidth: 1, borderColor: active ? c.action : c.line }}>
           <Text style={{ color: active ? c.onAction : c.ink, fontWeight: '600' }}>{option}</Text>
         </Pressable>;

@@ -24,11 +24,11 @@ export function SearchPanel() {
     try { await game.search(text); setState('done'); } catch { setState('failed'); }
   };
   return <>
-    {(game.picking || !rows.length) && <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm }}>
+    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm }}>
       <View style={{ flex: 1 }}><Input label={stay ? '호텔·묵을곳 이름' : '장소 이름'} value={text} onChangeText={setText} autoFocus={!rows.length} maxLength={100}
         placeholder={stay ? '예: 호텔 포르자 오사카 난바' : '예: 도톤보리, 라멘'} returnKeyType="search" onSubmitEditing={() => void run()} /></View>
-      <View style={{ paddingBottom: 1 }}><Btn icon="search" label="찾기" disabled={state === 'busy' || text.trim().length < 2} onPress={() => void run()} /></View>
-    </View>}
+      <Btn icon="search" label="검색" disabled={state === 'busy' || text.trim().length < 2} onPress={() => void run()} />
+    </View>
     {state === 'busy' && <ActivityIndicator color={color.primary} />}
     {state === 'failed' && <P soft>검색하지 못했어요. 연결을 확인하고 다시 시도해 주세요.</P>}
     {state !== 'busy' && !rows.length && state !== 'failed' && <P soft>{state === 'done' ? '결과가 없어요. 다른 이름이나 현지어(예: 道頓堀)로 찾아보세요.'

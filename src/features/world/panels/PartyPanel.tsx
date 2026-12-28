@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Image, Linking, Platform, Pressable, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -9,7 +9,8 @@ import { backgroundConfig, stopBackground } from '../background';
 import { useSignedUrl } from '@/features/social/images';
 import { inviteLink } from '@/features/trips/invite';
 import { answerJoin, useJoinRequests } from '@/features/trips/joins';
-import { phaseLabels } from '@/features/trips/model';
+import { phaseLabels, tripToday } from '@/features/trips/model';
+import { Icon } from '@/components/Icon';
 import { Face } from '@/features/social/Friends';
 import { leaveTrip, locationPrefs, setTripStatus, socialProblem, tripCodes, useFriends, useSocial } from '@/features/social/api';
 import { CodeCard, codeLink, copy, shareText } from '@/features/social/Share';
@@ -18,111 +19,203 @@ import { iga } from '@/lib/korean';
 import { useSelection } from '@/stores/selection';
 import { color, radius, spacing, type } from '@/theme/tokens';
 import { member } from '@/types/adventure';
-import { ago } from '../locations';
 import { avatarOf } from '../characters';
 import { useGame } from '../game';
-import { Btn, Card, Chip, Input, P, Row, g } from '../ui';
+import { toneColor, useMates } from '../LocationChip';
+import { progressOf } from '../quests';
+import { Btn, Card, Chip, Fold, Input, Item, Meter, P, Row, g } from '../ui';
 
-/** Trip header: status, dates, description and the owner's start / end controls. Members may leave. */
+const dday = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86400_000);
+
+/** Trip header: its name, when, how far along we are, and the one control its phase needs. The rest is in TripManage. */
 export function TripHeader() {
   const game = useGame();
-  const client = useQueryClient();
-  const select = useSelection(s => s.select);
-  const [busy, setBusy] = useState(false);
-  const [covering, setCovering] = useState(false);
+  const { busy, status } = useTripStatus();
   const ready = game.ready;
   if (!ready) return null;
   const { trip, data } = ready;
   const owner = trip.owner_id === game.me;
   const phase = (data.trip?.phase ?? game.phase) as keyof typeof phaseLabels;
-  async function status(next: 'PLANNING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED') {
-    setBusy(true);
-    try {
-      await setTripStatus(trip.id, next);
-      if (next !== 'ACTIVE' && backgroundConfig()?.trip === trip.id) await stopBackground();
-      await Promise.all([ready!.query.refetch(), client.invalidateQueries({ queryKey: ['trips', game.me] })]);
-      game.toast(next === 'ACTIVE' ? '여행을 시작했어요! 위치 공유를 켤 수 있어요' : next === 'PLANNING' ? '계획 중으로 돌렸어요'
-        : '여행을 마쳤어요. 모두의 위치 공유가 멈췄어요');
-    } catch (error) { notify('바꾸지 못했어요', socialProblem(error)); }
-    finally { setBusy(false); }
-  }
+  const today = tripToday(trip);
+  const cover = data.trip?.cover_path ?? trip.cover_path;
+  const days = dday(trip.start_date, trip.end_date) + 1;
+  const now = dday(trip.start_date, today) + 1;
+  const when = phase === 'PLANNING' ? now < 1 ? `출발까지 ${1 - now}일` : '오늘 출발해요'
+    : phase === 'ACTIVE' ? now >= 1 && now <= days ? `${days}일 중 ${now}일째` : phaseLabels[phase] : phaseLabels[phase];
+  const quests = progressOf(data.quests);
+  // Ending belongs to the last day; before that it waits in 여행 관리, where nobody presses it by mistake.
+  const ending = phase === 'ACTIVE' && today >= trip.end_date;
   return <Card tone="butter">
-    <Row style={{ flexWrap: 'nowrap' }}>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={{ color: color.text, ...type.title }}>{trip.name}</Text>
-        <Text style={{ color: color.muted, ...type.caption }}>{trip.country} {trip.city} · {trip.start_date} – {trip.end_date}</Text>
-      </View>
-      <View style={{ backgroundColor: phase === 'ACTIVE' ? color.secondary : color.surface, borderRadius: radius.pill, paddingHorizontal: 10,
-        paddingVertical: 4 }}><Text style={{ fontWeight: '900', color: color.text, fontSize: 12 }}>{phaseLabels[phase]}</Text></View>
-    </Row>
-    {!!(data.trip?.cover_path ?? trip.cover_path) && <TripCover path={(data.trip?.cover_path ?? trip.cover_path)!} />}
+    {!!cover && <TripCover path={cover} />}
+    <View style={{ gap: 2 }}>
+      <Text style={{ color: color.accentInk, ...type.label, fontWeight: '800' }}>{when}</Text>
+      <Text accessibilityRole="header" style={{ color: color.text, ...type.display }}>{trip.name}</Text>
+      <Text style={{ color: color.muted, ...type.label }}>{trip.country} {trip.city} · {trip.start_date.replaceAll('-', '.')} – {trip.end_date.slice(5).replace('-', '.')}</Text>
+    </View>
     {!!data.trip?.description && <P soft>{data.trip.description}</P>}
-    {owner ? <Row>
-      {phase === 'PLANNING' && <Btn small tone="mint" icon="play" label="여행 시작" disabled={busy} onPress={() => confirmAction('여행을 시작할까요?',
-        '시작하면 동의한 메이트끼리 실시간 위치를 공유할 수 있어요. 시작일이 되면 자동으로 시작돼요.', () => void status('ACTIVE'), '시작')} />}
-      {phase === 'ACTIVE' && <Btn small tone="plain" icon="flag" label="여행 종료" disabled={busy} onPress={() => confirmAction('여행을 끝낼까요?',
-        '모든 참여자의 위치 공유가 즉시 멈추고 저장된 마지막 위치도 지워져요. 기록과 사진은 그대로 남아요.', () => void status('COMPLETED'), '종료')} />}
-      {(phase === 'PLANNING' || phase === 'ACTIVE') && <Btn small tone="plain" label="여행 취소" disabled={busy}
-        onPress={() => confirmAction('여행을 취소할까요?', '초대와 초대 코드가 모두 멈추고 위치 공유도 꺼져요.', () => void status('CANCELLED'), '취소')} />}
-      {(phase === 'COMPLETED' || phase === 'CANCELLED') && <Btn small tone="plain" label="다시 계획하기" disabled={busy}
-        onPress={() => void status('PLANNING')} />}
-      <Btn small tone="plain" icon="edit" label="여행 정보 수정" onPress={() => router.push({ pathname: '/trip/edit', params: { trip: trip.id } })} />
-      <Btn small tone="plain" icon="camera" label={covering ? '올리는 중…' : (data.trip?.cover_path ?? trip.cover_path) ? '커버 변경' : '커버 사진'}
-        disabled={covering || ready.busy} onPress={() => void (async () => {
-          setCovering(true);
-          try { if (await uploadPhoto(ready, { cover: true })) { await client.invalidateQueries({ queryKey: ['trips', game.me] }); game.toast('커버 사진을 바꿨어요'); } }
-          finally { setCovering(false); }
-        })()} />
-      {!!(data.trip?.cover_path ?? trip.cover_path) && <Btn small tone="plain" icon="trash" label="커버 삭제" disabled={ready.busy}
-        onPress={() => confirmAction('커버 사진을 뺄까요?', '사진은 여행 앨범에 그대로 남아요.', () => void ready.act('cover_clear', {})
-          .then(done => done && client.invalidateQueries({ queryKey: ['trips', game.me] })), '빼기')} />}
-    </Row> : <Row>
-      <Btn small tone="plain" icon="door" label="여행 나가기" onPress={() => confirmAction('이 여행에서 나갈까요?',
-        '나가면 바로 이 여행의 지도, 위치, 알림을 볼 수 없고 내 마지막 위치도 지워져요. 다시 들어오려면 초대를 받아야 해요.', () => void (async () => {
-          try {
-            await leaveTrip(trip.id);
-            if (backgroundConfig()?.trip === trip.id) await stopBackground();
-            select(game.me, '');
-            await client.invalidateQueries({ queryKey: ['trips', game.me] });
-            router.push('/trips');
-          } catch (error) { notify('나가지 못했어요', socialProblem(error)); }
-        })(), '나가기')} />
-    </Row>}
+    {phase !== 'PLANNING' && quests.total > 0 && <View accessibilityLabel={`퀘스트 ${quests.total}개 중 ${quests.done}개 완료`} style={{ gap: 6 }}>
+      <Text style={{ color: color.text, ...type.label }}>퀘스트 {quests.done}/{quests.total} 완료</Text>
+      <View style={{ flexDirection: 'row' }}><Meter value={quests.fraction} color={color.secondary} height={10} /></View></View>}
+    {owner && phase === 'PLANNING' && now >= 0 && <Btn tone="pink" icon="play" label="여행 시작" disabled={busy} onPress={() => status('ACTIVE')} />}
+    {owner && ending && <Btn tone="pink" icon="flag" label="여행 마치기" disabled={busy} onPress={() => status('COMPLETED')} />}
+    {phase === 'COMPLETED' && <Btn tone="pink" icon="memory" label="여행 추억 보기" onPress={() => game.open({ type: 'memories' }, 'full')} />}
   </Card>;
 }
 
-/** Everyone on the trip: character, name, role, whether they share their location now. */
+/** Starting, ending, cancelling and planning again. What cannot be taken back is asked first, in words of what happens. */
+function useTripStatus() {
+  const game = useGame();
+  const client = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const ready = game.ready;
+  type Next = 'PLANNING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+  const run = async (next: Next) => {
+    if (!ready) return;
+    setBusy(true);
+    try {
+      await setTripStatus(ready.trip.id, next);
+      if (next !== 'ACTIVE' && backgroundConfig()?.trip === ready.trip.id) await stopBackground();
+      await Promise.all([ready.query.refetch(), client.invalidateQueries({ queryKey: ['trips', game.me] })]);
+      if (next === 'ACTIVE') game.toast('여행을 시작했어요!', { label: '위치 공유', run: () => game.open({ type: 'location' }, 'half') });
+      else game.toast(next === 'PLANNING' ? '계획 중으로 돌렸어요' : next === 'CANCELLED' ? '여행을 취소했어요' : '여행을 마쳤어요. 모두의 위치 공유가 멈췄어요');
+    } catch (error) { notify('바꾸지 못했어요', socialProblem(error)); }
+    finally { setBusy(false); }
+  };
+  const status = (next: Next) => {
+    if (next === 'PLANNING') { void run(next); return; }
+    const [title, body, yes] = next === 'ACTIVE' ? ['여행을 시작할까요?', '시작하면 동의한 메이트끼리 실시간 위치를 공유할 수 있어요. 시작일이 되면 자동으로 시작돼요.', '시작']
+      : next === 'COMPLETED' ? ['여행을 끝낼까요?', '모든 참여자의 위치 공유가 즉시 멈추고 저장된 마지막 위치도 지워져요. 기록과 사진은 그대로 남아요.', '종료']
+        : ['여행을 취소할까요?', '초대와 초대 코드가 모두 멈추고 위치 공유도 꺼져요.', '여행 취소'];
+    confirmAction(title!, body!, () => void run(next), yes!);
+  };
+  return { busy, status };
+}
+
+/** Seldom needed and mostly the owner's: kept together, away from the thumb. */
+export function TripManage() {
+  const game = useGame();
+  const client = useQueryClient();
+  const select = useSelection(s => s.select);
+  const { busy, status } = useTripStatus();
+  const [covering, setCovering] = useState(false);
+  const ready = game.ready;
+  if (!ready) return null;
+  const { trip, data } = ready;
+  const owner = trip.owner_id === game.me;
+  const phase = game.phase;
+  const open = phase === 'PLANNING' || phase === 'ACTIVE';
+  const cover = data.trip?.cover_path ?? trip.cover_path;
+  const upload = async () => {
+    setCovering(true);
+    try { if (await uploadPhoto(ready, { cover: true })) { await client.invalidateQueries({ queryKey: ['trips', game.me] }); game.toast('커버 사진을 바꿨어요'); } }
+    finally { setCovering(false); }
+  };
+  const leave = async () => {
+    try {
+      await leaveTrip(trip.id);
+      if (backgroundConfig()?.trip === trip.id) await stopBackground();
+      select(game.me, '');
+      await client.invalidateQueries({ queryKey: ['trips', game.me] });
+      router.push('/trips');
+    } catch (error) { notify('나가지 못했어요', socialProblem(error)); }
+  };
+  return <Fold title="여행 관리" hint={owner ? '정보 수정, 커버, 종료' : '여행 바꾸기, 나가기'}>
+    {owner && <Item icon="edit" title="여행 정보 수정" hint="이름, 도시, 날짜" onPress={() => router.push({ pathname: '/trip/edit', params: { trip: trip.id } })} />}
+    {owner && <Item icon="camera" title={covering ? '올리는 중…' : cover ? '커버 사진 바꾸기' : '커버 사진 넣기'} onPress={() => { if (!covering && !ready.busy) void upload(); }} />}
+    {owner && !!cover && <Item icon="trash" title="커버 사진 빼기" hint="사진은 앨범에 그대로 남아요" onPress={() => void ready.act('cover_clear', {})
+      .then(done => done && client.invalidateQueries({ queryKey: ['trips', game.me] }))} />}
+    <Item icon="map" title="다른 여행 보기" onPress={() => router.push('/trips')} />
+    <Item icon="plus" title="새 여행 만들기" onPress={() => router.push('/trip/edit')} />
+    {owner && phase === 'PLANNING' && <Item icon="play" title="지금 여행 시작하기" hint="시작일이 되면 자동으로 시작돼요" onPress={() => { if (!busy) status('ACTIVE'); }} />}
+    {owner && phase === 'ACTIVE' && <Item icon="flag" title="여행 종료" onPress={() => { if (!busy) status('COMPLETED'); }} />}
+    {owner && !open && <Item icon="undo" title="다시 계획하기" onPress={() => { if (!busy) status('PLANNING'); }} />}
+    {owner && open && <Item icon="close" title="여행 취소" onPress={() => { if (!busy) status('CANCELLED'); }} />}
+    {!owner && <Item icon="door" title="여행 나가기" onPress={() => confirmAction('이 여행에서 나갈까요?',
+      '나가면 바로 이 여행의 지도, 위치, 알림을 볼 수 없고 내 마지막 위치도 지워져요. 다시 들어오려면 초대를 받아야 해요.', () => void leave(), '나가기')} />}
+  </Fold>;
+}
+
+/** Getting ready, all of it at once: what is done, what is next. Every step can be opened again. */
+export function PrepList() {
+  const game = useGame();
+  const { prep } = game;
+  if (!prep.length || game.phase !== 'PLANNING' && !game.prepNow) return null;
+  const done = prep.filter(p => p.done).length;
+  const next = prep.find(p => !p.done);
+  return <Card>
+    <Row style={{ flexWrap: 'nowrap' }}><View style={{ flex: 1 }}><P bold>{next ? '여행 준비' : '여행 준비 끝!'}</P></View>
+      <Text style={{ color: color.primaryInk, ...type.label, fontWeight: '800' }}>{done}/{prep.length}</Text></Row>
+    {prep.map(p => <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={`${p.title}, ${p.done ? '완료' : '아직'}`} onPress={() => game.prepare(p.id)}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52 }}>
+      <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: p.done ? 0 : 2,
+        borderColor: p === next ? color.primary : color.lineStrong, backgroundColor: p.done ? color.primary : 'transparent' }}>
+        {p.done && <Icon name="check" size={16} color={color.onPrimary} active />}</View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: p.done ? color.muted : color.text, ...type.body, fontWeight: '700' }}>{p.title}</Text>
+        <Text style={{ color: color.muted, ...type.caption }}>{p.hint}</Text></View>
+      <Text style={{ color: p === next ? color.primaryInk : color.muted, ...type.label, fontWeight: '800' }}>{p.done ? '보기' : '하기'}</Text>
+      <Icon name="chevron" size={16} color={color.muted} />
+    </Pressable>)}
+  </Card>;
+}
+
+/** Everyone on the trip with where they are now, said in words and never by a colour alone. */
 export function Members() {
   const game = useGame();
+  const mates = useMates();
   const ready = game.ready;
   if (!ready) return null;
   const { data, trip } = ready;
+  const me = data.members.find(m => m.user_id === game.me);
+  const role = (id: string) => id === trip.owner_id ? ' · 여행장' : '';
+  const canInvite = trip.owner_id === game.me && (game.phase === 'PLANNING' || game.phase === 'ACTIVE');
   return <Card>
-    <P bold>함께하는 사람 {data.members.length}명</P>
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md }}>
-      {data.members.map(m => {
-        const look = avatarOf(m);
-        const live = game.partners.includes(m.user_id) || (m.user_id === game.me && game.sharing);
-        return <Pressable key={m.user_id} accessibilityRole="button"
-          accessibilityLabel={member(data, m.user_id) + (live ? ', 위치 공유 중' : '')}
-          onPress={() => game.open({ type: 'person', id: m.user_id }, 'half')} style={{ alignItems: 'center', width: 70, gap: 2 }}>
-          <View>
-            <Face person={{ look: look.look, photo: m.photo }} size={52} />
-            {/* Sharing their location: a small live dot on the face instead of a line of text. */}
-            {live && <View style={{ position: 'absolute', right: 1, bottom: 1, width: 14, height: 14, borderRadius: 7,
-              backgroundColor: '#3CC48A', borderWidth: 2.5, borderColor: color.surface }} />}
-          </View>
-          <Text numberOfLines={1} style={{ color: color.text, fontWeight: '700', fontSize: 12 }}>
-            {m.user_id === game.me ? '나' : member(data, m.user_id)}</Text>
-          <Text numberOfLines={1} style={{ color: color.muted, fontSize: 11, fontWeight: '600' }}>
-            {m.user_id === trip.owner_id ? '여행장' : '멤버'}</Text>
-        </Pressable>;
-      })}
-    </View>
+    <Row style={{ flexWrap: 'nowrap' }}><View style={{ flex: 1 }}><P bold>함께하는 사람 {data.members.length}명</P></View>
+      {canInvite && data.members.length > 1 && <Btn small tone="mint" icon="addUser" label="초대" onPress={() => game.open({ type: 'invite' }, 'full')} />}</Row>
+    {me && <Mate face={<Face person={{ look: avatarOf(me).look, photo: me.photo }} size={44} />} name={'나' + role(me.user_id)}
+      tone={game.location.tone === 'on' ? 'live' : 'none'} label={game.location.label} onPress={() => game.open({ type: 'person', id: me.user_id }, 'half')} />}
+    {mates.map(m => <Mate key={m.id} face={<Face person={{ look: avatarOf(m.person).look, photo: m.person.photo }} size={44} />} name={m.name + role(m.id)}
+      tone={game.phase === 'ACTIVE' ? m.tone : 'none'} label={game.phase === 'ACTIVE' ? m.label : game.phase === 'PLANNING' ? '함께 준비하는 중' : '함께 여행했어요'} onPress={() => game.open({ type: 'person', id: m.id }, 'half')} />)}
   </Card>;
 }
 
-/** My location on this trip: consent, temporary hiding, GPS. Phase-aware; never on while planning. */
+function Mate({ face, name, tone, label, onPress, right }: { face?: ReactNode; name: string; tone: 'live' | 'last' | 'none'; label: string; onPress: () => void; right?: ReactNode }) {
+  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${label}`} onPress={onPress}
+      style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52 }}>
+      {face}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={{ color: color.text, ...type.body, fontWeight: '700' }}>{name}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: tone === 'live' ? toneColor.on : tone === 'last' ? toneColor.wait : toneColor.off }} />
+          <Text numberOfLines={1} style={{ flexShrink: 1, color: color.muted, ...type.label }}>{label}</Text></View>
+      </View>
+    </Pressable>
+    {right ?? <Icon name="chevron" size={16} color={color.muted} />}
+  </View>;
+}
+
+/** 메이트와 위치: who is where, and whether they can see me. Opened from the chip on the map. */
+export function LocationPanel(props: Parameters<typeof LocationCard>[0]) {
+  const game = useGame();
+  const mates = useMates();
+  if (!game.ready) return null;
+  const seen = mates.some(m => m.point);
+  return <>
+    {!mates.length ? <Card><P bold>아직 혼자예요</P><P soft>메이트를 초대하면 여행 중에 서로의 위치를 볼 수 있어요.</P>
+      {game.ready.trip.owner_id === game.me && <Btn tone="mint" icon="addUser" label="메이트 초대하기" onPress={() => game.open({ type: 'invite' }, 'full')} />}</Card>
+      : <Card>
+        {mates.map(m => <Mate key={m.id} face={<Face person={{ look: avatarOf(m.person).look, photo: m.person.photo }} size={44} />} name={m.name}
+          tone={m.tone} label={game.phase === 'ACTIVE' ? m.label : '여행이 시작되면 보여요'} onPress={() => game.open({ type: 'person', id: m.id }, 'half')}
+          right={m.point ? <Btn small tone="mint" icon="pin" label="위치 보기" onPress={() => { game.focus(m.point!, 16); game.open({ type: 'home' }, 'peek'); }} /> : undefined} />)}
+        {seen && <Btn small tone="plain" icon="users" label="지도에서 모두 보기" onPress={() => { game.focusAll(); game.open({ type: 'home' }, 'peek'); }} />}
+      </Card>}
+    <LocationCard {...props} />
+    <WhereCard />
+  </>;
+}
+
+/** My location on this trip: what happens to it now, why, and the one button that changes it. Consent, hiding and GPS behind one answer. */
 export function LocationCard({ sharing, setSharing, gpsOn, setGpsOn }: {
   sharing: boolean; setSharing: (on: boolean) => void; gpsOn: boolean; setGpsOn: (on: boolean) => void; partners: string[];
 }) {
@@ -130,64 +223,31 @@ export function LocationCard({ sharing, setSharing, gpsOn, setGpsOn }: {
   const ready = game.ready;
   if (!ready) return null;
   const me = ready.data.me;
-  // The server already folds hiding into `sharing`; consent without sharing during an ACTIVE trip means hidden.
-  const hidden = !!me?.hidden_until && !!me.consent && !sharing;
-  return <Card tone={game.phase === 'ACTIVE' && !sharing ? 'pink' : undefined}>
-    <P bold>내 위치</P>
-    {game.phase === 'PLANNING' && <P soft>계획 중에는 위치 없이 함께 준비해요. 여행이 시작되면 동의한 사람끼리만 위치가 보여요.</P>}
-    {(game.phase === 'COMPLETED' || game.phase === 'CANCELLED') && <P soft>끝난 여행이라 위치를 공유하지 않아요.</P>}
-    {game.phase === 'ACTIVE' && <>
-      <P soft>{sharing ? '이 여행의 메이트에게만 내 캐릭터가 실제 위치에 보여요. 다른 여행과 친구에게는 보이지 않아요.'
-        : hidden ? `잠시 숨기는 중이에요 (${new Date(me!.hidden_until!).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}까지).`
-        : '공유를 켜면 메이트들의 지도에서 내 캐릭터가 실제로 움직여요. 마지막 위치 1곳만 저장되고 끄면 바로 지워져요.'}</P>
-      <Row>
-        <Btn small tone={sharing ? 'plain' : 'pink'} icon="locate" label={sharing ? '위치 공유 끄기' : me?.consent ? '다시 공유하기' : '동의하고 공유 켜기'}
-          onPress={() => setSharing(!sharing)} />
-        {sharing && <Btn small tone="plain" icon="eyeOff" label="30분 숨기기" onPress={() => game.hide(30)} />}
-        {hidden && <Btn small tone="plain" label="숨기기 해제" onPress={() => game.hide(0)} />}
-      </Row>
-      <Sending />
-      {sharing && !gpsOn && <Btn small tone="mint" label="내 위치(GPS) 켜기" onPress={() => setGpsOn(true)} />}
-      {me?.consent && <Btn small tone={me.record_route ? 'mint' : 'plain'} icon="route"
+  const now = game.location;
+  const until = now.id === 'hidden' && me?.hidden_until ? new Date(me.hidden_until).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : '';
+  const active = game.phase === 'ACTIVE';
+  return <Card>
+    <View accessibilityLiveRegion="polite" style={{ gap: 4 }}>
+      <Text style={{ color: color.muted, ...type.label }}>내 위치</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: toneColor[now.tone] }} />
+        <Text style={{ flex: 1, color: color.text, ...type.title }}>{now.label}{until ? ` · ${until}까지` : ''}</Text></View>
+      <P soft>{now.reason}</P>
+    </View>
+    {now.fix && <Btn tone="pink" icon={now.fix.do === 'help' ? 'settings' : 'locate'} label={now.fix.label} onPress={() => game.fixLocation(now.fix!.do)} />}
+    {sharing && active && <Row>
+      <Btn grow small tone="plain" icon="eyeOff" label="30분 숨기기" onPress={() => game.hide(30)} />
+      <Btn grow small tone="plain" icon="close" label="위치 공유 끄기" onPress={() => setSharing(false)} /></Row>}
+    {(active || gpsOn) && <Fold title="위치 설정" hint="GPS, 이동 경로, 앱을 닫아도 공유">
+      <Btn small tone="plain" icon="locate" label={gpsOn ? '이 휴대폰의 GPS 끄기' : 'GPS 켜기'} onPress={() => setGpsOn(!gpsOn)} />
+      {active && me?.consent && <Btn small tone={me.record_route ? 'mint' : 'plain'} icon="route"
         label={me.record_route ? '이동 경로 기록 중 (끄기)' : '이동 경로도 기록하기'}
         onPress={() => void locationPrefs(ready.trip.id, { record_route: !me.record_route })
           .then(() => ready.query.refetch()).then(() => game.toast(me.record_route ? '경로 기록을 껐어요' : '이 여행 동안 내 이동 경로를 기록해요'))
           .catch(error => notify('바꾸지 못했어요', socialProblem(error)))} />}
-    </>}
-    <P soft>{gpsOn ? '내 지도에서 GPS를 따라 움직이는 중이에요.' : 'GPS를 켜면 내 지도에서 내 캐릭터가 실제 위치를 따라가요.'}</P>
-    <Btn small tone={gpsOn ? 'mint' : 'plain'} label={gpsOn ? 'GPS 끄기' : 'GPS 켜기'} onPress={() => setGpsOn(!gpsOn)} />
-    {game.phase === 'ACTIVE' && <BackgroundCard />}
+      {active && <BackgroundCard />}
+    </Fold>}
   </Card>;
-}
-
-/** Whether my position is going out right now, in one line. */
-function Sending() {
-  const { sharing, sending } = useGame();
-  return <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-    <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: sending ? color.primary : color.lineStrong }} />
-    <P bold>{sending ? '메이트에게 보내는 중' : sharing ? '공유는 켜졌지만 보내지 않는 중' : '공유 꺼짐'}</P>
-  </View>;
-}
-
-/** Every mate: live now, last seen when, or not sharing. The time is always said, so an old position never passes for a live one. */
-function Mates() {
-  const game = useGame();
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 10_000); return () => clearInterval(timer); }, []);
-  const data = game.ready!.data;
-  return <>{data.members.filter(m => m.user_id !== game.me).map(m => {
-    const heard = game.partners.includes(m.user_id) ? game.heardAt(m.user_id) : null;
-    const spot = game.spots.find(s => s.user_id === m.user_id);
-    const actor = game.stage.get(m.user_id);
-    const point = heard ? actor?.target ?? actor?.point : spot ? [spot.lng, spot.lat] as [number, number] : null;
-    const seconds = heard ? Math.max(0, Math.round((now - heard) / 1000)) : 0;
-    return <Row key={m.user_id}>
-      <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: heard ? color.primary : color.lineStrong }} />
-      <P soft>{member(data, m.user_id)} · {heard ? `실시간 (${seconds < 5 ? '방금' : seconds < 60 ? seconds + '초 전' : Math.floor(seconds / 60) + '분 전'})`
-        : spot ? `마지막 위치 · ${ago(spot.at, now)}` : game.where === 'together' ? '같이 있어요' : '위치를 공유하지 않아요'}</P>
-      {point && <Btn small tone="plain" icon="locate" label="위치 보기" onPress={() => game.focus(point, 15)} />}
-    </Row>;
-  })}</>;
 }
 
 /** Owner: invite friends, make a trip code (link and QR) with expiry and use limit, or disable it. */
@@ -205,7 +265,8 @@ export function InviteCard({ lead }: { lead?: boolean }) {
   const [approval, setApproval] = useState(true);
   const [busy, setBusy] = useState(false);
   const [legacy, setLegacy] = useState('');
-  if (!ready || !owner) return null;
+  if (!ready) return null;
+  if (!owner) return <P soft>메이트 초대는 여행을 만든 사람이 할 수 있어요.</P>;
   const { trip, data } = ready;
   const closed = game.phase === 'COMPLETED' || game.phase === 'CANCELLED';
   const candidates = (friends.data ?? []).filter(f => !data.members.some(m => m.user_id === f.card.user_id));
@@ -214,7 +275,7 @@ export function InviteCard({ lead }: { lead?: boolean }) {
     try {
       const { invited } = await social.invite(trip.id, picked);
       setPicked([]);
-      notify('초대를 보냈어요', `${invited}명에게 알림이 갔어요. 수락하면 바로 지도에 나타나요.`);
+      game.toast(`${invited}명에게 초대를 보냈어요. 수락하면 지도에 나타나요`);
     } catch (error) { notify('초대하지 못했어요', socialProblem(error)); }
     finally { setBusy(false); }
   }
@@ -257,11 +318,7 @@ export function InviteCard({ lead }: { lead?: boolean }) {
       {code.data && !made && <View ref={anchor('sheet:invite')} collapsable={false}><P soft>사용 중인 코드: {code.data.prefix}-****** · {code.data.uses}/{code.data.max_uses}회 사용 ·
         {' '}{new Date(code.data.expires_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 만료
         {'\n'}보안을 위해 코드 원문은 만들 때만 보여요. 다시 보내려면 새로 만들어 주세요.</P></View>}
-      <Row>
-        {[24, 72, 168].map(h => <Chip key={h} label={h === 168 ? '7일' : h / 24 + '일'} active={hours === h} onPress={() => setHours(h)} />)}
-        <Chip label={approval ? '승인 후 참여' : '바로 참여'} active={!approval} icon={approval ? 'hold' : 'check'} onPress={() => setApproval(!approval)} />
-      </Row>
-      <View ref={anchor('sheet:invite-code')} collapsable={false}><Btn small tone="butter" icon="qr" label={made || code.data ? '새 코드 만들기 (이전 코드 중지)' : '초대 코드 만들기'} disabled={busy} onPress={() => void make()} /></View>
+      <View ref={anchor('sheet:invite-code')} collapsable={false}><Btn tone={made || code.data ? 'plain' : 'butter'} icon="qr" label={made || code.data ? '새 코드 만들기 (이전 코드 중지)' : '초대 코드 만들기'} disabled={busy} onPress={() => void make()} /></View>
       {!!(made || legacy) && <View ref={anchor('sheet:invite')} collapsable={false} style={{ gap: spacing.sm }}>
         {made ? <CodeCard code={made} link={link} hint={`${hours === 168 ? 7 : hours / 24}일 동안 최대 10명 · ${approval ? '내가 승인해야 들어와요' : '열면 바로 들어와요'}`} />
           : <Text selectable style={{ color: g.ink, fontSize: 14, fontWeight: '700' }}>{link}</Text>}
@@ -270,6 +327,12 @@ export function InviteCard({ lead }: { lead?: boolean }) {
           {!!made && <Btn small tone="plain" icon="copy" label="코드 복사" onPress={() => void copy(made, '초대 코드를 복사했어요')} />}
         </Row>
       </View>}
+      <Fold title="코드 설정" hint={`${hours === 168 ? 7 : hours / 24}일 동안 · ${approval ? '승인 후 참여' : '바로 참여'}`}>
+      <Row>
+        {[24, 72, 168].map(h => <Chip key={h} label={h === 168 ? '7일' : h / 24 + '일'} active={hours === h} onPress={() => setHours(h)} />)}
+        <Chip label={approval ? '승인 후 참여' : '바로 참여'} active={!approval} icon={approval ? 'hold' : 'check'} onPress={() => setApproval(!approval)} />
+      </Row>
+      </Fold>
       {(code.data || made) && <Btn small tone="plain" icon="close" label="초대 코드 중지" disabled={busy}
         onPress={() => void tripCodes.disable(trip.id).then(() => { setMade(null); void code.refetch(); game.toast('초대 코드를 껐어요'); })
           .catch(error => notify('끄지 못했어요', socialProblem(error)))} />}
@@ -332,7 +395,6 @@ export function WhereCard() {
         onPress={() => game.chooseWhere('apart')} />
     </Row>
     <P soft>{status}</P>
-    <Mates />
   </Card>;
 }
 

@@ -4,7 +4,6 @@ import { useLocalSearchParams } from 'expo-router';
 import { useJoinRequests } from '@/features/trips/joins';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Linking, Platform, View } from 'react-native';
-import { Text } from '@/components/Text';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { level } from '@/features/gamification/rules';
@@ -12,7 +11,7 @@ import { pendingInvite } from '@/features/trips/invite';
 import { useAdventure, type Ready } from '@/features/trips/useAdventure';
 import { useUser } from '@/features/auth/user';
 import { read, remember } from '@/services/offline';
-import { color, radius, shadow, type } from '@/theme/tokens';
+import { color } from '@/theme/tokens';
 import { member, type Quest } from '@/types/adventure';
 import { avatarOf } from './characters';
 import { backgroundUntil, type BackgroundState } from './background-policy';
@@ -25,22 +24,26 @@ import { GameContext, rootOf, tabAlias, tabSnap as snapFor, tabs, useReward, use
 import { confirmAction, notify } from '@/lib/dialog';
 import { ago, clearLocation, isFresh, storeLocation, useMemberLocations, type Spot } from './locations';
 import { iga } from '@/lib/korean';
-import { gpsMessage, useGps, useLiveShare } from './live';
+import { useGps, useLiveShare } from './live';
 import type { MapPlace } from './map-types';
 import { measure, metres, type LngLat } from './motion';
 import { cityCentre, lookupPoint, searchPlaces, walkingRoute } from './network';
 import { categories, savedMatch, type Picked } from './places';
 import { knownCity } from './cities';
-import { AddedPopup, GuidePopup, NotSending, PickBar, StayReminder, type Added } from './GuidePopup';
-import { guideFor, guideKey, type GuideStep } from './guide';
+import { PickBar } from './GuidePopup';
+import { openNights } from './guide';
+import { LocationChip } from './LocationChip';
+import { myLocation } from './location-state';
+import { laterKey, nextStep, prepare, preparing, type PrepId } from './prepare';
+import { Toast } from './Toast';
 import { stayQuest as stayQuestOf } from './required';
 import { locationPermission } from '@/services/geo';
 import { useBack } from '@/lib/useBack';
 import { Coach } from './Coach';
 import { useConnection } from '@/stores/connection';
 import { anchor } from '@/features/tutorial/anchors';
-import { END, begin, dueGuide, reviewing, settle, type Run } from '@/features/tutorial/engine';
-import { basics, guideOf, guides, type Facts } from '@/features/tutorial/guides';
+import { END, begin, dueGuide, settle, type Run } from '@/features/tutorial/engine';
+import { guideOf, guides, type Facts } from '@/features/tutorial/guides';
 import { closeGuide, openGuide, useTutorialBook, useTutorialStore } from '@/features/tutorial/store';
 import { Panels, SheetHeader } from './panels/Panels';
 import { distanceLabel, isOpen, needOf, phaseOf, planLine, questArt, typeOf, verified } from './quests';
@@ -52,8 +55,7 @@ import { useTripNotices } from './useTripNotices';
 import { worldStyle, worldTime } from './style';
 import { PEEK, Sheet, type Snap } from './ui';
 import WorldMap from './WorldMap';
-import { EVENING, hourIn } from './stays';
-import { QuestTracker } from './QuestTracker';
+import { EVENING, hourIn, nightsOf } from './stays';
 import { ProposalBanner } from './panels/ProposalBanner';
 import { answerProposal, propose as sendProposal, questProblem, useProposals, useStays } from './quest-api';
 import { discover, markerOf, rowsOf, speedOf, todayProgress, trackerOrder, type Heard } from './quest-flow';
@@ -70,6 +72,11 @@ const lines = ['배고파… 뭐 먹으러 갈까?', '여기서 사진 하나 �
   '오늘 걸음 수 엄청나겠다', '다음은 카페 가자', '기념품 하나만 사자!'];
 /** What two characters do when their people meet, by how I labelled the other person. */
 const meeting = { lover: 'love', friend: 'celebrate', family: 'jump', other: 'jump' } as const;
+
+/** What quest_create needs to make a deleted quest again. */
+const remake = (q: Quest, shared: boolean) => ({ name: q.name, description: q.description ?? '', kind: q.kind, priority: q.priority, reward: q.reward, saved_id: q.saved_id,
+  day: q.due, menu: q.menu ?? null, activity: q.activity ?? null, category: q.category ?? 'free', budget: q.budget ?? null, budget_currency: q.budget_currency ?? null,
+  ...(shared ? { target: q.audience ?? 'all', assignees: q.audience === 'members' ? q.assignees ?? [] : [], proof: q.proof ?? 'auto', together: !!q.together } : {}) });
 
 export default function World() {
   const me = useUser();
@@ -388,7 +395,7 @@ export default function World() {
     const hidden = data?.members.filter(m => m.user_id !== myId && !partnersRef.current.includes(m.user_id)) ?? [];
     const names = hidden.map(m => member(data!, m.user_id)).join(', ');
     if (trip && metres(point, home) > 30000) toast(`지금은 ${trip.city}에서 멀리 있어요. 캐릭터를 현재 위치로 옮겼어요.`);
-    else if (hidden.length && togetherRef.current) toast(`${names}도 옆에서 같이 걸어요. 따로 있으면 ‘따로 있어요’를 눌러 주세요`);
+    else if (hidden.length && togetherRef.current) toast(`${names}도 옆에서 같이 걸어요`, { label: '따로 있어요', run: () => chooseWhere('apart') });
     else if (hidden.length) toast(`${names}의 실제 위치는 몰라요. ${names}도 위치 공유를 켜면 지도에서 움직여요`);
   });
   const gpsOn = gps.on;
@@ -508,12 +515,9 @@ export default function World() {
       setWhere('apart');
       placePartners(gpsOn);
       if (sharing && gpsOn) { toast(`${iga(who)} 따로 있어요. 서로의 위치를 공유하는 중이에요`); return; }
-      toast(`${iga(who)} 서로 위치를 보자고 해요. 여행 탭에서 위치 공유를 켤 수 있어요`);
+      toast(`${iga(who)} 서로 위치를 보자고 해요`, { label: '공유 켜기', run: () => setSharing(true) });
     };
   });
-
-  const precise = gps.state === 'on' && (gps.fix?.accuracy ?? 0) <= 100;
-  const gpsNotice = precise ? '' : gpsMessage(gps.state, gps.fix);
 
   useTripNotices(data, trip, me, stage);
 
@@ -606,23 +610,13 @@ export default function World() {
     setSnap(size);
   }, [params.place]);
   const resize = useCallback((size: Snap) => { setLinkSeen(params.place); setSnap(size); }, [params.place]);
-  // ---- The guide of a new trip (guide.ts) and choosing places on the map.
-  const stepKey = me && trip ? guideKey(me, trip.id) : '';
-  const [steps, setSteps] = useState<Record<string, GuideStep>>({});
-  const step = stepKey ? steps[stepKey] ?? read<GuideStep>(stepKey) : undefined;
-  const setStep = (next: GuideStep) => {
-    if (!stepKey) return;
-    remember(stepKey, next);
-    setSteps(prev => ({ ...prev, [stepKey]: next }));
-  };
-  // `choice` is what was asked for on this trip; a first quest that was being placed when the app closed carries on.
+  // ---- Choosing places on the map.
+  const tripKey = me && trip ? me + '-' + trip.id : '';
   const [choice, setChoice] = useState<{ key: string; kind: 'stay' | 'quest' | null } | null>(null);
-  const picking = !stepKey || !data ? null : choice?.key === stepKey ? choice.kind
-    : step === 'pick' && !data.quests.length ? 'quest' as const : null;
-  const [added, setAdded] = useState<Added | null>(null);
+  const picking = tripKey && data && choice?.key === tripKey ? choice.kind : null;
   const startPick = (kind: 'stay' | 'quest', search?: boolean) => {
     setFollow(false);
-    setChoice({ key: stepKey, kind });
+    setChoice({ key: tripKey, kind });
     setTabState('map');
     setLinkSeen(params.place);
     setPanel(search ? { type: 'search' } : { type: 'home' });
@@ -630,8 +624,7 @@ export default function World() {
     if (search && results.length) setResults([]);
   };
   const stopPick = () => {
-    setChoice({ key: stepKey, kind: null });
-    if (step === 'pick') setStep('done');
+    setChoice({ key: tripKey, kind: null });
     setResults([]);
   };
   const setTab = useCallback((next: Tab) => {
@@ -651,7 +644,7 @@ export default function World() {
     if (wanted) setTab(wanted); // eslint-disable-line react-hooks/set-state-in-effect
   }, [params.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ---- The tutorial (features/tutorial): on this trip it asks its own questions, so the new-trip guide above stays quiet.
+  // ---- The tutorial (features/tutorial): while it runs, the card at the bottom follows its steps.
   const book = useTutorialBook(me);
   const lesson = guideOf(book.active);
   const lessonRun = lesson ? book.runs[lesson.id] : undefined;
@@ -663,6 +656,35 @@ export default function World() {
   const stumbled = useCallback(() => setStumbledAt(Date.now()), []);
   const offline = useConnection(s => s.offline);
 
+  // ---- Getting ready (prepare.ts): what is missing follows from the trip itself; putting a step off is mine alone.
+  const [laters, setLaters] = useState<Record<string, string[]>>({});
+  const later = tripKey ? laters[tripKey] ?? read<string[]>(laterKey(me, trip!.id)) ?? [] : [];
+  const postpone = (id: PrepId) => {
+    if (!tripKey || later.includes(id)) return;
+    const next = [...later, id];
+    remember(laterKey(me, trip!.id), next);
+    setLaters(prev => ({ ...prev, [tripKey]: next }));
+  };
+  const nights = trip && stays.data ? nightsOf(trip.start_date, trip.end_date) : 0;
+  const prep = trip && data && stays.isFetched ? prepare({ nights, staysKept: (data.schema ?? 0) >= 4 && stays.isSuccess, stays: (stays.data ?? []).length,
+    open: openNights(trip.start_date, trip.end_date, stays.data ?? []).length, places: data.places.filter(p => !stayIds.has(p.id)).length,
+    quests: data.quests.length, owner: trip.owner_id === me, mates: data.members.length - 1, solo: trip.relation === 'solo' || !!run?.solo }, later) : [];
+  const lessonPrep = run && prep.find(p => !p.done && (p.id === run.step || p.id === 'place' && run.step === 'go'));
+  const prepNow = teaching ? lessonPrep ?? null : preparing(phase, prep, data?.quests.length ?? 0) ? nextStep(prep) : null;
+  // The last thing falls into place in front of us: say so once.
+  const allSet = prep.length > 0 && prep.every(p => p.done);
+  const wasSet = useRef<{ trip: string; set: boolean } | null>(null);
+  useEffect(() => {
+    if (!prep.length || !trip) return;
+    if (wasSet.current?.trip === trip.id && !wasSet.current.set && allSet && phase === 'PLANNING' && !teaching) {
+      toast('여행 준비가 끝났어요! 이제 출발만 하면 돼요');
+      stage.perform(stage.frame().actors.map(a => a.id), 'celebrate', 1600);
+    }
+    wasSet.current = { trip: trip.id, set: allSet };
+  }, [allSet, prep.length, trip, phase, teaching, stage, toast]);
+  const location = myLocation({ phase, mates: (data?.members.length ?? 1) - 1, sharing, hidden: !!data?.me?.hidden_until && !!data.me.consent && !sharing,
+    gps: gps.state, offline, accuracy: gps.fix?.accuracy ?? null });
+
   // Owner: someone asked to join. Checked often while I have no partner yet.
   const owner = !!trip && trip.owner_id === me;
   const requests = useJoinRequests(trip?.id, owner, (data?.members.length ?? 0) < 2);
@@ -673,10 +695,12 @@ export default function World() {
     const fresh = asked.current ? requests.data!.filter(r => !asked.current!.includes(r.user_id)) : [];
     asked.current = now;
     if (!fresh.length) return;
-    toast(`${fresh[0]!.name || fresh[0]!.email || '누군가'}님이 여행 참여를 요청했어요. 여행 일정 탭에서 승인해 주세요`);
+    toast(`${fresh[0]!.name || fresh[0]!.email || '누군가'}님이 여행 참여를 요청했어요`, { label: '확인하기', run: () => open({ type: 'invite' }, 'full') });
     buzz();
   }, [requests.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const dataRef = useRef(data);
+  useEffect(() => { dataRef.current = data; }, [data]);
   const ready: Ready | null = trip && data ? { ...state, trip, data } : null;
   const myPoint = (): LngLat => gps.fix && gps.state === 'on' ? [gps.fix.longitude, gps.fix.latitude]
     : stage.get(myId)?.point ?? home;
@@ -691,25 +715,50 @@ export default function World() {
     state, ready, me, stage, center, tab, goal, live: gpsOn,
     where, chooseWhere, sharing, setSharing, hide, phase, background, setBackground, setSaver, partners: live.partners, spots: watching ? spots.data ?? [] : [], heardAt: live.heardAt, sending, stayQuest: required,
     open, setTab, focus: focusOn, toast, results,
-    picking, startPick, stopPick, guiding: run ? run.step === 'stay' && !!lesson && !reviewing(lesson, run) : (step === 'stay' || step === 'first') && !data?.quests.length,
-    stumbled,
+    picking, startPick, stopPick, stumbled, teaching, location,
+    fixLocation(what) {
+      if (what === 'share') { if (data?.me?.consent) { startGpsRef.current(); void applySharing({ consent: true, hide_minutes: 0 }, true); } else shareMine(); }
+      else if (what === 'unhide') { startGpsRef.current(); hide(0); }
+      else if (what === 'help') setHelpClosed(false);
+      else startGps();
+    },
+    prep, prepNow, postpone,
+    prepare(id) {
+      const none = !(stays.data ?? []).length;
+      if (id === 'invite') open({ type: 'invite' }, 'full');
+      else if (id === 'stay' && !none) open({ type: 'stay' }, 'full');
+      else startPick(id === 'stay' ? 'stay' : 'quest');
+    },
     stayAdded(point) {
-      setChoice({ key: stepKey, kind: null });
+      setChoice({ key: tripKey, kind: null });
       setResults([]);
-      setStep('first');
+      setTabState('map');
       open({ type: 'home' }, 'peek');
       if (point) focusOn(point);
     },
     questAdded(id, name) {
-      setChoice({ key: stepKey, kind: null });
-      if (step && step !== 'done') setStep('done');
+      setChoice({ key: tripKey, kind: null });
       setResults([]);
       if (!order.some(r => r.quest.id === trackChoice)) setTrackChoice(id);
       setTabState('map');
       open({ type: 'home' }, 'peek');
       // The tutorial goes on by itself once the quest is saved.
-      if (!teaching) setAdded({ id, name });
+      if (!teaching) toast(`퀘스트를 만들었어요 · ${name}`, { label: '하나 더', run: () => startPick('quest') });
       buzz();
+    },
+    async removeQuest(quest) {
+      const remove = async () => {
+        if (!await state.act('quest_delete', { id: quest.id, revision: quest.revision })) return;
+        if (goalRef.current?.quest === quest.id) { setGoal(null); stage.guide(null); }
+        if (shownPanel.type === 'quest' || shownPanel.type === 'quest-edit') open(rootOf[tab], snapFor[tab]);
+        // A quest nobody has begun can simply be made again: undo instead of a question beforehand.
+        toast('퀘스트를 지웠어요', begun ? undefined : { label: '되돌리기', run: () => void state.act('quest_create', remake(quest, (data?.schema ?? 0) >= 4)).then(back => {
+          if (back) toast('퀘스트를 되돌렸어요');
+        }) });
+      };
+      const begun = !(quest.status === 'NOT_STARTED' || quest.status === 'SKIPPED') || !!quest.done_by?.length || !!data?.experiences.some(e => e.quest_id === quest.id);
+      if (begun) confirmAction('퀘스트를 삭제할까요?', `${quest.name} · 진행한 내용이 있어서 되돌릴 수 없어요.`, () => void remove(), '삭제');
+      else await remove();
     },
     back() {
       const at = shownPanel;
@@ -878,8 +927,12 @@ export default function World() {
       const result = await state.act('quest_status', { id: quest.id, revision: quest.revision, status });
       if (!result) return;
       if (goalRef.current?.quest === quest.id && status !== 'IN_PROGRESS') { setGoal(null); stage.guide(null); }
-      toast(status === 'SKIPPED' ? '보류했어요. 언제든 다시 꺼낼 수 있어요' : status === 'NOT_STARTED'
-        ? (quest.status === 'COMPLETED' ? '완료를 취소했어요' : '방문 예정으로 돌려놨어요') : '이동 중으로 바꿨어요');
+      const undo = quest.status === 'COMPLETED' ? undefined : { label: '되돌리기', run: () => {
+        const now = dataRef.current?.quests.find(q => q.id === quest.id);
+        if (now) void state.act('quest_status', { id: now.id, revision: now.revision, status: quest.status });
+      } };
+      toast(status === 'SKIPPED' ? '보류했어요' : status === 'NOT_STARTED'
+        ? (quest.status === 'COMPLETED' ? '완료를 취소했어요' : '방문 예정으로 돌려놨어요') : '이동 중으로 바꿨어요', undo);
     },
     clearGoal() { setGoal(null); stage.guide(null); stage.stop(); },
     tracked, pinned, interacting, seen,
@@ -889,7 +942,7 @@ export default function World() {
       remember(pinKey, id ?? undefined);
       setPins(prev => ({ ...prev, [pinKey]: id }));
       if (id) setTrackChoice(id);
-      toast(id ? '이 퀘스트를 고정했어요. 지도 위에서 계속 보여요' : '고정을 풀었어요');
+      toast(id ? '이 퀘스트를 고정했어요. 지도에서 계속 먼저 보여요' : '고정을 풀었어요');
     },
     track(id, still) {
       setTrackChoice(id);
@@ -977,13 +1030,6 @@ export default function World() {
       accent: profile.data?.look?.accent ?? '#7FB3D5', me: true, live: false }];
   const root = shownPanel.type === rootOf[tab].type;
   const onMap = tab === 'map' && root;
-  // One popup at a time, and only over the plain map: never over a sheet, a reward or the choosing bar.
-  const asking = ready && !teaching && stays.isFetched && onMap && !picking && !added && !reward
-    ? guideFor(step, { stays: (stays.data ?? []).length, quests: ready.data.quests.length }) : null;
-  const openCount = required ? required.nights - required.settled : 0;
-  // Sharing without GPS sends nothing: that is said on the map, not left for my mates to wonder about.
-  const silent = !!ready && !teaching && sharing && !gpsWorking && onMap && snap === 'peek' && !picking && !asking && !added
-    && !(proposals.data ?? []).some(p => p.status === 'pending' && p.to_user === me);
   // The tutorial's picture of the app (guides.ts): plain values, so the same rules hold after a restart, a lost connection
   // or a mate's change arriving live.
   const lessonStep = lesson?.steps.find(s => s.id === run?.step);
@@ -1002,13 +1048,12 @@ export default function World() {
   const setRun = (next: Run) => {
     if (!lesson) return;
     setPractised(false);
+    if (next.solo) postpone('invite');
     openGuide(me, lesson.id, next);
   };
   const endLesson = (status: 'paused' | 'done') => {
     if (!run) return;
     closeGuide(me, status, status === 'done' || run.reached === END);
-    // Its questions were asked (or waved away) here: the new-trip guide does not ask them again.
-    if (step && step !== 'done') setStep('done');
     if (picking) stopPick();
     if (status === 'done') setTab('map');
     else toast('설정의 ‘앱 사용법 이어서 보기’에서 언제든 다시 볼 수 있어요');
@@ -1024,17 +1069,14 @@ export default function World() {
   }, [settled, run, lesson, lessonStep, me, toast]);
   // A guide for this very moment, only if none was on screen since the app opened and nothing else is asking.
   const freshStart = useTutorialStore(s => s.fresh);
-  const due = facts && trip && freshStart && !asking && !added && !reward && !gpsWorking ? dueGuide(guides, book, facts) : null;
+  const due = facts && trip && freshStart && !prepNow && !picking && !reward && !gpsWorking ? dueGuide(guides, book, facts) : null;
   useEffect(() => { if (due && trip) openGuide(me, due.id, begin(due, trip.id)); }, [due, trip, me]);
-  const stayButton = run?.step === 'stay' && lesson?.id === basics.id && onMap && snap === 'peek' && !picking;
   const draft = shownPanel.type === 'place' && shownPanel.picked && !shownPanel.saved
     ? { lat: shownPanel.picked.lat, lng: shownPanel.picked.lng, stay: false }
     : shownPanel.type === 'stay' && shownPanel.picked ? { lat: shownPanel.picked.lat, lng: shownPanel.picked.lng, stay: true }
       : shownPanel.type === 'quest-quick' && shownPanel.picked ? { lat: shownPanel.picked.lat, lng: shownPanel.picked.lng, stay: false } : null;
   const draftLat = draft?.lat, draftLng = draft?.lng, draftStay = draft?.stay;
   const draftMark = useMemo(() => draftLat == null || draftLng == null ? null : { lat: draftLat, lng: draftLng, stay: !!draftStay }, [draftLat, draftLng, draftStay]);
-  // Closing a question (×, outside, back) is an answer too: it is not asked again, the map keeps small buttons for both.
-  const closeAsking = () => setStep('done');
   /** A place tapped on the map or found by searching: the 묵을곳 being chosen, else the place's own sheet. */
   const choose = (picked: Picked & { address?: string }) => {
     setTabState('map');
@@ -1043,14 +1085,13 @@ export default function World() {
     if (picking === 'stay') { open(existing ? { type: 'stay', saved: existing.id } : { type: 'stay', picked }); return; }
     open(existing ? { type: 'place', saved: existing.id } : { type: 'place', picked });
   };
-  useBack(!!asking || !!added || !!picking || !root, () => {
-    if (added) setAdded(null);
-    else if (asking) closeAsking();
-    else if (!root) game.back();
+  useBack(!!picking || !root, () => {
+    if (!root) game.back();
     else stopPick();
   });
   const tabBar = TAB_HEIGHT + insets.bottom;
-  const topBar = insets.top + 108;
+  const topBar = insets.top + 60;
+  const invited = (proposals.data ?? []).some(p => p.status === 'pending' && p.to_user === me);
 
   return (
     <GameContext.Provider value={game}>
@@ -1079,26 +1120,21 @@ export default function World() {
             }).catch(() => {});
           }}
           onInteract={moving => { if (moving) touched.current ??= 'hand'; setInteracting(moving); }}
-          edge={tab === 'map' && snap === 'peek' && !picking && trackedPoint && trackedRow ? { point: trackedPoint, label: trackedRow.quest.name.slice(0, 14),
-            inset: { top: topBar + 216, right: 24, left: 24, bottom: tabBar + PEEK + 24
-              + ((proposals.data ?? []).some(p => p.status === 'pending' && p.to_user === me) ? 150 : 0) } } : null} />
+          edge={tab === 'map' && snap === 'peek' && !picking && trackedPoint && trackedRow ? { point: trackedPoint, label: trackedRow.quest.name.length > 9 ? trackedRow.quest.name.slice(0, 8) + '…' : trackedRow.quest.name,
+            inset: { top: topBar + 64, right: 76, left: 24, bottom: tabBar + PEEK + 24 + (invited ? 150 : 0) } } : null} />
 
         <TopBar top={insets.top} trip={trip} heroes={heroes} level={data ? level(data.xp) : null} unread={profile.data?.unread ?? 0}
-          tracker={ready && tab === 'map' && snap !== 'full' && !picking ? <QuestTracker nearby={nearby} teaching={teaching} /> : undefined} />
+          below={ready && shownSnap === 'peek' && !picking ? <LocationChip /> : undefined} />
         {snap === 'peek' && <MapControls bottom={tabBar + PEEK + 12} follow={follow} gps={gps.state} accuracy={gps.fix?.accuracy ?? null}
-          onFollow={() => {
-            const next = !follow;
-            setFollow(next);
-            const leader = stage.frame().leader;
-            if (next && leader) focusOn(leader);
-          }}
-          onGps={() => switchGps(!gpsOn)} onAll={(data?.members.length ?? 0) > 1 ? () => game.focusAll() : undefined} />}
-        <SimControls stage={stage} top={topBar + 4} />
+          onSearch={() => { setResults([]); open({ type: 'search' }, 'half'); }}
+          onGps={() => {
+            if (!gpsWorking) { switchGps(true); return; }
+            // Already on: bring me back to the middle and keep me there while I walk.
+            setFollow(true);
+            focusOn(myPoint(), 17);
+          }} />}
+        <SimControls stage={stage} top={topBar + 56} />
         {ready && snap === 'peek' && !picking && !teaching && <ProposalBanner bottom={tabBar + PEEK + 12} />}
-        {stayButton && <StayReminder nights={openCount} none={!(stays.data ?? []).length} bottom={tabBar + PEEK + 12} />}
-        {silent && <NotSending bottom={tabBar + PEEK + 12} onPress={startGps} />}
-        <Toast top={topBar + 52} extra={gpsOn ? gpsNotice : ''} />
-
         {picking && root ? <PickBar kind={picking} bottom={tabBar} /> : <Sheet snap={shownSnap} onSnap={resize} bottom={tabBar} top={insets.top + 8} page={shownPanel}
           header={<SheetHeader panel={shownPanel} nearby={nearby} />}>
           <Panels panel={shownPanel} sharing={sharing} setSharing={setSharing} gpsOn={gpsOn} setGpsOn={switchGps}
@@ -1106,18 +1142,8 @@ export default function World() {
         </Sheet>}
         <TabBar tab={tab} onTab={setTab} bottom={insets.bottom}
           badge={data ? data.quests.filter(q => q.status === 'NOT_STARTED' || q.status === 'IN_PROGRESS').length + (required && !required.done ? 1 : 0) : 0} />
-        {asking === 'stay' && <GuidePopup key="stay" bottom={insets.bottom} title="이번 여행은 어디에서 묵을까요?"
-          body="1박 이상 여행의 필수 퀘스트예요. 여행을 마치고 돌아올 우리의 묵을곳을 정해 봐요." onClose={closeAsking} actions={[
-            { label: '지도에서 선택하기', icon: 'map', run: () => startPick('stay') },
-            { label: '장소 검색하기', icon: 'search', tone: 'mint', run: () => startPick('stay', true) },
-            { label: '나중에 정하기', run: () => setStep('first') },
-          ]} />}
-        {asking === 'first' && <GuidePopup key="first" mood="jump" bottom={insets.bottom} title="이제 어디로 떠나볼까요?"
-          body="지도에서 가고 싶은 장소를 선택해 첫 퀘스트를 만들어보세요!" onClose={closeAsking} actions={[
-            { label: '첫 퀘스트 만들기', icon: 'plus', run: () => { setStep('pick'); startPick('quest'); } },
-            { label: '지도 둘러보기', icon: 'map', run: closeAsking },
-          ]} />}
-        {added && onMap && <AddedPopup added={added} bottom={insets.bottom} onClose={() => setAdded(null)} />}
+        <Toast place={shownPanel.type + shownSnap} bottom={tabBar + (shownSnap === 'peek' && !(picking && root) ? PEEK : 0)} sheet={shownSnap !== 'peek'}
+          top={shownSnap === 'peek' && (invited || !!picking || teaching) ? topBar + 60 : null} />
         {lesson && run && facts && settled === run && !reward && !locationProblem && <Coach guide={lesson} run={run} facts={facts} top={insets.top}
           bottom={insets.bottom} tabBar={tabBar} offline={offline} failedAt={Math.max(state.failedAt, stumbledAt)} onRun={setRun}
           onPractised={() => setPractised(true)} onClose={endLesson} />}
@@ -1125,24 +1151,5 @@ export default function World() {
         {locationProblem && <LocationHelp problem={locationProblem} onRetry={startGps} onClose={() => setHelpClosed(true)} />}
       </View>
     </GameContext.Provider>
-  );
-}
-
-function Toast({ top, extra }: { top: number; extra: string }) {
-  const { message, at, clear } = useToast();
-  useEffect(() => {
-    if (!message) return;
-    const timer = setTimeout(clear, 3200);
-    return () => clearTimeout(timer);
-  }, [message, at, clear]);
-  const text = message || extra;
-  if (!text) return null;
-  return (
-    <View pointerEvents="none" style={{ position: 'absolute', top, left: 16, right: 16, alignItems: 'center' }}>
-      <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ backgroundColor: 'rgba(37,51,46,0.94)',
-        color: '#FFFFFF', ...type.label, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.md, overflow: 'hidden',
-        maxWidth: 520, textAlign: 'center', ...shadow.float }}>
-        {text}</Text>
-    </View>
   );
 }

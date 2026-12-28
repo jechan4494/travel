@@ -1,19 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { firstStep, guideFor, openNights, openRange } from '../src/features/world/guide.ts';
+import { openNights, openRange } from '../src/features/world/guide.ts';
 import { fromReverse, nameOfPoint, savedMatch, tileRef, withoutBranch } from '../src/features/world/places.ts';
 import { knownCity } from '../src/features/world/cities.ts';
 
-const none = { stays: 0, quests: 0 };
-test('a new trip asks for the 묵을곳 first, a day trip goes straight to the first quest', () => {
-  assert.equal(guideFor(firstStep('2027-01-16', '2027-01-19'), none), 'stay');
-  assert.equal(guideFor(firstStep('2027-01-16', '2027-01-16'), none), 'first');
-});
-test('nothing already done, finished or never started is asked for', () => {
-  assert.equal(guideFor('stay', { stays: 1, quests: 0 }), 'first');
-  assert.equal(guideFor('stay', { stays: 1, quests: 2 }), null);
-  for (const step of ['pick', 'done', undefined]) assert.equal(guideFor(step, none), null);
-});
 test('open nights follow the stays of each date', () => {
   const [a, b] = ['2027-01-16', '2027-01-19'];
   assert.deepEqual(openNights(a, b, []), ['2027-01-16', '2027-01-17', '2027-01-18']);

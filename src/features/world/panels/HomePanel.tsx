@@ -15,9 +15,9 @@ import { straight, type LngLat } from '../motion';
 import { distanceLabel, journey, phaseOf, phases, planLine } from '../quests';
 import { scene } from '../sprite-assets';
 import { QuestThumb } from './QuestThumb';
-import { Btn, Card, P, Pill, Row, Section } from '../ui';
-import { NextStep } from './Panels';
-import { JoinRequests, WhereCard } from './PartyPanel';
+import { Btn, Card, Item, P, Pill, Row, Section } from '../ui';
+import { NextStep } from './NextStep';
+import { JoinRequests, PrepList } from './PartyPanel';
 import { WishNews, wishesOf } from './WishPanel';
 import { useMyRequests } from '@/features/trips/joins';
 
@@ -74,13 +74,7 @@ export function HomePanel() {
   return <>
     <JoinRequests />
     <WishNews />
-    <WhereCard />
-    <Row style={{ flexWrap: 'nowrap' }}>
-      <Pill label={game.live ? '실제 여행 모드' : '여행 계획 모드'} tone={game.live ? 'secondary' : 'accent'}
-        icon={game.live ? 'locate' : 'route'} />
-      <Text style={{ flex: 1, color: color.muted, ...type.caption }}>
-        {game.live ? '내 위치로 거리와 도착을 확인해요' : '오른쪽 위치 버튼을 켜면 실제 위치로 움직여요'}</Text>
-    </Row>
+    {game.prepNow && <PrepList />}
 
     {goal && <Card tone="pink">
       <Row style={{ flexWrap: 'nowrap' }}>
@@ -122,13 +116,8 @@ export function HomePanel() {
         <P>{state.queue.length}건이 연결을 기다리고 있어요. 다시 연결되면 한 번만 반영돼요.</P></Row>
     </Card>}
 
-    <Row>
-      <Btn small tone="lilac" icon="heart" label={`가고 싶은 곳 ${wishesOf(data.places).length}`}
-        onPress={() => game.open({ type: 'wishes' }, 'full')} />
-      <Btn small tone="plain" icon="plus" label="퀘스트 만들기" onPress={() => game.startPick('quest')} />
-      <Btn small tone="plain" icon="calendar" label="일정표" onPress={() => router.push('/itinerary')} />
-      <Btn small tone="plain" icon="expenses" label="경비" onPress={() => router.push('/expenses')} />
-    </Row>
+    <Item icon="itinerary" title="일정표" hint="날짜와 시간으로 보기" onPress={() => router.push('/itinerary')} />
+    <Item icon="heart" title={`가고 싶은 곳 ${wishesOf(data.places).length}`} hint="모아 둔 장소 보기" onPress={() => game.open({ type: 'wishes' }, 'full')} />
     <P soft>지도에서 가게 아이콘을 누르거나 빈 곳을 길게 누르면(컴퓨터는 오른쪽 클릭) 나만의 장소를 만들 수 있어요.</P>
   </>;
 }
@@ -145,7 +134,7 @@ export function QuestLine({ quest }: { quest: Quest }) {
       <Pressable accessibilityRole="button" accessibilityLabel={quest.name} style={{ flex: 1, flexDirection: 'row', gap: spacing.md,
         alignItems: 'center' }} onPress={() => {
           if (place && located(place)) game.focus([place.lng, place.lat], 17);
-          game.open(place ? { type: 'place', saved: place.id } : { type: 'quest-edit', quest }, 'half');
+          game.open({ type: 'quest', id: quest.id }, 'half');
         }}>
         <QuestThumb quest={quest} place={place} />
         <View style={{ flex: 1, gap: 2, minWidth: 0 }}>

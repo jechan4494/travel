@@ -28,7 +28,7 @@ export function Face({ person, size = 44 }: { person: Pick<Person, 'look'> & { p
 function Small({ label, icon, onPress, tone = 'plain', disabled }: { label: string; icon?: string; onPress: () => void;
   tone?: 'plain' | 'pink' | 'mint'; disabled?: boolean }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
-    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, height: 38, paddingHorizontal: 12,
+    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, height: 44, paddingHorizontal: 13,
       borderRadius: radius.md, opacity: disabled ? 0.45 : pressed ? 0.85 : 1,
       backgroundColor: tone === 'pink' ? color.primary : tone === 'mint' ? color.primarySoft : color.sunken })}>
     {!!icon && <Icon name={icon} size={16} color={tone === 'pink' ? color.onPrimary : tone === 'mint' ? color.primaryInk : color.text}
@@ -41,7 +41,7 @@ function Small({ label, icon, onPress, tone = 'plain', disabled }: { label: stri
 function RelationPicker({ value, onChange }: { value: Relation; onChange: (r: Relation) => void }) {
   return <View style={{ flexDirection: 'row', gap: 6 }}>
     {relations.map(r => <Pressable key={r.id} accessibilityRole="radio" accessibilityState={{ checked: value === r.id }}
-      onPress={() => onChange(r.id)} style={{ flex: 1, height: 36, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
+      onPress={() => onChange(r.id)} style={{ flex: 1, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
         backgroundColor: value === r.id ? color.secondary : color.surface, borderWidth: 1, borderColor: color.line }}>
       <Text style={{ color: color.text, fontWeight: '800', fontSize: 13 }}>{r.label}</Text>
     </Pressable>)}

@@ -157,23 +157,26 @@ export async function signup(p, email, nickname, gender, { tutorial = false } = 
     localStorage.setItem('tripquest:offline:tutorial-' + me, JSON.stringify({ v: 1, active: null, runs: { basics: { trip: '', status: 'done', step: 'end', page: 0, reached: 'end' } } })); });
   await tap(p, '지도로 가기');
 }
-export async function pickDate(p, field, iso) {
-  await tap(p, field, { exact: false });
-  const [y, m, d] = iso.split('-').map(Number);
-  for (let i = 0; i < 24 && !(await text(p)).includes(`${y}년 ${m}월\n`); i++) {
-    await p.page.locator('[aria-label="다음 달"]').tap(); count(p); await sleep(150);
+/** One calendar for both days: first the day of leaving, then the day of coming back. */
+export async function pickDates(p, start, end) {
+  await tap(p, '날짜 고르기');
+  for (const iso of [start, end]) {
+    const [y, m, d] = iso.split('-').map(Number);
+    for (let i = 0; i < 24 && !(await text(p)).includes(`${y}년 ${m}월\n`); i++) {
+      await p.page.locator('[aria-label="다음 달"]').tap(); count(p); await sleep(150);
+    }
+    await tap(p, String(d));
   }
-  await tap(p, String(d));
 }
 export async function makeTrip(p, { name, start, end, friend }) {
   step(p, '여행 생성');
   await p.page.goto(BASE + '/trip/edit', { waitUntil: 'domcontentloaded' });
   await p.page.locator('[placeholder*="오사카"], [placeholder*="비워"]').first().waitFor({ timeout: 30000 });
-  await type(p, '여행 이름', name);
   await tap(p, '일본'); await tap(p, '오사카');
-  await pickDate(p, '시작일', start); if (end !== start) await pickDate(p, '종료일', end);
+  await pickDates(p, start, end);
+  await type(p, '여행 이름', name);
   if (friend) await tap(p, friend, { role: 'checkbox' });
-  await tap(p, '저장', { after: 1500 });
+  await tap(p, '여행 만들기', { after: 1500 });
 }
 export async function finish(extra = {}) {
   const report = { label: LABEL, results, phones: phones.map(p => ({ name: p.name, taps: p.taps, scrolls: p.scrolls ?? {}, drags: p.drags ?? {}, dialogs: p.dialogs, errors: [...new Set(p.errors)], outside: [...p.outside] })), ...extra };

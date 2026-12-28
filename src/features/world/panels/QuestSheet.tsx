@@ -10,10 +10,11 @@ import { avatarOf } from '../characters';
 import { located } from '../dex';
 import { useGame } from '../game';
 import { metres } from '../motion';
-import { distanceLabel, needOf, phaseOf, phases, proofLabel, questTypes, typeOf } from '../quests';
-import { Btn, Card, Input, P, Pill, Row, Stars } from '../ui';
+import { distanceLabel, isOpen, needOf, phaseOf, phases, proofLabel, questTypes, typeOf } from '../quests';
+import { Btn, Card, Footer, Input, P, Pill, Row, Stars } from '../ui';
 import { Portrait } from './AvatarView';
-import { NextStep } from './Panels';
+import { NextStep } from './NextStep';
+import { peopleLine, Whose } from './Whose';
 
 export function QuestSheet({ id }: { id: string }) {
   const game = useGame();
@@ -42,7 +43,7 @@ export function QuestSheet({ id }: { id: string }) {
         <Row>
           <Pill label={phases[phase].label} tone={phases[phase].tone} />
           <Pill label={`+${quest.reward} XP`} tone="accent" icon="star" />
-          {quest.together && <Pill label="함께" tone="primary" icon="users" />}
+          {data.members.length > 1 && <Whose quest={quest} />}
         </Row>
       </View>
     </View>
@@ -56,6 +57,7 @@ export function QuestSheet({ id }: { id: string }) {
       <P soft>{need === 'arrival' ? '그 장소에 실제로 도착하면 완료할 수 있어요.' : need === 'photo' ? '사진을 올리면 완료돼요.'
         : need === 'record' ? '한 줄 기록을 남기면 완료돼요.' : phase === 'done' ? '완료한 퀘스트예요.' : `완료 조건: ${proofLabel(quest, data.places)}`}</P>
       {!!quest.description && <P soft>{quest.description}</P>}
+      {data.members.length > 1 && <P soft>{peopleLine(quest, data, game.me)}</P>}
     </Card>
     {crew.length > 1 && <Card>
       <Text style={{ color: color.muted, ...type.label }}>함께 진행 {done.filter(d => crew.includes(d)).length}/{crew.length}</Text>
@@ -70,20 +72,25 @@ export function QuestSheet({ id }: { id: string }) {
         </View>;
       })}</Row>
     </Card>}
-    {phase !== 'done' && <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-      <View style={{ flex: 1 }}>
-        <Btn label={tracked ? '추적 중' : '이 퀘스트 추적'} icon="star" tone={tracked ? 'plain' : 'butter'} disabled={tracked}
-          onPress={() => game.track(quest.id)} />
-      </View>
-      <NextStep quest={quest} phase={phase} here={false} />
-    </View>}
-    <Row>
-      {phase !== 'done' && need !== 'arrival' && <Btn grow small tone="mint" icon="check" label="바로 완료"
-        onPress={() => game.open({ type: 'quest-done', id: quest.id }, 'half')} />}
-      <Btn grow small tone="plain" icon="pin" label={game.pinned === quest.id ? '고정 해제' : '고정'}
+    {isOpen(phase) && <Row>
+      {!tracked && <Btn grow small tone="butter" icon="star" label="이 퀘스트 추적" onPress={() => game.track(quest.id)} />}
+      <Btn grow small tone="plain" icon="pin" label={game.pinned === quest.id ? '고정 해제' : '항상 먼저 보기'}
         onPress={() => game.pin(game.pinned === quest.id ? null : quest.id)} />
-      <Btn grow small tone="plain" icon="edit" label="고치기" onPress={() => game.open({ type: 'quest-edit', quest }, 'full')} />
+      <Btn grow small tone="plain" icon="hold" label="보류" disabled={ready.busy} onPress={() => void game.setStatus(quest, 'SKIPPED')} />
+    </Row>}
+    {phase === 'held' && <Btn tone="mint" icon="play" label="다시 하기" disabled={ready.busy} onPress={() => void game.setStatus(quest, 'NOT_STARTED')} />}
+    {phase === 'done' && <Btn tone="mint" icon="memory" label="기록 보기 · 쓰기" onPress={() => { const written = data.experiences.find(e => e.quest_id === quest.id);
+      game.open(written ? { type: 'record', existing: written } : { type: 'record', saved: quest.saved_id, quest }, 'full'); }} />}
+    <Row>
+      <Btn grow small tone="plain" icon="edit" label="수정" onPress={() => game.open({ type: 'quest-edit', quest }, 'full')} />
+      <Btn grow small tone="plain" icon="trash" label="삭제" disabled={ready.busy} onPress={() => void game.removeQuest(quest)} />
     </Row>
+    {isOpen(phase) && <Footer>
+      {need !== 'arrival' ? <><Btn grow icon="check" label={need === 'photo' ? '사진 올리고 완료' : need === 'record' ? '기록하고 완료' : '완료하기'} disabled={ready.busy}
+        onPress={() => need === null ? void game.complete(quest) : game.open({ type: 'quest-done', id: quest.id }, 'half')} />
+        {place && phase !== 'arrived' && <NextStep quest={quest} phase={phase} />}</>
+        : <NextStep quest={quest} phase={phase} wide />}
+    </Footer>}
   </>;
 }
 

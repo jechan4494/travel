@@ -15,10 +15,11 @@ import { metres } from '../motion';
 import { directionsUrl, reverseAddress } from '../network';
 import { useSpot } from '../useSpot';
 import { useDraft } from '../drafts';
+import { tripDays } from '../stays';
 import { photoKey, placeInfo, suggestions, type PlaceInfo } from '../place-info';
 import { categories, type Picked } from '../places';
 import { distanceLabel, duplicateOf, phaseOf, questKey, questTypes } from '../quests';
-import { Btn, Card, Chip, Input, P, Row, Section } from '../ui';
+import { Btn, Card, Chip, Clock, Fold, Input, P, Row, Section } from '../ui';
 import { QuestLine } from './HomePanel';
 import { RecordCard } from './RecordForm';
 
@@ -160,7 +161,7 @@ function QuickQuests({ category, info, taken, busy, onPick }: { category: Catego
   const list = suggestions(category, info?.kind ?? null).filter(s => !taken?.some(name => questKey(name) === questKey(s.name)));
   if (!list.length) return null;
   return <View style={{ gap: spacing.sm }}>
-    <Text style={{ color: color.muted, ...type.label }}>눌러서 바로 퀘스트로 등록</Text>
+    <Text style={{ color: color.muted, ...type.label }}>이런 퀘스트는 어때요? 누르면 바로 만들어져요</Text>
     {list.map(s => <Pressable key={s.name} accessibilityRole="button" accessibilityLabel={`퀘스트 등록: ${s.name}`} disabled={busy}
       onPress={() => onPick(s.name, s.type)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: spacing.md,
         minHeight: 48, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: color.line,
@@ -173,8 +174,8 @@ function QuickQuests({ category, info, taken, busy, onPick }: { category: Catego
 }
 
 /**
- * What to do with a place, one tap each. The four everyone needs are large and first: go now, make a quest (pre-filled
- * from the place), add it to the itinerary, directions in the phone's map app. The rest sit below, smaller.
+ * What to do with a place, one tap each. The two everyone needs are large and say what they do: go now, or make a quest
+ * (pre-filled from the place). The rest sit below, smaller.
  */
 function PlaceActions({ saved, picked, name, lat, lng, category, before, busy }: { saved?: string; picked?: Pick; name: string;
   lat: number | null; lng: number | null; category: Category; before?: (then: (id: string) => void) => void; busy?: boolean }) {
@@ -183,19 +184,17 @@ function PlaceActions({ saved, picked, name, lat, lng, category, before, busy }:
   const mate = data?.members.find(m => m.user_id !== game.me);
   const at = (then: (id: string) => void) => saved ? then(saved) : before?.(then);
   const quick = (kind?: QuestType, to?: string) => game.open({ type: 'quest-quick', saved, picked: saved ? undefined : picked, kind, to }, 'half');
-  const items: { label: string; icon: string; run: () => void; hide?: boolean; mark?: string }[] = [
-    { label: '여기가자!', icon: 'navigate', mark: 'sheet:place-go', hide: lat == null || lng == null,
+  const items: { label: string; hint: string; icon: string; run: () => void; hide?: boolean; mark?: string }[] = [
+    { label: '여기가자!', hint: '목적지로 정하고 길 보기', icon: 'navigate', mark: 'sheet:place-go', hide: lat == null || lng == null,
       run: () => at(id => void game.headTo({ name: name || '목적지', lat: lat!, lng: lng!, saved: id,
         quest: data?.quests.find(q => q.saved_id === id && (q.status === 'NOT_STARTED' || q.status === 'IN_PROGRESS')) })) },
-    { label: '퀘스트 만들기', icon: 'plus', mark: 'sheet:place-quest', run: () => quick() },
+    { label: '퀘스트 만들기', hint: '여기서 할 일 정하기', icon: 'plus', mark: 'sheet:place-quest', run: () => quick() },
+  ];
+  const extra: { label: string; icon: string; run: () => void; hide?: boolean }[] = [
+    { label: '묵을곳으로 정하기', icon: 'bed', hide: category !== 'stay', run: () => game.open(saved ? { type: 'stay', saved } : { type: 'stay', picked }, 'half') },
     { label: '일정에 추가', icon: 'itinerary', run: () => at(id => game.open({ type: 'schedule', saved: id }, 'half')) },
     { label: '길찾기', icon: 'external', hide: lat == null || lng == null, run: () => openDirections(lat!, lng!, name || '목적지') },
-  ];
-  const extra: typeof items = [
-    { label: '사진 남기기', icon: 'camera', run: () => quick('photo') },
-    { label: '먹으러 가기', icon: 'food', hide: !(category === 'food' || category === 'cafe'), run: () => quick('food') },
-    { label: '친구에게 제안', icon: 'share', hide: !mate, run: () => quick(undefined, mate!.user_id) },
-    { label: '묵을곳으로 정하기', icon: 'bed', hide: category !== 'stay', run: () => game.open(saved ? { type: 'stay', saved } : { type: 'stay', picked }, 'half') },
+    { label: '메이트에게 제안', icon: 'share', hide: !mate, run: () => quick(undefined, mate!.user_id) },
   ].filter(i => !i.hide);
   // Choosing a quest's place: making the quest is the obvious next tap.
   const lead = game.picking === 'quest' ? '퀘스트 만들기' : '여기가자!';
@@ -203,11 +202,13 @@ function PlaceActions({ saved, picked, name, lat, lng, category, before, busy }:
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
       {items.filter(i => !i.hide).map(item => { const on = item.label === lead;
         return <Pressable key={item.label} ref={item.mark ? anchor(item.mark) : undefined} accessibilityRole="button" accessibilityLabel={item.label} disabled={busy}
-          onPress={item.run} style={({ pressed }) => ({ flexGrow: 1, flexBasis: '45%', minHeight: 56, borderRadius: radius.md, flexDirection: 'row', alignItems: 'center',
-            justifyContent: 'center', gap: 7, paddingHorizontal: 8, backgroundColor: on ? color.primary : pressed ? color.primarySoft : color.surface,
+          onPress={item.run} style={({ pressed }) => ({ flexGrow: 1, flexBasis: '45%', minHeight: 68, borderRadius: radius.md, alignItems: 'center',
+            justifyContent: 'center', gap: 2, paddingHorizontal: 8, backgroundColor: on ? color.primary : pressed ? color.primarySoft : color.surface,
             borderWidth: on ? 0 : 1, borderColor: color.lineStrong, opacity: busy ? 0.5 : 1 })}>
-          <Icon name={item.icon} size={19} color={on ? color.onPrimary : color.text} active={on} />
-          <Text style={{ color: on ? color.onPrimary : color.text, fontSize: 15, fontWeight: '800' }}>{item.label}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Icon name={item.icon} size={19} color={on ? color.onPrimary : color.text} active={on} />
+            <Text style={{ color: on ? color.onPrimary : color.text, fontSize: 16, fontWeight: '800' }}>{item.label}</Text></View>
+          <Text numberOfLines={1} style={{ color: on ? color.onPrimary : color.muted, fontSize: 12, fontWeight: '600' }}>{item.hint}</Text>
         </Pressable>; })}
     </View>
     {extra.length > 0 && <Row>{extra.map(item => <Chip key={item.label} icon={item.icon} label={item.label} onPress={item.run} />)}</Row>}
@@ -267,14 +268,10 @@ function NewPlace({ picked }: { picked: Pick }) {
         <Chip key={c} icon={categories[c].icon} label={categories[c].label} active={category === c} onPress={() => setCategory(c)} />
       ))}</Row>
       </>}
-      <About info={info.data} loading={info.isFetching && !info.data} />
       {!!draft.name && <QuickQuests category={category} info={info.data} busy={busy}
         onPick={(quest, kind) => void save(async id => { await quickQuest(game, id, quest, kind); })} />}
-      <Row>
-        <Btn grow tone="plain" label="여행에 추가" icon="plus" disabled={busy || !draft.name} onPress={() => save()} />
-        <Btn grow tone="plain" label="직접 퀘스트 쓰기" icon="edit" disabled={busy || !draft.name}
-          onPress={() => save(id => game.open({ type: 'quest-edit', saved: id }, 'full'))} />
-      </Row>
+      <About info={info.data} loading={info.isFetching && !info.data} />
+      <Btn small tone="plain" label="여행 지도에 저장만 하기" icon="heart" disabled={busy || !draft.name} onPress={() => save()} />
     </>}
   </>;
 }
@@ -316,6 +313,11 @@ function SavedPlace({ place, arrived, simulated }: { place: Saved; arrived?: boo
     <Hero title={title} category={place.category} image={info.data?.summary?.image ?? null} visited={mineVisited}
       favorite={!!place.favorite} />
     <PlaceActions saved={place.id} name={title} lat={place.lat} lng={place.lng} category={place.category} />
+    <Section title={`이 장소의 퀘스트 ${quests.length}`}>
+      {quests.map(q => <QuestLine key={q.id} quest={q} />)}
+      <QuickQuests category={place.category} info={info.data} taken={quests.map(q => q.name)} busy={busy || adding}
+        onPick={async (name, kind) => { setAdding(true); try { await quickQuest(game, place.id, name, kind); } finally { setAdding(false); } }} />
+    </Section>
     <View style={{ gap: 6 }}>
       <Facts bare category={place.category} address={address} distance={null}
         extra={visits.length ? '방문 ' + visits.map(v => member(data, v.user_id) + (v.simulated ? '(가상)' : '')).join(', ')
@@ -328,19 +330,13 @@ function SavedPlace({ place, arrived, simulated }: { place: Saved; arrived?: boo
     ]} />
     <About info={info.data} loading={info.isFetching && !info.data} hero />
     <Row>
-      <Btn grow small tone="plain" label="자세히 퀘스트 쓰기" icon="edit" onPress={() => game.open({ type: 'quest-edit', saved: place.id }, 'full')} />
       {!mineVisited && !arrived && <Btn grow small tone="plain" label="도착 기록" icon="pin" disabled={busy}
         onPress={() => confirm('도착을 기록할까요?', '위치를 켜고 장소 근처에 있으면 실제 도착으로, 아니면 방문 도장만 찍어요. 이 장소의 퀘스트는 실제 도착해야 완료돼요.', () => void game.arrive(place.id, false))} />}
       <Btn grow small tone="plain" label="기록 쓰기" icon="edit"
         onPress={() => game.open({ type: 'record', saved: place.id, kind: categories[place.category].record }, 'full')} />
     </Row>
 
-    <Section title={`이 장소의 퀘스트 ${quests.length}`}>
-      {quests.map(q => <QuestLine key={q.id} quest={q} />)}
-      <QuickQuests category={place.category} info={info.data} taken={quests.map(q => q.name)} busy={busy || adding}
-        onPick={async (name, kind) => { setAdding(true); try { await quickQuest(game, place.id, name, kind); } finally { setAdding(false); } }} />
-    </Section>
-    {(data.schema ?? 0) >= 4 && <PlanCard key={place.id + ':' + (place.revision ?? 0)} place={place} />}
+    {(data.schema ?? 0) >= 4 && <Fold title="함께 계획하기" hint="날짜, 가고 싶은 이유, 비용, 댓글"><PlanCard key={place.id + ':' + (place.revision ?? 0)} place={place} /></Fold>}
     {records.length > 0 && <Section title={`남긴 기록 ${records.length}`}>
       {records.map(r => <RecordCard key={r.id} record={r} />)}
     </Section>}
@@ -392,7 +388,7 @@ function PlanCard({ place }: { place: Saved }) {
     || time !== (place.planned_time?.slice(0, 5) ?? '') || cost !== (place.cost != null ? String(place.cost) : '')
     || (!!cost && currency !== (place.cost_currency ?? 'KRW'));
   const plan = (changes: Record<string, unknown>) => act('place_plan', { id: place.id, revision: place.revision ?? 1, ...changes });
-  return <Section title="함께 계획하기">
+  return <>
     <Row>{placeStates.map(s => <Chip key={s.id} label={s.label} active={(place.status ?? 'wish') === s.id}
       onPress={() => void plan({ status: s.id })} />)}</Row>
     <Row>
@@ -401,10 +397,11 @@ function PlanCard({ place }: { place: Saved }) {
       {votes.length > 0 && <P soft>{votes.map(id => id === game.me ? '나' : member(data, id)).join(', ')}</P>}
     </Row>
     <Input label="가고 싶은 이유" value={reason} maxLength={300} onChangeText={setReason} placeholder="예: 야경이 예쁘대요" />
-    <Row style={{ flexWrap: 'nowrap' }}>
-      <View style={{ flex: 1 }}><Input label="방문 날짜" value={day} placeholder={trip.start_date} maxLength={10} onChangeText={setDay} /></View>
-      <View style={{ width: 96 }}><Input label="시간" value={time} placeholder="18:30" maxLength={5} onChangeText={setTime} /></View>
+    <Row>
+      <Chip label="날짜 미정" active={!day} onPress={() => setDay('')} />
+      {tripDays(trip.start_date, trip.end_date).map((d, i) => <Chip key={d} label={`Day ${i + 1} · ${d.slice(5).replace('-', '/')}`} active={day === d} onPress={() => setDay(d)} />)}
     </Row>
+    <Clock label="시간 (선택)" value={time} onChange={setTime} />
     <Row style={{ flexWrap: 'nowrap', alignItems: 'flex-end' }}>
       <View style={{ flex: 1 }}><Input label="예상 비용" value={cost} keyboardType="decimal-pad" placeholder="0" onChangeText={setCost} /></View>
       <Row style={{ flexWrap: 'nowrap', paddingBottom: 4 }}>
@@ -412,7 +409,7 @@ function PlanCard({ place }: { place: Saved }) {
       </Row>
     </Row>
     <Input label="메모" value={memo} maxLength={1000} multiline onChangeText={setMemo} />
-    {!dayOk && <P soft>날짜는 여행 기간 안의 YYYY-MM-DD로 적어요.</P>}
+    {!dayOk && <P soft>정해 둔 날짜가 여행 기간 밖이에요. 날짜를 다시 골라 주세요.</P>}
     {!timeOk && <P soft>시간은 18:30처럼 적어요.</P>}
     <Btn small label="계획 저장" icon="check" disabled={busy || !changed || !dayOk || !timeOk || !costOk}
       onPress={() => void plan({ reason, memo, planned_day: day || null, planned_time: time || null,
@@ -434,5 +431,5 @@ function PlanCard({ place }: { place: Saved }) {
         if (await act('place_comment', { saved_id: place.id, body: comment.trim() })) setComment('');
       }} />
     </Row>
-  </Section>;
+  </>;
 }

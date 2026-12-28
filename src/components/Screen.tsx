@@ -8,10 +8,12 @@ import { useColors } from '@/stores/appearance';
 import { space } from '@/theme/tokens';
 import { Icon } from './Icon';
 
-export function Screen({ title, modal = false, children, virtual = false }: {
+export function Screen({ title, modal = false, children, virtual = false, footer }: {
   title: string;
   modal?: boolean;
   virtual?: boolean;
+  /** The screen's main button: stays at the bottom edge, above the keyboard. */
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   const c = useColors();
@@ -59,7 +61,10 @@ export function Screen({ title, modal = false, children, virtual = false }: {
         keyboardShouldPersistTaps="handled" contentContainerStyle={layout} />
         : <ScrollView ref={scroller} onScroll={e => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} keyboardShouldPersistTaps="handled"
           contentContainerStyle={layout}>{header}{children}</ScrollView>}
-      </View></KeyboardRoom>
+      </View>
+      {footer && <View style={{ width: '100%', maxWidth: 600, alignSelf: 'center', paddingHorizontal: space.lg, paddingVertical: space.sm + 2, borderTopWidth: 1,
+        borderColor: c.line, backgroundColor: c.bg }}>{footer}</View>}
+      </KeyboardRoom>
     </SafeAreaView>
   );
 }

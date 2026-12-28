@@ -66,7 +66,7 @@ export function useAdventure(explicit?: string) {
     } catch (error) {
       const conflict = error instanceof ApiError && error.status === 409;
       notify(conflict ? '다른 변경이 먼저 저장됐어요' : '저장하지 못했어요',
-        conflict ? '최신 정보를 확인하고 다시 시도하세요.' : '입력값, 연결 상태와 권한을 확인하세요.');
+        conflict ? '최신 정보를 확인하고 다시 시도하세요.' : '쓴 내용은 그대로 있어요. 연결을 확인하고 다시 눌러 주세요.');
       return null;
     }
   }

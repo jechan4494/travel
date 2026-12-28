@@ -6,7 +6,7 @@ import { member } from '@/types/adventure';
 import { CharacterSprite } from '../CharacterSprite';
 import { avatarOf } from '../characters';
 import { useGame } from '../game';
-import { ago } from '../locations';
+import { toneColor, useMates } from '../LocationChip';
 import { metres } from '../motion';
 import { distanceLabel, isOpen, phaseOf } from '../quests';
 import { Btn, Card, P, Row } from '../ui';
@@ -46,6 +46,7 @@ export function ProposeHint({ id }: { id: string }) {
 
 export function PersonPanel({ id }: { id: string }) {
   const game = useGame();
+  const mate = useMates().find(m => m.id === id);
   const ready = game.ready;
   const actor = game.stage.get(id);
   if (!ready) return null;
@@ -67,13 +68,15 @@ export function PersonPanel({ id }: { id: string }) {
       {!self && person.relation && <Text style={{ color: color.muted, ...type.label }}>내 {relationLabel(person.relation)}</Text>}
     </View>
     <Card>
-      <P>{self ? (game.sharing ? '내 위치를 이 여행에 공유하는 중이에요.' : '내 위치는 공유하지 않고 있어요.')
-        : live ? `실시간으로 움직이는 중${away != null ? ` · 나와 ${distanceLabel(away)}` : ''}`
-        : spot ? `마지막 위치 ${ago(spot.at)}${away != null ? ` · 나와 ${distanceLabel(away)}` : ''}`
-        : person.sharing ? '위치를 공유 중이지만 아직 신호가 오지 않았어요.' : '위치를 공유하지 않고 있어요. 지도의 자리는 실제 위치가 아니에요.'}</P>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: self ? toneColor[game.location.tone] : mate?.tone === 'live' ? toneColor.on : mate?.tone === 'last' ? toneColor.wait : toneColor.off }} />
+        <P bold>{self ? game.location.label : game.phase === 'ACTIVE' ? mate?.label ?? '' : '여행이 시작되면 위치를 볼 수 있어요'}{away != null ? ` · 나와 ${distanceLabel(away)}` : ''}</P></View>
+      {self ? <P soft>{game.location.reason}</P> : game.phase === 'ACTIVE' && mate?.tone === 'none' && game.where !== 'together'
+        && <P soft>지도의 자리는 실제 위치가 아니에요. {member(data, id)}님이 위치 공유를 켜면 움직여요.</P>}
       {doing.length > 0 && <P soft>진행 중인 퀘스트: {doing.slice(0, 3).map(q => q.name).join(', ')}</P>}
     </Card>
-    {shown && actor && <Row>
+    {self && <Btn tone="mint" icon="locate" label="위치 공유 설정" onPress={() => game.open({ type: 'location' }, 'half')} />}
+    {!self && shown && actor && <Row>
       <Btn small tone="plain" icon="locate" label="지도에서 보기" onPress={() => game.focus(actor.point, 17)} />
       {!self && <Btn small tone="mint" icon="navigate" label="길찾기" onPress={() => void game.headTo({ name: member(data, id),
         lat: actor.point[1], lng: actor.point[0] })} />}

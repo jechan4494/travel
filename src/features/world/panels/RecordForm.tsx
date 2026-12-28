@@ -9,7 +9,8 @@ import { color, radius, spacing, type } from '@/theme/tokens';
 import { member, placeName, type Experience, type Quest, type RecordKind } from '@/types/adventure';
 import { dex } from '../dex';
 import { rootOf, tabSnap, useGame } from '../game';
-import { Btn, Card, Chip, Input, P, Row, Section, Stars } from '../ui';
+import { tripDays } from '../stays';
+import { Btn, Card, Chip, Clock, Fold, Footer, Input, P, Row, Section, Stars } from '../ui';
 
 const kinds: Record<RecordKind, { label: string; icon: string; title?: string; titleHint?: string }> = {
   food: { label: '음식', icon: 'food', title: '먹은 메뉴', titleHint: '예: 장어덮밥' },
@@ -53,8 +54,11 @@ export function RecordForm({ saved, quest, kind: initialKind, existing, simulate
   const [revisit, setRevisit] = useState<boolean | null>(existing?.revisit ?? null);
   const [together, setTogether] = useState(existing?.together ?? (ready ? ready.data.members.length > 1 : false));
   const [when, setWhen] = useState(localStamp(existing?.visited_at ?? new Date().toISOString()));
+  const [now] = useState(() => localStamp(new Date().toISOString()).slice(0, 10));
   if (!ready) return <P soft>여행을 선택하면 기록을 남길 수 있어요.</P>;
   const { data, busy, act } = ready;
+  // The days it can have been: this trip's until today, and whatever is already chosen.
+  const days = [...new Set([...tripDays(ready.trip.start_date, ready.trip.end_date).filter(d => d <= now).slice(-7), now, when.slice(0, 10)])].sort();
   const extras = (data.schema ?? 0) >= 3;
   const place = existing?.saved_id ?? saved ?? null;
   const spec = kinds[kind];
@@ -124,6 +128,7 @@ export function RecordForm({ saved, quest, kind: initialKind, existing, simulate
     <Stars label="별점" value={rating} onChange={setRating} />
     <Input label="한 줄 감상" value={body} maxLength={2000} placeholder="예: 줄 서서 기다린 보람이 있었다" onChangeText={setBody} multiline />
     {spec.title && <Input label={spec.title} value={title} maxLength={80} placeholder={spec.titleHint} onChangeText={setTitle} />}
+    <Fold title="더 적기" hint="무엇을, 쓴 돈, 시간, 누구와" open={!!existing}>
     {extras && <Input label="무엇을 했나요" value={activity} maxLength={120} placeholder="예: 야경 보면서 산책" onChangeText={setActivity} />}
     <Row style={{ flexWrap: 'nowrap', alignItems: 'flex-end' }}>
       <View style={{ flex: 1 }}><Input label="쓴 돈" value={amount} keyboardType="decimal-pad" placeholder="0" onChangeText={setAmount} /></View>
@@ -137,22 +142,23 @@ export function RecordForm({ saved, quest, kind: initialKind, existing, simulate
         <Chip label="한 번이면 충분" active={revisit === false} onPress={() => setRevisit(revisit === false ? null : false)} />
       </Row>
     </Section>}
-    <Row style={{ flexWrap: 'nowrap', alignItems: 'flex-end' }}>
-      <View style={{ flex: 1 }}><Input label="방문 시간" value={when} onChangeText={setWhen} placeholder="2026-12-20 18:30" /></View>
-      <View style={{ paddingBottom: 4 }}><Chip label="지금" onPress={() => setWhen(localStamp(new Date().toISOString()))} /></View>
-    </Row>
+    <Section title="언제 갔나요?">
+      <Row>{days.map(d => <Chip key={d} label={d === now ? '오늘' : d.slice(5).replace('-', '/')} active={when.slice(0, 10) === d} onPress={() => setWhen(d + ' ' + when.slice(11))} />)}</Row>
+      <Clock label="시간" value={when.slice(11)} onChange={time => setWhen(when.slice(0, 10) + ' ' + time)} />
+    </Section>
     {data.members.length > 1 && <Row>
       <Chip icon="users" label="함께" active={together} onPress={() => setTogether(true)} />
       <Chip label={`${author}의 기록`} active={!together} onPress={() => setTogether(false)} />
     </Row>}
     {!amountOk && <P soft>금액은 숫자로 입력하세요.</P>}
-    {!visitedAt && <P soft>방문 시간을 2026-12-17 14:05 형식으로 입력하세요.</P>}
-    <Row>
+    {!visitedAt && <P soft>시간을 14:05처럼 네 자리로 적어 주세요.</P>}
+    </Fold>
+    <Footer>
       {!(proof === 'photo' && !existing) && <Btn grow label={existing ? '수정 저장' : proof === 'record' ? '기록하고 퀘스트 완료' : '기록 저장'} icon="check" disabled={busy || !valid}
         onPress={() => void save(false)} />}
       {!existing && <Btn grow tone="mint" label={proof === 'photo' ? '사진 올리고 퀘스트 완료' : '사진도 올리기'} icon="camera"
         disabled={busy || !valid} onPress={() => void save(true)} />}
-    </Row>
+    </Footer>
     <Btn tone="plain" label={existing ? '닫기' : '나중에 쓰기'} onPress={close} />
     {simulated && !existing && <P soft>미리보기로 도착한 곳이라 가상 방문으로 기록돼요 (경험치 없음).</P>}
     {existing && <RecordPhotos record={existing} proof={proof === 'photo'} />}
@@ -211,7 +217,7 @@ export function RecordCard({ record: r }: { record: Experience }) {
       <Row style={{ flexWrap: 'nowrap' }}>
         <Icon name={kinds[r.kind].icon} size={18} color={color.muted} />
         <Text numberOfLines={1} style={{ flex: 1, color: color.text, ...type.heading }}>
-          {r.title ?? r.activity ?? (r.saved_id ? placeName(data, r.saved_id) : kinds[r.kind].label)}</Text>
+          {r.title ?? r.activity ?? data.quests.find(q => q.id === r.quest_id)?.name ?? (r.saved_id ? placeName(data, r.saved_id) : kinds[r.kind].label)}</Text>
         {r.rating != null && <Stars label="별점" value={r.rating} />}
       </Row>
       {!!r.body && <P>{r.body}</P>}
