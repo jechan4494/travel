@@ -94,6 +94,7 @@ const BADGE: Record<string, { fill: string; ink: string; glyph: string | null }>
   tracked: { fill: '#FF9955', ink: '#FFFFFF', glyph: 'star' }, ready: { fill: BUTTER, ink: INK, glyph: null },
   new: { fill: BUTTER, ink: INK, glyph: null }, photo: { fill: '#F28CA8', ink: '#FFFFFF', glyph: 'camera' },
   food: { fill: '#E8A23A', ink: '#FFFFFF', glyph: 'food' }, goal: { fill: GREEN, ink: '#FFFFFF', glyph: 'flag' },
+  special: { fill: '#7A5CC2', ink: '#FFFFFF', glyph: 'sparkle' },
 };
 function questBadge(state: string) {
   if (state === 'done') return questDone();
@@ -106,6 +107,10 @@ function questBadge(state: string) {
     // A round medal for the one being followed, so it differs in shape too.
     ctx.arc(14, 13, 11.5, 0, Math.PI * 2);
     ctx.moveTo(10, 23); ctx.lineTo(14, 30); ctx.lineTo(18, 23);
+  } else if (state === 'special') {
+    // A diamond for a surprise or a hidden quest.
+    ctx.moveTo(14, 0.5); ctx.lineTo(27, 13); ctx.lineTo(14, 26); ctx.lineTo(1, 13); ctx.closePath();
+    ctx.moveTo(11, 25); ctx.lineTo(14, 31); ctx.lineTo(17, 25);
   } else {
     ctx.roundRect(2, 2, 24, 22, 8);
     ctx.moveTo(10, 24); ctx.lineTo(14, 30); ctx.lineTo(18, 24);

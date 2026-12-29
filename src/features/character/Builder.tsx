@@ -1,4 +1,4 @@
-import * as Haptics from 'expo-haptics';
+import { feel } from '@/lib/haptics';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Text } from '@/components/Text';
@@ -18,7 +18,7 @@ const groups: { title: string; slots: { slot: Slot; label: string }[] }[] = [
     { slot: 'bottomColor', label: '하의 색' }, { slot: 'shoes', label: '신발' }] },
   { title: '소품', slots: [{ slot: 'hat', label: '모자' }, { slot: 'accessory', label: '액세서리' }, { slot: 'bag', label: '가방' }] },
 ];
-const tick = () => void Haptics.selectionAsync().catch(() => {});
+const tick = () => feel('tick');
 
 /** Live preview that can idle or walk, with the name tag as others will see it. Tap the character and it reacts. */
 export function Preview({ look, name, size = 1.3, cheer }: { look: Look; name?: string; size?: number; cheer?: boolean }) {

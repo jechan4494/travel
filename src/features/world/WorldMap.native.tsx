@@ -12,7 +12,14 @@ import type { MapPlace, WorldMapProps } from './map-types';
 import { metres, type LngLat } from './motion';
 import { pace } from './pace';
 import { categories, type Picked } from './places';
-import type { Actor, Frame, Stage } from './stage';
+import type { Actor, Frame, Spark, Stage } from './stage';
+import { Burst } from './Burst';
+
+/** The quest badge over a pin: the same signs as on the web map, so a quest never looks like just a place. */
+const badges: Record<NonNullable<MapPlace['marker']>, { icon?: string; bg: string; fg: string; round?: boolean }> = {
+  tracked: { icon: 'star', bg: '#FF9955', fg: '#FFFFFF', round: true }, ready: { icon: 'gift', bg: '#FFD978', fg: '#25332E' }, new: { bg: '#FFD978', fg: '#25332E' },
+  photo: { icon: 'camera', bg: '#F28CA8', fg: '#FFFFFF' }, food: { icon: 'food', bg: '#E8A23A', fg: '#FFFFFF' }, goal: { icon: 'flag', bg: '#397D67', fg: '#FFFFFF' },
+  done: { icon: 'check', bg: '#397D67', fg: '#FFFFFF' }, special: { icon: 'sparkle', bg: '#7A5CC2', fg: '#FFFFFF', round: true } };
 
 const coord = ([lng, lat]: LngLat) => ({ latitude: lat, longitude: lng });
 const delta = (zoom: number) => 360 / 2 ** zoom;
@@ -83,6 +90,8 @@ export default function WorldMap(props: WorldMapProps) {
       <Pins places={props.places} selected={props.selected} region={region} width={width} onPick={pickSaved} onOpen={openBubble} />
       <Results results={props.results} onPick={r => latest.current.onPickPlace(r)} />
       {props.active.map(pt => <Glow key={pt.join(',')} at={pt} />)}
+      {props.special.map(pt => <Star key={'s' + pt.join(',')} at={pt} />)}
+      <Sparks stage={props.stage} />
       <Characters stage={props.stage} onTap={tapCharacter} />
     </MapView>
   );
@@ -102,6 +111,23 @@ const Glow = memo(function Glow({ at }: { at: LngLat }) {
   return <Marker coordinate={coord(at)} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false}>
     <View style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 3, borderColor: color.accent, backgroundColor: 'rgba(255,200,87,0.3)' }} />
   </Marker>;
+});
+
+/** A special place: drawn once, so it costs nothing while the map moves. */
+const Star = memo(function Star({ at }: { at: LngLat }) {
+  return <Marker coordinate={coord(at)} anchor={{ x: 0.5, y: 1.9 }} tracksViewChanges={false} zIndex={1}>
+    <View style={{ width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#7A5CC2', borderWidth: 2, borderColor: '#FFFFFF' }}>
+      <Icon name="sparkle" size={13} color="#FFFFFF" active /></View>
+  </Marker>;
+});
+
+/** Only listens for bursts beginning or ending: the characters' steps do not draw this again. */
+const Sparks = memo(function Sparks({ stage }: { stage: Stage }) {
+  const [sparks, setSparks] = useState<Spark[]>([]);
+  useEffect(() => stage.subscribe(frame => setSparks(frame.sparks)), [stage]);
+  return <>{stage.reduced ? null : sparks.map(s => <Marker key={s.id} coordinate={coord(s.point)} anchor={{ x: 0.5, y: 0.7 }} tracksViewChanges tappable={false}>
+    <View pointerEvents="none" style={{ width: 130, height: 130, alignItems: 'center', justifyContent: 'center' }}><Burst count={8} radius={50} size={20} only="sparkle" /></View>
+  </Marker>)}</>;
 });
 
 /** Where I walked, the way ahead and what is done of it. Apart from the map, so a step does not draw the map again. */
@@ -134,7 +160,8 @@ const Figure = memo(function Figure({ who, look, accent, name, me, stale, action
   return <View style={{ alignItems: 'center', opacity: stale ? 0.45 : 1 }}>
     {me && <Text style={{ backgroundColor: color.primary, color: '#FFFFFF', borderRadius: 8, overflow: 'hidden',
       paddingHorizontal: 6, fontSize: 11, fontFamily: 'Jua', borderWidth: 2, borderColor: '#FFFFFF' }}>나</Text>}
-    {!!speech && <Text style={{ backgroundColor: color.surface, borderWidth: 2, borderColor: color.text, borderRadius: 8,
+    {speech === '!' ? <Text style={{ backgroundColor: color.secondary, color: '#FFFFFF', borderRadius: 14, overflow: 'hidden', borderWidth: 2, borderColor: '#FFFFFF',
+      paddingHorizontal: 13, fontFamily: 'Jua', fontSize: 26, lineHeight: 34 }}>!</Text> : !!speech && <Text style={{ backgroundColor: color.surface, borderWidth: 2, borderColor: color.text, borderRadius: 8,
       paddingHorizontal: 8, paddingVertical: 3, color: color.text, fontFamily: 'Jua', maxWidth: 180 }}>{speech}</Text>}
     {!!float && <Text style={{ color: color.accentInk, fontFamily: 'Jua', fontSize: 16 }}>{float}</Text>}
     <CharacterSprite who={who} look={look} action={action} facing={facing} scale={0.5} />
@@ -155,13 +182,13 @@ const Pins = memo(function Pins({ places, selected, region, width, onPick, onOpe
     const cat = categories[p.category];
     const on = selected === p.id;
     return (
-      <Marker key={p.id + (on ? 's' : '') + p.quests + p.done + (p.visited ? 'v' : '') + (p.stay ? 'b' : '') + (p.order ?? '')} coordinate={{ latitude: p.lat, longitude: p.lng }}
+      <Marker key={p.id + (on ? 's' : '') + p.quests + p.done + (p.visited ? 'v' : '') + (p.stay ? 'b' : '') + (p.order ?? '') + (p.marker ?? '')} coordinate={{ latitude: p.lat, longitude: p.lng }}
         anchor={{ x: 0.5, y: 1 }} tracksViewChanges={false} onPress={() => onPick(p.id)}>
         <View style={{ alignItems: 'center' }}>
-          {(p.quests > 0 || p.done > 0) && <View style={{ backgroundColor: p.quests > 0 ? color.accent : color.secondary,
-            borderRadius: 8, paddingHorizontal: 6, marginBottom: 2 }}>
-            <Text style={{ fontWeight: '900', color: p.quests > 0 ? color.text : '#FFFFFF', fontSize: 11 }}>
-              {p.quests > 0 ? p.quests : '✓'}</Text>
+          {p.marker && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: badges[p.marker].bg, borderWidth: 2, borderColor: '#FFFFFF',
+            borderRadius: badges[p.marker].round ? 13 : 8, minWidth: 26, height: 26, justifyContent: 'center', paddingHorizontal: 4, marginBottom: 2 }}>
+            {badges[p.marker].icon ? <Icon name={badges[p.marker].icon!} size={14} color={badges[p.marker].fg} active /> : <Text style={{ fontWeight: '900', color: badges[p.marker].fg, fontSize: 14 }}>!</Text>}
+            {p.quests > 1 && <Text style={{ fontWeight: '900', color: badges[p.marker].fg, fontSize: 11 }}>{p.quests}</Text>}
           </View>}
           {p.order != null && <View style={{ backgroundColor: color.text, borderRadius: 9, minWidth: 18, height: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 2 }}>
             <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>{p.order}</Text></View>}

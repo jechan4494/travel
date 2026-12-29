@@ -1,7 +1,8 @@
 // The tutorial's closing popup, led by the characters, and the bar shown while choosing a place on the map.
 import { Pressable, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown, useReducedMotion } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { Text } from '@/components/Text';
+import { useCalm } from '@/lib/calm';
 import { Icon } from '@/components/Icon';
 import { color, radius, shadow, spacing, type } from '@/theme/tokens';
 import { avatarOf } from './characters';
@@ -16,7 +17,7 @@ export type GuideAction = { label: string; icon?: string; tone?: Tone; run: () =
 export function GuidePopup({ title, body, actions, onClose, mood = 'idle', bottom }: { title: string; body?: string; actions: GuideAction[];
   onClose: () => void; mood?: Action; bottom: number }) {
   const game = useGame();
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   const members = game.ready?.data.members ?? [];
   const cast = [...members].sort((a, b) => Number(b.user_id === game.me) - Number(a.user_id === game.me)).slice(0, 2);
   return <View accessibilityViewIsModal role="dialog" aria-label={title} testID="guide-popup" style={{ position: 'absolute', inset: 0, justifyContent: 'flex-end' }}>

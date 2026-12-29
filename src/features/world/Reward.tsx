@@ -1,28 +1,18 @@
-import * as Haptics from 'expo-haptics';
-import { useEffect, useMemo, useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/Text';
-import Animated, { Easing, FadeIn, FadeInDown, FadeOut, ZoomIn, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence,
+import Animated, { Easing, FadeIn, FadeInDown, FadeOut, ZoomIn, useAnimatedStyle, useSharedValue, withDelay, withSequence,
   withSpring, withTiming }
   from 'react-native-reanimated';
 import type { Reward } from './game';
-import { extras } from './sprite-assets';
+import { Burst, Confetti } from './Burst';
+import { CharacterSprite } from './CharacterSprite';
+import { useCalm } from '@/lib/calm';
+import { feel } from '@/lib/haptics';
+import { useEffects } from '@/stores/effects';
 import { Icon } from '@/components/Icon';
 import { color, shadow, type } from '@/theme/tokens';
 import { useGame } from './game';
-
-function Particle({ angle, icon, delay }: { angle: number; icon: number; delay: number }) {
-  const t = useSharedValue(0);
-  useEffect(() => {
-    t.value = withDelay(delay, withTiming(1, { duration: 1100, easing: Easing.out(Easing.cubic) }));
-  }, [t, delay]);
-  const style = useAnimatedStyle(() => ({
-    opacity: 1 - t.value,
-    transform: [{ translateX: Math.cos(angle) * 150 * t.value }, { translateY: Math.sin(angle) * 150 * t.value - 40 * t.value },
-      { scale: 0.6 + t.value * 0.8 }],
-  }));
-  return <Animated.Image source={icon} style={[{ position: 'absolute', width: 30, height: 30 }, style]} />;
-}
 
 /** The XP number counts up once the stamp has landed; with reduced motion it simply appears. */
 function CountUp({ to, reduced }: { to: number; reduced: boolean }) {
@@ -47,7 +37,7 @@ function CountUp({ to, reduced }: { to: number; reduced: boolean }) {
 }
 
 /** A stamp that presses down, then bounces: the moment a quest is really done (the server already said so). */
-function Stamp({ icon, gold, reduced }: { icon: string; gold: boolean; reduced: boolean }) {
+function Stamp({ icon, gold, night, reduced }: { icon: string; gold: boolean; night?: boolean; reduced: boolean }) {
   const s = useSharedValue(reduced ? 1 : 1.8);
   const r = useSharedValue(reduced ? 0 : -14);
   useEffect(() => {
@@ -57,8 +47,8 @@ function Stamp({ icon, gold, reduced }: { icon: string; gold: boolean; reduced: 
   }, [reduced, s, r]);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: s.get() }, { rotate: `${r.get()}deg` }] }));
   return <Animated.View style={[{ width: 72, height: 72, borderRadius: 24, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: gold ? color.accent : color.primary, borderBottomWidth: 4, borderBottomColor: gold ? '#E0B24F' : color.primaryInk }, style]}>
-    <Icon name={icon} size={36} color={gold ? color.accentInk : '#FFFFFF'} active />
+    backgroundColor: night ? '#2E3A5C' : gold ? color.accent : color.primary, borderBottomWidth: 4, borderBottomColor: night ? '#1E2740' : gold ? '#E0B24F' : color.primaryInk }, style]}>
+    <Icon name={icon} size={36} color={night ? '#FFD978' : gold ? color.accentInk : '#FFFFFF'} active />
   </Animated.View>;
 }
 
@@ -87,38 +77,42 @@ function Hop({ reduced, children }: { reduced: boolean; children: React.ReactNod
 }
 
 export function RewardBurst({ reward, onClose }: { reward: Reward; onClose: () => void }) {
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
+  const festive = useEffects(s => s.sparkle) && !reduced;
+  const { width, height } = useWindowDimensions();
   const game = useGame();
   useEffect(() => {
-    const timer = setTimeout(onClose, reward.next ? 4200 : 3200);
+    const timer = setTimeout(onClose, reward.show ?? (reward.next ? 4200 : 3200));
     return () => clearTimeout(timer);
   }, [reward, onClose]);
-  useEffect(() => {
-    if (Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-  }, [reward]);
-  const particles = useMemo(() => Array.from({ length: 14 }, (_, i) => ({
-    angle: (i / 14) * Math.PI * 2 + ((i * 37) % 10) / 30,
-    icon: [extras.sparkle, extras.heart, extras.exclaim2, extras.note][i % 4]!, delay: 160 + (i * 53) % 180,
-  })), []);
+  useEffect(() => { if (reward.kind !== 'event') feel('success'); }, [reward]);
   const gold = !!reward.levelUp || reward.kind === 'badge';
+  // Everyone in it celebrates side by side; more than four would not fit the card.
+  const cast = (reward.who ?? []).flatMap(id => game.stage.get(id) ?? []).slice(0, 4);
   return (
     <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
       {/* The backdrop closes it (skippable at any moment); the card's own buttons sit beside it, never inside it. */}
       <Pressable accessibilityRole="button" accessibilityLabel="보상 닫기" onPress={onClose}
         style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(20,32,28,0.28)' }} />
+      {festive && reward.confetti && <Confetti width={width} height={height} />}
       <View pointerEvents="box-none" style={{ alignItems: 'center', justifyContent: 'center' }}>
-        {!reduced && particles.map((p, i) => <Particle key={i} {...p} />)}
+        {festive && <Burst />}
         <Animated.View entering={reduced ? FadeIn : ZoomIn.springify().damping(14)} exiting={FadeOut}
           style={{ backgroundColor: color.surface, borderRadius: 26, ...shadow.float, paddingTop: 24, paddingBottom: 20, paddingHorizontal: 28,
             alignItems: 'center', gap: 8, minWidth: 248, maxWidth: 320 }}>
-          <Hop reduced={reduced}><Stamp icon={gold ? 'trophy' : reward.kind === 'arrive' ? 'pin' : 'check'} gold={gold} reduced={reduced} /></Hop>
+          <Hop reduced={reduced}><Stamp icon={gold ? 'trophy' : reward.icon ?? (reward.kind === 'arrive' ? 'pin' : 'check')} gold={gold} night={reward.night} reduced={reduced} /></Hop>
           <Text accessibilityRole="alert" style={{ color: color.text, fontSize: 20, lineHeight: 26, fontWeight: '800', letterSpacing: -0.4,
             textAlign: 'center', marginTop: 4 }}>{reward.title}</Text>
-          {reward.lines.map(line => <Text key={line} style={{ color: color.muted, ...type.label, textAlign: 'center' }}>{line}</Text>)}
+          {reward.lines.map((line, i) => <Text key={i + line} style={{ color: color.muted, ...type.label, textAlign: 'center' }}>{line}</Text>)}
+          {cast.length > 0 && <View testID="event-cast" style={{ flexDirection: 'row', justifyContent: 'center' }}>{cast.map(a => <CharacterSprite key={a.id} who={a.who} look={a.avatar.look}
+            action={reward.night ? 'sleep' : 'celebrate'} facing="front" scale={cast.length > 2 ? 0.55 : 0.75} />)}</View>}
           {!!reward.xp && <CountUp to={reward.xp} reduced={reduced} />}
           {reward.bar && <XpBar {...reward.bar} reduced={reduced} />}
           {reward.progress && reward.progress.total > 0 && <Text style={{ color: color.primaryInk, ...type.label, fontWeight: '800' }}>
             오늘의 모험 {reward.progress.done}/{reward.progress.total}</Text>}
+          {reward.action && <Pressable accessibilityRole="button" accessibilityLabel={reward.action.label} onPress={() => { const go = reward.action!.run; onClose(); go(); }}
+            style={{ marginTop: 4, alignSelf: 'stretch', minHeight: 44, borderRadius: 12, backgroundColor: color.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ color: color.primaryInk, ...type.label, fontWeight: '800' }}>{reward.action.label}</Text></Pressable>}
           {reward.next && <Pressable accessibilityRole="button" accessibilityLabel={`다음 퀘스트: ${reward.next.name}`}
             onPress={() => { const next = reward.next!.id; onClose(); game.showQuest(next); }}
             style={{ marginTop: 4, alignSelf: 'stretch', minHeight: 44, borderRadius: 12, backgroundColor: color.primarySoft,

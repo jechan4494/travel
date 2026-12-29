@@ -65,3 +65,6 @@ as a 502). In the test database only, let `trip_guard()` read a copy of `pg_time
 background, sharing off), `RUN=net` (offline, background, expired login, another trip) and `RUN=keys` (every text field with a
 simulated on-screen keyboard and Hangul composition). `SMALL=1` uses a 320 × 568 phone. The keyboard is the browser's
 `visualViewport` made smaller, so real iOS and Android keyboards still have to be checked by hand.
+
+`flow/events.mjs` plays the travel events (docs/events.md) on two phones: `RUN=mates`, `place`, `surprise` (waits over a minute for a
+real offer), `queue` and `load` (frames, memory; run it alone, or other tests slow the frames down).

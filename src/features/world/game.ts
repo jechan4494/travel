@@ -67,7 +67,9 @@ export const rootOf: Record<Tab, Panel> = {
 
 export const tabSnap: Record<Tab, Snap> = { map: 'peek', trip: 'full', quests: 'half', friends: 'full', me: 'full' };
 
-export type Reward = { title: string; lines: string[]; xp?: number; levelUp?: boolean; kind?: 'quest' | 'arrive' | 'level' | 'badge';
+export type Reward = { title: string; lines: string[]; xp?: number; levelUp?: boolean; kind?: 'quest' | 'arrive' | 'level' | 'badge' | 'event';
+  /** Events: their own picture, who celebrates, confetti, how long it stays and where its button leads. */
+  icon?: string; night?: boolean; who?: string[]; confetti?: boolean; show?: number; action?: { label: string; run: () => void };
   /** Quests: my XP bar before and after, today's progress after, the quest to do next, and two characters together. */
   bar?: { from: number; to: number; rank: number }; progress?: { done: number; total: number };
   next?: { id: string; name: string }; record?: Quest; together?: boolean };

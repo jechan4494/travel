@@ -1,14 +1,15 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, Keyboard, StyleSheet, View, type ScrollViewInstance, type ViewInstance, type TextInputProps,
   type ViewStyle } from 'react-native';
-import * as Haptics from 'expo-haptics';
 import { create } from 'zustand';
 import { Text, TextInput } from '@/components/Text';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSpring, withTiming }
+import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withSpring, withTiming }
   from 'react-native-reanimated';
 import { Icon } from '@/components/Icon';
 import { anchor, sheetScroll } from '@/features/tutorial/anchors';
+import { useCalm } from '@/lib/calm';
+import { feel } from '@/lib/haptics';
 import { useAppHeight, useKeyboard, useReveal, withKeyboard } from '@/lib/keyboard';
 import { sheetHeights } from '@/lib/keyboard-math';
 import { color, motion, radius, shadow, spacing, touch, type } from '@/theme/tokens';
@@ -35,14 +36,14 @@ const tones: Record<Tone, { bg: string; fg: string; edge?: string }> = {
 };
 
 /** A light tick on touch for native builds (the web has no haptics). */
-export const tick = () => { if (Platform.OS !== 'web') void Haptics.selectionAsync().catch(() => {}); };
+export const tick = () => { if (Platform.OS !== 'web') feel('tick'); };
 
 /** Squeezes a little while pressed and springs back: the one press feel shared by buttons, chips and cards. */
 export function Press({ children, onPress, disabled, style, label, role = 'button', selected, haptic = true, hitSlop, scaleTo = 0.96 }: {
   children: ReactNode; onPress?: () => void; disabled?: boolean; style?: ViewStyle | ViewStyle[]; label?: string;
   role?: 'button' | 'tab' | 'link'; selected?: boolean; haptic?: boolean; hitSlop?: number; scaleTo?: number;
 }) {
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   const scale = useSharedValue(1);
   const anim = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   // Flex sizing belongs to the pressable box itself, or a shrinking button would overflow its row.
@@ -136,7 +137,7 @@ export function Segments<T extends string>({ value, options, onChange }: {
   value: T; options: { id: T; label: string }[]; onChange: (id: T) => void;
 }) {
   const [width, setWidth] = useState(0);
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   const index = Math.max(0, options.findIndex(o => o.id === value));
   const x = useSharedValue(0);
   const each = width ? (width - 6) / options.length : 0;
@@ -212,7 +213,7 @@ export function Stars({ value, onChange, label }: { value: number | null; onChan
 
 /** Progress bar whose fill grows to its value (instantly with reduced motion). */
 export function Meter({ value, color: fill = color.primary, height = 8 }: { value: number; color?: string; height?: number }) {
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   const target = Math.min(1, Math.max(0, value));
   const w = useSharedValue(reduced ? target : 0);
   useEffect(() => { w.set(reduced ? target : withTiming(target, { duration: motion.slow * 2 })); }, [target, reduced, w]);
@@ -227,7 +228,7 @@ export function Meter({ value, color: fill = color.primary, height = 8 }: { valu
 
 /** Placeholder block that gently pulses while content loads. */
 export function Skeleton({ height = 16, width = '100%', round = radius.sm }: { height?: number; width?: number | `${number}%`; round?: number }) {
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   const o = useSharedValue(0.55);
   useEffect(() => {
     if (reduced) return;
@@ -369,7 +370,7 @@ export function Sheet({ snap, onSnap, header, children, bottom = 0, top = 0, pag
   const [footer, setFooter] = useState<ReactNode>(null);
   const fixed = snap === 'peek' ? null : footer;
   useEffect(() => { if (!fixed) useFooterHeight.setState({ height: 0 }); }, [fixed]);
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   const heights = useMemo(() => {
     return sheetHeights(height - bottom, top, lift, PEEK);
   }, [height, bottom, top, lift]);

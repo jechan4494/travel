@@ -3,9 +3,10 @@
 // and point at comes from features/tutorial; this file only draws it.
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, Pressable, View, useWindowDimensions } from 'react-native';
-import Animated, { FadeIn, FadeInDown, FadeOut, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown, FadeOut, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { Text } from '@/components/Text';
+import { useCalm } from '@/lib/calm';
 import { Icon } from '@/components/Icon';
 import { END, backward, canGoBack, forward, progress, sceneOf, type Guide, type Run } from '@/features/tutorial/engine';
 import type { Facts } from '@/features/tutorial/guides';
@@ -74,7 +75,7 @@ function useTarget(name: string | undefined, other: string | undefined, reveal: 
 }
 
 /** The on-screen keyboard is up (phones), or a field has the focus on a phone-sized browser window. */
-function useTyping() {
+export function useTyping() {
   const [up, setUp] = useState(false);
   useEffect(() => {
     if (Platform.OS !== 'web') {
@@ -127,7 +128,7 @@ function Pointing({ now, ...props }: Props & { now: NonNullable<ReturnType<typeo
 
 /** A small arrow nudging towards the control. */
 function Pointer({ x, y, up }: { x: number; y: number; up: boolean }) {
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   const t = useSharedValue(0);
   useEffect(() => { if (!reduced) t.set(withRepeat(withTiming(1, { duration: 520 }), -1, true)); }, [t, reduced]);
   const nudge = useAnimatedStyle(() => ({ transform: [{ translateY: (up ? 5 : -5) * t.get() }] }));
@@ -185,7 +186,7 @@ const practice = [
 /** A pretend quest to finish. It exists only in this component: nothing is sent, saved or rewarded, real quests stay as they are. */
 function Practice({ say, ready, ...props }: Props & { say: string; ready: boolean }) {
   const [step, setStep] = useState(0);
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   const last = useRef(props.onPractised);
   useEffect(() => { last.current = props.onPractised; });
   useEffect(() => { if (step === practice.length) last.current(); }, [step]);

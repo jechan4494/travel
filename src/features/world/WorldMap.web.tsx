@@ -6,7 +6,7 @@ import type { Category } from '@/types/adventure';
 import { installIcons, picturePin } from './map-icons';
 import { edgePoint } from './quest-flow';
 import { distanceLabel } from './quests';
-import { Puppet, glowMarker, injectPuppetCss, puppetScale } from './map-puppets';
+import { Puppet, glowMarker, injectPuppetCss, puppetScale, sparkMarker, twinkleMarker } from './map-puppets';
 import type { WorldMapProps } from './map-types';
 import { metres, type LngLat } from './motion';
 import { fromTile, tileRef, type Picked } from './places';
@@ -59,6 +59,8 @@ export default function WorldMap(props: WorldMapProps) {
     const puppets = new Map<string, Puppet>();
     const glows: ReturnType<typeof glowMarker>[] = [];
     let glowKey = '';
+    const sparks = new Map<number, ReturnType<typeof sparkMarker>>(), twinkles: ReturnType<typeof twinkleMarker>[] = [];
+    let twinkleKey = '';
     const scaleChars = () => container.current?.style.setProperty('--tq-s', puppetScale(map.getZoom()).toFixed(3));
     scaleChars();
     map.on('zoom', scaleChars);
@@ -288,6 +290,14 @@ export default function WorldMap(props: WorldMapProps) {
         glows.splice(0).forEach(g => g.remove());
         points.forEach(pt => glows.push(glowMarker(map, pt)));
       }
+      for (const s of frame.sparks) if (!sparks.has(s.id)) sparks.set(s.id, sparkMarker(map, s.point, latest.current.stage.reduced));
+      if (sparks.size > frame.sparks.length) for (const [id, m] of sparks) if (!frame.sparks.some(s => s.id === id)) { m.remove(); sparks.delete(id); }
+      const special = latest.current.special, stars = (latest.current.stage.reduced ? 'still;' : '') + special.map(pt => pt.join(',')).join(';');
+      if (stars !== twinkleKey) {
+        twinkleKey = stars;
+        twinkles.splice(0).forEach(m => m.remove());
+        special.forEach(pt => twinkles.push(twinkleMarker(map, pt, latest.current.stage.reduced)));
+      }
       if (!ready.current) return;
       if (frame.route !== route) {
         route = frame.route;
@@ -355,7 +365,7 @@ export default function WorldMap(props: WorldMapProps) {
     const map = mapRef.current;
     if (map && ready.current) (map.getSource('plan') as GeoJSONSource | undefined)?.setData(line(props.plan));
   }, [props.plan]);
-  useEffect(() => { props.stage.refresh(); }, [props.active, props.stage]);
+  useEffect(() => { props.stage.refresh(); }, [props.active, props.special, props.stage]);
 
   useEffect(() => {
     const map = mapRef.current;

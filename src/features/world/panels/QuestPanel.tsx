@@ -2,10 +2,11 @@ import { waitingLabel } from '@/features/trips/changes';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import Animated, { FadeInDown, LinearTransition, useAnimatedProps, useReducedMotion, useSharedValue, withTiming }
+import Animated, { FadeInDown, LinearTransition, useAnimatedProps, useSharedValue, withTiming }
   from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 import { Text } from '@/components/Text';
+import { useCalm } from '@/lib/calm';
 import { Icon } from '@/components/Icon';
 import { tripToday, validDate } from '@/features/trips/model';
 import { confirmAction } from '@/lib/dialog';
@@ -42,7 +43,7 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 /** Progress ring that fills to its value when the quest book opens or a quest is completed. */
 function Ring({ value, size = 54, label }: { value: number; size?: number; label: string }) {
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   const r = size / 2 - 5;
   const length = 2 * Math.PI * r;
   const v = useSharedValue(reduced ? value : 0);

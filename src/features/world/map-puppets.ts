@@ -52,6 +52,15 @@ const CSS = `
 .tq-glow b{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border-radius:50%;background:#FF9955;
  border:3px solid #fff;box-shadow:0 0 12px 4px rgba(255,153,85,.6)}
 @keyframes tq-ring{to{transform:scale(1.25);opacity:0}}
+.tqc-say.mark{font:800 26px/1 Jua,-apple-system,sans-serif;color:#fff;background:#FF9955;padding:6px 15px 7px;animation:tqc-mark .9s cubic-bezier(.3,1.5,.6,1)}
+.tqc-say.mark+.tqc-tail{background:#FF9955}
+@keyframes tqc-mark{0%{transform:translateX(-50%) scale(.2);opacity:0}35%{transform:translateX(-50%) translateY(-10px) scale(1.25);opacity:1}60%{transform:translateX(-50%) scale(.94)}80%{transform:translateX(-50%) translateY(-4px) scale(1.04)}100%{transform:translateX(-50%) scale(1)}}
+.tq-spark,.tq-twinkle{position:absolute;width:70px;height:70px;pointer-events:none}
+.tq-spark img{position:absolute;left:26px;top:26px;width:20px;height:20px;opacity:0;animation:tq-fly 1.3s ease-out 2 forwards;animation-delay:var(--d)}
+@keyframes tq-fly{0%{opacity:0;transform:translate(0,0) scale(.4)}20%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y)) scale(1.1)}}
+.tq-twinkle img{position:absolute;width:16px;height:16px;animation:tq-twinkle 2.4s ease-in-out infinite;animation-delay:var(--d)}
+@keyframes tq-twinkle{0%,100%{opacity:.15;transform:scale(.5)}50%{opacity:1;transform:scale(1.1)}}
+.tq-still *{animation:none!important}.tq-still.tq-spark img{opacity:0}
 .tqc-sprite.chibi{background:none!important;animation:none!important}
 .tqc-sprite.chibi svg{width:${CELL}px;height:${CELL}px;overflow:visible}
 .tqc-sprite.chibi .tqx-legL,.tqc-sprite.chibi .tqx-legR,.tqc-sprite.chibi .tqx-armL,.tqc-sprite.chibi .tqx-armR{transform-box:fill-box;transform-origin:50% 8%}
@@ -79,7 +88,7 @@ const CSS = `
  box-shadow:0 2px 5px rgba(0,0,0,.2)}
 .tqc-me:after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-4px;border:4px solid transparent;border-top-color:#397D67}
 @media (prefers-reduced-motion: reduce){.chibi .tqx-legL,.chibi .tqx-legR,.chibi .tqx-armL,.chibi .tqx-armR,.chibi .tqx-head,.chibi .tqx-body,.chibi .tqx-eyes{animation:none!important}}
-@media (prefers-reduced-motion: reduce){.aux-bob,.aux-bob-fast,.aux-float,.aux-breathe,.tq-glow i,.tqc-fx{animation:none!important}}
+@media (prefers-reduced-motion: reduce){.aux-bob,.aux-bob-fast,.aux-float,.aux-breathe,.tq-glow i,.tqc-fx,.tqc-say.mark,.tq-spark img,.tq-twinkle img{animation:none!important}}
 ${[1, 2, 3, 4, 5, 6, 8].map(n => `@keyframes tqc-steps-${n}{from{background-position-x:0}to{background-position-x:-${n * CELL}px}}`).join('\n')}
 `;
 
@@ -215,7 +224,7 @@ export class Puppet {
     this.say = this.tail = null;
     if (!text) return;
     this.say = document.createElement('div');
-    this.say.className = 'tqc-say';
+    this.say.className = 'tqc-say' + (/^[!?]+$/.test(text) ? ' mark' : '');
     this.say.textContent = text;
     this.tail = document.createElement('div');
     this.tail.className = 'tqc-tail';
@@ -244,5 +253,24 @@ export function glowMarker(map: MapLibre, point: [number, number]) {
   el.innerHTML = '<i></i><i></i><b></b>';
   return new Marker({ element: el, anchor: 'center', pitchAlignment: 'map' }).setLngLat(point).addTo(map);
 }
+
+const sprinkle = (map: MapLibre, point: [number, number], className: string, still: boolean, stars: [left: string, top: string, vars: string][]) => {
+  const el = document.createElement('div');
+  el.className = className + (still ? ' tq-still' : '');
+  el.setAttribute('aria-hidden', 'true');
+  for (const [left, top, vars] of stars) {
+    const img = document.createElement('img');
+    img.alt = ''; img.src = url(extras.sparkle);
+    img.style.cssText = `left:${left};top:${top};${vars}`;
+    el.append(img);
+  }
+  return new Marker({ element: el, anchor: 'center', offset: [0, -22] }).setLngLat(point).addTo(map);
+};
+/** A burst over a place where something just happened. */
+export const sparkMarker = (map: MapLibre, point: [number, number], still: boolean) => sprinkle(map, point, 'tq-spark', still,
+  Array.from({ length: 8 }, (_, i) => { const a = i / 8 * Math.PI * 2; return ['25px', '25px', `--x:${Math.round(Math.cos(a) * 52)}px;--y:${Math.round(Math.sin(a) * 44 - 12)}px;--d:${i % 3 * 90}ms`]; }));
+/** Quiet twinkling around a special place's pin. */
+export const twinkleMarker = (map: MapLibre, point: [number, number], still: boolean) => sprinkle(map, point, 'tq-twinkle', still,
+  [['2px', '14px', '--d:0ms'], ['52px', '4px', '--d:800ms'], ['50px', '42px', '--d:1600ms']]);
 
 export const heartUrl = () => url(extras.heart);

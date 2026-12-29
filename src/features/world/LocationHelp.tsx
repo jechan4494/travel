@@ -1,7 +1,8 @@
 import { Linking, Platform, Pressable, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown, FadeOut, useReducedMotion } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
 import { Icon } from '@/components/Icon';
 import { Text } from '@/components/Text';
+import { useCalm } from '@/lib/calm';
 import { color, radius, shadow, spacing, type } from '@/theme/tokens';
 import { Btn } from './ui';
 
@@ -64,7 +65,7 @@ function steps(problem: LocationProblem, where: Device): string[] {
  * is off, opens that settings screen where the platform allows it, and tries again when I come back.
  */
 export function LocationHelp({ problem, onRetry, onClose }: { problem: LocationProblem; onRetry: () => void; onClose: () => void }) {
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   const where = device();
   const open = opener(problem, where);
   const title = problem === 'denied' ? '위치 권한이 꺼져 있어요' : '휴대폰 위치가 꺼져 있어요';
