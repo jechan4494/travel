@@ -228,12 +228,11 @@ export default function WorldMap(props: WorldMapProps) {
       const at = map.project(edge.point);
       const spot = edgePoint(box.clientWidth, box.clientHeight, at.x, at.y, edge.inset);
       if (!spot) { arrow.style.display = 'none'; return; }
-      const centre = map.getCenter();
-      const away = metres([centre.lng, centre.lat], edge.point);
+      const here = latest.current.stage.here();
       arrow.style.display = 'flex'; arrow.style.flexDirection = 'column'; arrow.style.alignItems = 'center';
       arrow.style.left = spot.x + 'px'; arrow.style.top = spot.y + 'px';
       (arrow.querySelector('[data-a]') as HTMLElement).style.transform = `rotate(${spot.angle}deg)`;
-      const text = `${edge.label} · 직선 ${distanceLabel(away)}`;
+      const text = here ? `${edge.label} · 직선 ${distanceLabel(metres(here, edge.point))}` : edge.label;
       const label = arrow.querySelector('[data-l]') as HTMLElement;
       label.textContent = text;
       // Keep the label on screen: slide it inward when the arrow sits near a side.

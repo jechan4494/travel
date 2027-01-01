@@ -91,7 +91,7 @@ try {
     const walk = async (p, to, accuracy) => { await p.context.setGeolocation(geo(to, accuracy)); await t.sleep(2600); };
     await t.sleep(2500); await walk(a, [135.5075, 34.6686]); await walk(a, [135.50745, 34.6686]); await came(a, '근처에 진행할 수 있는 퀘스트', '예정 장소 근처 접근', { kind: 'card' }); await shot(a, 'A-근처');
     // An impossible jump right onto the place, taken back at once.
-    await walk(a, far); await clear(a); const j = a.seen.length; await a.context.setGeolocation(geo([136.6, 35.2])); await t.sleep(900); await a.context.setGeolocation(geo(far)); await t.sleep(7000); check(!a.seen.slice(j).some(s => s.text.includes('도착')), 'GPS가 잠깐 튀어도 도착 이벤트 없음', JSON.stringify(a.seen.slice(j)));
+    await walk(a, far); await clear(a); check(/직선 \d/.test(await t.text(a)), '위치를 알 때는 거리를 보임', await t.text(a)); const j = a.seen.length; await a.context.setGeolocation(geo([136.6, 35.2])); await t.sleep(900); await a.context.setGeolocation(geo(far)); await t.sleep(7000); check(!a.seen.slice(j).some(s => s.text.includes('도착')), 'GPS가 잠깐 튀어도 도착 이벤트 없음', JSON.stringify(a.seen.slice(j)));
     await walk(a, [P[0] + 0.0002, P[1]], 900); check(!saw(a, '도착했어요!').length, '오차가 큰 좌표로는 도착하지 않음');
     await walk(a, [P[0] + 0.0060, P[1]]); await walk(a, [P[0] + 0.0030, P[1]]); await walk(a, P); await came(a, '도착했어요!', '목적지 도착', { kind: 'card' }); await shot(a, 'A-도착'); await came(a, '도착!', '도착한 캐릭터가 기뻐함', { kind: 'say' });
     await walk(a, far); await walk(a, P); await t.sleep(3000); check(saw(a, '도착했어요!', 'card').length === 1, '경계를 드나들어도 도착은 한 번', saw(a, '도착했어요!', 'card').length);

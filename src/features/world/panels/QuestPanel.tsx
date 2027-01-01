@@ -11,7 +11,7 @@ import { Icon } from '@/components/Icon';
 import { tripToday, validDate } from '@/features/trips/model';
 import { confirmAction } from '@/lib/dialog';
 import { discard, pending, read, remember } from '@/services/offline';
-import { level } from '@/features/gamification/rules';
+import { ExpeditionCard } from '@/features/traveler/ExpeditionCard';
 import { color, motion, radius, shadow, spacing, touch, type } from '@/theme/tokens';
 import { member, placeName, type Audience, type Proof, type Quest, type QuestType } from '@/types/adventure';
 import { avatarOf } from '../characters';
@@ -100,7 +100,7 @@ export function QuestPanel() {
   const phaseIn = (q: Quest) => phaseOf(q, data.visits);
   const today = tripToday(trip);
   // The journal: pinned first, then under way, ready, today, the rest; completed last (folded away in 전체).
-  const rows = bookOrder(rowsOf(data, game.me, game.stage.get(game.me)?.point ?? null), new Set(game.pinned ? [game.pinned] : []), today);
+  const rows = bookOrder(rowsOf(data, game.me, game.stage.here()), new Set(game.pinned ? [game.pinned] : []), today);
   const distances = new Map(rows.map(r => [r.quest.id, r.distance]));
   const membersAll = data.members.map(m => m.user_id);
   const shared = (q: Quest) => q.audience !== 'me' && crewOf(q, membersAll).length > 1;
@@ -119,7 +119,6 @@ export function QuestPanel() {
   // The 묵을곳 quest is everybody's: with the open ones until it is done, then with the finished ones.
   const required = game.stayQuest && (game.stayQuest.done ? filter === 'done' || filter === 'all' && showDone : filter !== 'near' && filter !== 'done')
     ? game.stayQuest : null;
-  const lv = level(data.xp);
   const todays = data.quests.filter(q => q.due === today);
   const scope = todays.length ? todays : data.quests;
   const progress = progressOf(scope);
@@ -130,20 +129,21 @@ export function QuestPanel() {
   // One group alone needs no title, unless it is all for another day.
   const sections: { title: string; quests: Quest[] }[] = groups.length > 1 || groups[0]?.title === '다른 날' ? groups : [{ title: '', quests: shown }];
   return <>
+    <ExpeditionCard />
     {data.quests.length > 0 && <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2,
       borderRadius: radius.lg + 2, backgroundColor: color.primary, borderBottomWidth: 4, borderBottomColor: color.primaryInk }}>
       <Ring value={progress.fraction} label={`${progress.done}/${progress.total}`} />
       <View style={{ flex: 1, gap: 3 }}>
         <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '800', letterSpacing: -0.4 }}>
           {todays.length ? '오늘의 모험' : '이번 여행'} · {left.length ? `${left.length}개 남았어요` : '모두 해냈어요!'}</Text>
-        <Text style={{ color: '#FFFFFF', ...type.caption, fontWeight: '700' }}>Lv.{lv.rank} · {data.xp} XP{reward > 0 ? ` · 다 끝내면 +${reward} XP` : ''}</Text>
+        <Text style={{ color: '#FFFFFF', ...type.caption, fontWeight: '700' }}>우리의 원정 점수 {data.xp}점{reward > 0 ? ` · 다 끝내면 +${reward}점` : ''}</Text>
       </View>
     </View>}
     <Segments value={filter} onChange={setFilter} options={[
       { id: 'today', label: '오늘' }, { id: 'near', label: '내 주변' }, { id: 'together', label: '함께' }, { id: 'all', label: '전체' },
       { id: 'done', label: '완료' }]} />
     {queue.length > 0 && <Card tone="butter">
-      <P soft>연결되면 차례대로 한 번씩만 보내요.</P>
+      <P soft>저장을 기다리고 있어요. 차례대로 한 번씩만 다시 보내요.</P>
       {queue.map(command => <View key={command.request_id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <View style={{ flex: 1 }}><P>{waitingLabel(command, data)}</P></View>
         <Btn small tone="plain" label="취소" onPress={() => {
@@ -156,7 +156,7 @@ export function QuestPanel() {
     </Card>}
     {required && <StayQuestRow quest={required} card />}
     {!list.length && !(filter === 'done' && required) && <Empty icon={filter === 'done' ? 'check' : filter === 'near' ? 'locate' : 'flag'}
-      title={filter === 'done' ? '아직 완료한 퀘스트가 없어요' : filter === 'near' ? `${distanceLabel(NEAR)} 안에 진행할 퀘스트가 없어요`
+      title={filter === 'done' ? '아직 완료한 퀘스트가 없어요' : filter === 'near' ? !game.stage.here() ? '지금 내 위치를 몰라요' : `${distanceLabel(NEAR)} 안에 진행할 퀘스트가 없어요`
         : filter === 'together' ? '함께 하는 퀘스트가 없어요'
         : data.quests.length ? '지금 진행 중인 퀘스트가 없어요' : '하고 싶은 일을 퀘스트로 만들어요'}
       hint={filter === 'near' ? '위치를 켜면 가까운 순서로 보여요.' : filter !== 'today' ? undefined : data.quests.length
@@ -194,7 +194,7 @@ function QuestCard({ quest: q, phase, ordering, fresh, prev, next }: { quest: Qu
   const mine = crew.includes(game.me);
   const mineDone = done.includes(game.me);
   const place = game.savedPlace(q.saved_id);
-  const me = game.stage.get(game.me)?.point;
+  const me = game.stage.here();
   const distance = me && place && place.lat != null && place.lng != null ? metres(me, [place.lng, place.lat]) : null;
   const finished = phase === 'done';
   // Moves within the chapter on screen: swaps this quest with its visible neighbour in the shared order.
@@ -242,7 +242,7 @@ function QuestCard({ quest: q, phase, ordering, fresh, prev, next }: { quest: Qu
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
       {waiting && <Text style={{ color: color.accentInk, ...type.caption }}>연결 대기 중</Text>}
       {!waiting && finished && <SmallAction icon="undo" label="완료 취소" disabled={busy}
-        onPress={() => confirmAction('완료를 취소할까요?', '받은 경험치도 함께 돌려놔요.', () => void game.setStatus(q, 'NOT_STARTED'))} />}
+        onPress={() => confirmAction('완료를 취소할까요?', '받은 점수도 함께 돌려놔요.', () => void game.setStatus(q, 'NOT_STARTED'))} />}
       {!waiting && finished && <SmallAction icon="edit" label="기록" onPress={() => game.open({ type: 'record', saved: q.saved_id, quest: q,
         kind: categories[game.savedPlace(q.saved_id)?.category ?? 'other'].record }, 'full')} />}
       {!waiting && phase === 'held' && <SmallAction icon="play" label="다시 하기" disabled={busy} onPress={() => void game.setStatus(q, 'NOT_STARTED')} />}
@@ -383,8 +383,8 @@ export function QuestEditor({ quest, saved }: { quest?: Quest; saved?: string | 
       })}</Row>}
       {audience !== 'me' && <Chip icon="check" label={together ? '모두 각자 완료해야 끝나요' : '한 명만 완료해도 끝나요'} active={together}
         onPress={() => setTogether(!together)} />}
-      <P soft>{together ? '맡은 사람마다 각자 인증하고, 각자 경험치를 한 번씩 받아요. 모두 끝나면 퀘스트가 완료돼요.'
-        : '맡은 사람 중 누구든 완료하면 끝나요. 경험치는 완료한 사람이 한 번 받아요.'}</P>
+      <P soft>{together ? '맡은 사람마다 각자 인증하고, 각자 점수를 한 번씩 받아요. 모두 끝나면 퀘스트가 완료돼요.'
+        : '맡은 사람 중 누구든 완료하면 끝나요. 점수는 완료한 사람이 한 번 받아요.'}</P>
     </Section>}
     {shared && <Section title="완료 조건">
       <Row>{proofs.map(p => <Chip key={p.id} label={p.label} active={proof === p.id} onPress={() => setProof(p.id)} />)}</Row>
@@ -405,7 +405,7 @@ export function QuestEditor({ quest, saved }: { quest?: Quest; saved?: string | 
           {['JPY', 'KRW'].map(c => <Chip key={c} label={c === 'JPY' ? '엔' : '원'} active={currency === c} onPress={() => setCurrency(c)} />)}
         </Row>
       </Row>
-      <Chip icon="star" label={main ? '메인 퀘스트 (보상 200 XP)' : '메인 퀘스트로 만들기'} active={main} tone="butter" onPress={() => setMain(!main)} />
+      <Chip icon="star" label={main ? '메인 퀘스트 (200점)' : '메인 퀘스트로 만들기'} active={main} tone="butter" onPress={() => setMain(!main)} />
     </>}
     {!budgetOk && <P soft>비용은 숫자로 입력하세요.</P>}
     {quest && <Btn small tone="plain" icon="trash" label="퀘스트 삭제" disabled={busy} onPress={() => void game.removeQuest(quest)} />}

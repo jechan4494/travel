@@ -1,0 +1,54 @@
+// What a journey leaves behind: a hidden quest on the way, then the passport, the map, titles, feats and looks.
+import * as t from './lib.mjs';
+const { check, tap, sees, shot, api } = t;
+const p = await t.phone('A', process.env.SMALL ? { width: 320, height: 568 } : {});
+const day = n => new Date(Date.now() + 9 * 3600e3 + n * 86400e3).toISOString().slice(0, 10);
+const ok = async (...x) => { const r = await api(p, ...x); if (r.status >= 300) throw Error(x[0] + ' ' + r.status + ' ' + JSON.stringify(r.body)); return r.body; };
+const open = path => p.page.goto(t.BASE + path, { waitUntil: 'domcontentloaded' });
+/** Nothing may stick out sideways. */
+const fits = async what => check(await p.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), what + ' 가로로 넘치지 않음');
+try {
+  await t.signup(p, `co.${Date.now().toString(36)}@example.test`, '찬이', '남성');
+  t.step(p, '빈 수집품'); await open('/collection'); check(await sees(p, '아직 스탬프가 없어요', 30000), '빈 여권', await t.text(p)); await shot(p, '여권-비어-있음');
+  await tap(p, '지도', { role: 'tab' }); check(await sees(p, '원정을 마치면 다녀온 나라가 칠해져요.'), '빈 지도');
+  await tap(p, '꾸미기', { role: 'tab' }); check(!!await p.page.locator('[role=radio][aria-label^="새벽 하늘, Lv.2에"][aria-disabled=true]').count(), '아직 못 쓰는 꾸미기');
+  const [seoul] = await ok('/cities?q=' + encodeURIComponent('서울')); await ok('/me/home', 'PUT', { city: seoul.id });
+  const trip = (await ok('/trips', 'POST', { name: '오사카와 교토', country: '일본', city: '오사카', start_date: day(-1), end_date: day(0), timezone: 'Asia/Tokyo', relation: 'solo' })).id;
+  const act = (operation, payload) => ok(`/trips/${trip}/actions`, 'POST', { operation, payload, request_id: crypto.randomUUID() });
+  const go = async (name, category, lat, lng) => { const id = (await act('spot', { name, category, lat, lng })).id; await act('visit', { saved_id: id, manual: false, gps: { lat, lng, accuracy: 5 } }); };
+  await go('도톤보리', 'sight', 34.6687, 135.5013); await go('골목 카페', 'cafe', 34.67, 135.502); await go('기요미즈데라', 'sight', 34.9949, 135.785);
+  const mine = () => ok(`/trips/${trip}/expedition`);
+  check((await mine()).hidden === null, '아직 발견 전');
+  t.step(p, '발견'); await open('/'); await t.find(p, '지도', { role: 'tab', timeout: 30000 }); await t.sleep(2500);
+  if (await t.find(p, '보상 닫기', { timeout: 500 })) await tap(p, '보상 닫기', { after: 600 });
+  await go('시장 가게', 'shop', 34.665, 135.506);
+  check(await sees(p, '숨겨진 모험을 발견했어요!', 20000), '숨겨진 퀘스트 발견', await t.text(p)); await shot(p, '발견');
+  check((await mine()).hidden.told, '알린 것으로 저장'); await open('/'); await t.find(p, '퀘스트', { role: 'tab', exact: false, timeout: 30000 }); await t.sleep(3000);
+  check(!(await t.text(p)).includes('숨겨진 모험을 발견했어요!'), '다시 열어도 한 번만');
+  if (await t.find(p, '보상 닫기', { timeout: 300 })) await tap(p, '보상 닫기');
+  await tap(p, '퀘스트', { role: 'tab', exact: false, after: 1500 }); check(await sees(p, '숨겨진 퀘스트 · 마칠 때 지급'), '원정 카드에 표시', await t.text(p)); await shot(p, '카드');
+  await act('note', { body: '둘째 날까지 천천히 걸으며 골목과 가게를 하나씩 구경했다. 오래 기억하고 싶은 여행.' });
+  const before = (await ok('/me/traveler')).xp;
+  t.step(p, '정산'); await open(`/expedition?trip=${trip}&view=settle`); check(await sees(p, '숨겨진 퀘스트 · 도시의 세 가지 얼굴 +50', 30000), '정산에 포함', await t.text(p));
+  await tap(p, '보상 정산하기', { after: 600 }); await tap(p, '마치기', { after: 1500 });
+  check(await sees(p, '원정을 완료했어요!'), '결과'); check(await sees(p, '엠블럼 · 첫 발걸음'), '새로 얻은 것', await t.text(p)); await shot(p, '결과');
+  const after = (await ok('/me/traveler')).xp; check(after - before === (await mine()).rows.filter(r => r.kind !== 'quest').reduce((s, r) => s + r.delta, 0), '정산 합계', [before, after]);
+  await tap(p, '보상 확인하기', { after: 1500 });
+  t.step(p, '꾸미기'); check(await sees(p, '카드 배경'), '꾸미기로', await t.text(p));
+  const wear = async name => { await p.page.locator(`[role=radio][aria-label^="${name}"]`).click(); await t.sleep(900); };
+  await wear('새벽 하늘'); await wear('나침반'); await wear('방랑자의 테두리'); await wear('첫 발걸음');
+  const style = (await ok('/me/traveler')).style; check(['bg-dawn', 'icon-compass', 'frame-wander', 'feat-first'].every(id => Object.values(style).some(s => s.id === id)), '고른 꾸미기 저장', style); await fits('꾸미기'); await shot(p, '꾸미기');
+  check((await api(p, '/me/collection/style/background', 'PUT', { item: 'bg-legend' })).status === 422, '없는 꾸미기는 거절');
+  await tap(p, '여권', { role: 'tab', after: 700 }); check(await sees(p, '나라 1곳 · 도시 2곳', 5000).catch(() => false) || (await t.text(p)).includes('나라 1곳 · 도시 2곳'), '여권 합계', await t.text(p)); check(await sees(p, '교토시') || await sees(p, '교토'), '도시 스탬프'); await fits('여권'); await shot(p, '여권');
+  await tap(p, '지도', { role: 'tab', after: 700 }); check(await p.page.getByLabel('탐험 지도. 나라 1곳, 도시 2곳').count() === 1, '탐험 지도'); await shot(p, '지도');
+  await tap(p, '세계', { role: 'tab', after: 500 }); await fits('세계 지도'); await shot(p, '세계');
+  await tap(p, '칭호', { role: 'tab', after: 700 }); check(await sees(p, '2 / 15'), '칭호 진행률', await t.text(p)); await shot(p, '칭호');
+  await tap(p, '업적', { role: 'tab', after: 700 }); check(await sees(p, '내 엠블럼 · 해제하기'), '업적 엠블럼'); await fits('업적'); await shot(p, '업적');
+  await open('/collection?tab=titles'); await sees(p, '미식 탐험가', 30000); check(!(await ok('/me/traveler')).fresh.length, '확인한 것은 새것이 아님');
+  t.step(p, '마이'); await open('/'); await t.find(p, '마이', { role: 'tab', exact: false, timeout: 30000 }); await t.sleep(2000); if (await t.find(p, '보상 닫기', { timeout: 300 })) await tap(p, '보상 닫기');
+  await tap(p, '마이', { role: 'tab', exact: false, after: 1500 }); check(await sees(p, '다음 해금: Lv.7 새잎 테두리'), '다음 해금', await t.text(p));
+  await p.page.getByText('여행자 레벨', { exact: true }).first().scrollIntoViewIfNeeded(); await t.sleep(500); await shot(p, '마이');
+  await tap(p, '탐험 지도', { exact: false, after: 1200 }); check(p.page.url().includes('/collection'), '마이에서 지도로');
+  check(!p.errors.filter(e => e.startsWith('pageerror')).length, '화면 오류 없음', p.errors);
+} catch (e) { check(false, '중단', e.stack); await shot(p, 'FAIL').catch(() => {}); }
+await t.finish();

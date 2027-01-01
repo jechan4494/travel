@@ -81,7 +81,7 @@ export function StayPanel({ saved, picked: spot, quests }: { saved?: string; pic
 function StayCard({ stay, name, point, onEdit, onQuests }: { stay: Stay; name: string; point: [number, number] | null; onEdit: () => void;
   onQuests: () => void }) {
   const game = useGame();
-  const me = game.stage.get(game.me)?.point;
+  const me = game.stage.here();
   const away = me && point ? metres(me, point) : null;
   return <Card>
     <Row style={{ flexWrap: 'nowrap' }}>
@@ -327,7 +327,7 @@ export function DayEnd({ day }: { day?: string }) {
     } finally { setBusy(false); }
   };
   const facts: [string, string, string][] = s ? [
-    ['pin', '방문한 곳', `${s.places.length}곳`], ['check', '완료한 퀘스트', `${s.quests.length}개`], ['star', '얻은 경험치', `${s.xp} XP`],
+    ['pin', '방문한 곳', `${s.places.length}곳`], ['check', '완료한 퀘스트', `${s.quests.length}개`], ['star', '얻은 점수', `${s.xp}점`],
     ['camera', '함께 찍은 사진', `${s.photo_count}장`], ['ticket', '쓴 돈', s.spent_krw ? `₩${s.spent_krw.toLocaleString()}` : '—'],
     ['route', '걸은 거리', walked ? distanceLabel(walked) : '—'],
   ] : [];

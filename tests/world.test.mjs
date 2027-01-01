@@ -293,3 +293,17 @@ test('이/가 조사', async () => {
   assert.equal(iga('하루'), '하루가');
   assert.equal(iga('Mina'), 'Mina이(가)');
 });
+
+test('where I am is known only while GPS tells', () => {
+  const stage = new Stage();
+  stage.cast([{ id: 'me', name: 'A', avatar: null, who: 'boy', me: true }, { id: 'mate', name: 'B', avatar: null, who: 'girl', me: false }], [135.5, 34.66]);
+  assert.equal(stage.here(), null);
+  stage.place(['me'], [135.51, 34.67]);
+  assert.equal(stage.here(), null, 'a starting place is not where I am');
+  stage.gps('mate', [135.52, 34.68], 5);
+  assert.equal(stage.here(), null, 'nor is where a mate is');
+  stage.gps('me', [135.53, 34.69], 5);
+  assert.deepEqual(stage.here(), [135.53, 34.69]);
+  stage.release('me');
+  assert.equal(stage.here(), null, 'GPS off again');
+});

@@ -82,7 +82,7 @@ export function useAdventure(explicit?: string) {
   const data = useMemo(() => query.data && queue.data?.length ? withWaiting(query.data, queue.data, id ?? '') : query.data, [query.data, queue.data, id]);
   async function act(operation: Operation, payload: Record<string, unknown> = {}) {
     if (payload.id != null && pending(key).some(c => c.request_id === payload.id)) {
-      notify('아직 저장을 기다리는 중이에요', '연결되면 자동으로 저장돼요. 그다음에 바꿀 수 있어요.');
+      notify('아직 저장을 기다리는 중이에요', '자동으로 다시 보내고 있어요. 저장된 다음에 바꿀 수 있어요.');
       return null;
     }
     try {

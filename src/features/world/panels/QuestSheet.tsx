@@ -25,7 +25,7 @@ export function QuestSheet({ id }: { id: string }) {
   const place = game.savedPlace(quest.saved_id);
   const kind = typeOf(quest, place);
   const phase = phaseOf(quest, data.visits);
-  const me = game.stage.get(game.me)?.point;
+  const me = game.stage.here();
   const away = me && place && located(place) ? metres(me, [place.lng, place.lat]) : null;
   const routed = game.goal?.quest === quest.id ? game.goal : null;
   const crew = quest.together ? quest.crew ?? [] : [];
@@ -42,7 +42,7 @@ export function QuestSheet({ id }: { id: string }) {
         <Text accessibilityRole="header" style={{ color: color.text, fontSize: 19, lineHeight: 25, fontWeight: '800', letterSpacing: -0.4 }}>{quest.name}</Text>
         <Row>
           <Pill label={phases[phase].label} tone={phases[phase].tone} />
-          <Pill label={`+${quest.reward} XP`} tone="accent" icon="star" />
+          <Pill label={`+${quest.reward}점`} tone="accent" icon="star" />
           {data.members.length > 1 && <Whose quest={quest} />}
         </Row>
       </View>

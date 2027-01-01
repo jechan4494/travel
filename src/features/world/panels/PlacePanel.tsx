@@ -47,7 +47,7 @@ function useAddress(lat: number | null, lng: number | null, known?: string) {
 
 function useDistance(lat: number | null, lng: number | null) {
   const game = useGame();
-  const me = game.stage.get(game.me)?.point;
+  const me = game.stage.here();
   return me && lat != null && lng != null ? metres(me, [lng, lat]) : null;
 }
 
@@ -299,7 +299,7 @@ function SavedPlace({ place, arrived, simulated }: { place: Saved; arrived?: boo
     {arrived && <Card tone="butter">
       <P bold>{title}에 {simulated ? '미리 도착했어요' : '도착했어요'}</P>
       {!mineVisited ? <>
-        <P soft>{simulated ? '실제로 와 있다면 실제 방문으로, 미리 둘러본 것이라면 가상 방문으로 남겨요. 가상 방문은 경험치가 없어요.'
+        <P soft>{simulated ? '실제로 와 있다면 실제 방문으로, 미리 둘러본 것이라면 가상 방문으로 남겨요. 가상 방문은 점수가 없어요.'
           : '도착을 기록하면 스탬프가 찍혀요.'}</P>
         <Row>
           <Btn grow small tone="mint" label="실제로 왔어요" icon="pin" disabled={busy} onPress={() => void game.arrive(place.id, false)} />

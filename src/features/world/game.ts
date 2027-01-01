@@ -67,7 +67,7 @@ export const rootOf: Record<Tab, Panel> = {
 
 export const tabSnap: Record<Tab, Snap> = { map: 'peek', trip: 'full', quests: 'half', friends: 'full', me: 'full' };
 
-export type Reward = { title: string; lines: string[]; xp?: number; levelUp?: boolean; kind?: 'quest' | 'arrive' | 'level' | 'badge' | 'event';
+export type Reward = { title: string; lines: string[]; xp?: number; /** 점: the trip's shared score. XP: my own level. */ unit?: '점' | 'XP'; levelUp?: boolean; kind?: 'quest' | 'arrive' | 'level' | 'badge' | 'event';
   /** Events: their own picture, who celebrates, confetti, how long it stays and where its button leads. */
   icon?: string; night?: boolean; who?: string[]; confetti?: boolean; show?: number; action?: { label: string; run: () => void };
   /** Quests: my XP bar before and after, today's progress after, the quest to do next, and two characters together. */
@@ -191,9 +191,10 @@ export function useGame() {
 /** Celebration overlay queue (level up, achievement, quest clear). A store so effects can post. */
 /** Two celebrations at one moment (a quest, and the badge or level it brought) are one card: the quest leads, the rest are lines on it. */
 export function joinRewards(now: Reward, next: Reward): Reward {
-  const extra = (r: Reward) => r.kind === 'badge' || r.kind === 'level';
-  if (!extra(now) && !extra(next)) return next;
-  const [lead, rest] = extra(now) && !extra(next) ? [next, now] : [now, next];
+  const rank = (r: Reward) => r.kind === 'badge' ? 0 : r.kind === 'level' ? 1 : 2;
+  if (rank(now) === 2 && rank(next) === 2) return next;
+  // My own XP leads a badge, so its number is never lost under one.
+  const [lead, rest] = rank(next) > rank(now) ? [next, now] : [now, next];
   return { ...lead, levelUp: lead.levelUp || rest.levelUp, lines: [...new Set([...lead.lines, ...(rest.kind === 'badge' ? rest.lines.map(l => '배지 · ' + l) : rest.lines)])] };
 }
 export const useReward = create<{ reward: Reward | null; show: (reward: Reward) => void; clear: () => void }>(set => ({

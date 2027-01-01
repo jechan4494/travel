@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useIsFocused, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useJoinRequests } from '@/features/trips/joins';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Linking, Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { level } from '@/features/gamification/rules';
+import { useExpedition, useHiddenQuest, useTraveler, useTravelerNews } from '@/features/traveler/api';
 import { pendingInvite } from '@/features/trips/invite';
 import { numberedDay, stopNumbers } from '@/features/itinerary/order';
 import { usePlanDay } from '@/stores/planDay';
@@ -131,6 +131,7 @@ export default function World() {
   // Location sharing is a per-trip consent kept by the server (202612240001): it is on only while the trip is
   // ACTIVE, I agreed and I am not hiding. Older servers without that answer fall back to this device's choice.
   const profile = useProfile();
+  const traveler = useTraveler();
   const sharingKey = 'share-' + me + '-' + trip?.id;
   const [sharingChoice, setSharingChoice] = useState<Record<string, boolean>>({});
   const phase = data?.trip?.phase ?? (trip ? tripPhase(trip) : 'PLANNING');
@@ -572,8 +573,8 @@ export default function World() {
     remember(seenKey, [...now].slice(-500));
     setSeenTick(n => n + 1);
   }, [seenKey]);
-  const order = useMemo(() => data && me ? trackerOrder(rowsOf(data, me, stage.get(me)?.point ?? null), pinnedRaw, today) : [],
-    [data, me, pinnedRaw, today, stage, goal]); // eslint-disable-line react-hooks/exhaustive-deps -- goal: re-read my point after moving
+  const order = useMemo(() => data && me ? trackerOrder(rowsOf(data, me, stage.here()), pinnedRaw, today) : [],
+    [data, me, pinnedRaw, today, stage, goal, !!gps.fix]); // eslint-disable-line react-hooks/exhaustive-deps -- goal, fix: re-read my point after moving and once it is known
   // The quest being tracked is kept per trip on this device, so a relaunch goes on with the same goal.
   const trackKey = me && trip ? 'track-' + me + '-' + trip.id : '';
   const [tracks, setTracks] = useState<Record<string, string>>({});
@@ -755,7 +756,7 @@ export default function World() {
   const pop = (ids: string[], xp?: number) => {
     stage.perform(ids, 'jump', 800);
     setTimeout(() => stage.cheer(ids), 800);
-    if (xp) stage.pop(myId, `+${xp} XP`);
+    if (xp) stage.pop(myId, `+${xp}점`);
   };
 
   const game: Game = {
@@ -791,7 +792,7 @@ export default function World() {
       setTabState('map');
       open({ type: 'home' }, 'peek');
       // The tutorial goes on by itself once the quest is saved.
-      if (queued) toast(`오프라인이라 보관했어요 · ${name} · 연결되면 저장돼요`);
+      if (queued) toast(`아직 저장하지 못해 보관했어요 · ${name} · 자동으로 다시 보내요`);
       else if (!teaching) toast(`퀘스트를 만들었어요 · ${name}`, { label: '하나 더', run: () => startPick('quest') });
       buzz();
     },
@@ -907,13 +908,13 @@ export default function World() {
       stage.guide(null);
       buzz();
       showReward({ title: simulated ? '미리 도착!' : '도착!', kind: 'arrive', xp,
-        lines: [place.label || place.name || '장소', simulated ? '미리보기 방문이라 경험치는 없어요' : '스탬프를 찍었어요'] });
+        lines: [place.label || place.name || '장소', simulated ? '미리보기 방문이라 점수는 없어요' : '스탬프를 찍었어요'] });
       return true;
     },
     async completeLater(quest) {
       await (quest.together ? state.act('quest_done', { id: quest.id })
         : state.act('quest_status', { id: quest.id, revision: quest.revision, status: 'COMPLETED' }));
-      toast('오프라인이라 기록을 보관했어요. 연결되면 완료돼요');
+      toast('아직 저장하지 못해 기록을 보관했어요. 자동으로 다시 보내고, 저장되면 완료돼요');
       open(rootOf[tab], snapFor[tab]);
     },
     async complete(quest: Quest, fresh?: boolean, quick?: boolean) {
@@ -942,7 +943,6 @@ export default function World() {
         toast('사진을 올리면 퀘스트가 완료돼요');
         return;
       }
-      const myXp = now.xp;
       // Together quests: each person completes their own part; the quest closes when the whole crew is done.
       // Said before asking: the news of it can be back before the answer. This button celebrates it, not an event.
       const doing = quest.together ? 'coop:' + quest.id : `quest_status:${quest.id}:COMPLETED`;
@@ -950,12 +950,11 @@ export default function World() {
       const result = quest.together ? await state.act('quest_done', { id: quest.id })
         : await state.act('quest_status', { id: quest.id, revision: quest.revision, status: 'COMPLETED' });
       if (!result || result.queued || result.completed === false) undid(doing);
-      if (result?.queued) { toast('오프라인이에요. 연결되면 완료가 반영돼요.'); return; }
+      if (result?.queued) { toast('아직 저장하지 못해 보관했어요. 자동으로 다시 보내고, 저장되면 완료가 반영돼요'); return; }
       if (!result) return;
       if (quest.together && result.completed === false) {
         pop([myId], result.delta);
-        showReward({ title: '내 몫 완료!', lines: [quest.name, '모두 완료하면 퀘스트가 끝나요'], xp: result.delta, kind: 'quest',
-          levelUp: !!result.delta && level(myXp + result.delta).rank > level(myXp).rank });
+        showReward({ title: '내 몫 완료!', lines: [quest.name, '모두 완료하면 퀘스트가 끝나요'], xp: result.delta, kind: 'quest' });
         buzz();
         return;
       }
@@ -968,10 +967,8 @@ export default function World() {
       celebrated.current.add(quest.id);
       const after = todayProgress(now.quests.map(q => q.id === quest.id ? { ...q, status: 'COMPLETED' as const } : q), today);
       const nextRow = order.find(r => r.quest.id !== quest.id);
-      const before = level(myXp), gained = level(myXp + (result.delta ?? 0));
       showReward({ title: '퀘스트 완료!', lines: [quest.name], xp: result.delta, kind: 'quest',
-        levelUp: !!result.delta && gained.rank > before.rank, together: ids.length > 1,
-        bar: { from: before.fraction, to: gained.rank > before.rank ? 1 : gained.fraction, rank: gained.rank },
+        together: ids.length > 1,
         progress: { done: after.done, total: after.total }, next: nextRow ? { id: nextRow.quest.id, name: nextRow.quest.name } : undefined });
       if (nextRow) setTrackChoice(nextRow.quest.id);
       buzz();
@@ -1082,6 +1079,17 @@ export default function World() {
 
   // ---- Travel events (features/events): one at a time, when there is a moment for it.
   const focused = useIsFocused();
+  const expedition = useExpedition(trip?.id, data).data;
+  useTravelerNews(data, teaching || !focused, expedition);
+  useHiddenQuest(trip?.id, expedition, teaching || !focused || !!reward || !!picking);
+  // Joined somebody's trip: my own side of it is shown once, when nothing else is going on.
+  const introduced = useRef('');
+  const introduce = !!expedition?.mate && !expedition.met && expedition.open && expedition.state !== 'ended' && expedition.state !== 'settled';
+  useEffect(() => {
+    if (!introduce || !trip || !focused || teaching || !!reward || !!picking || introduced.current === trip.id) return;
+    introduced.current = trip.id;
+    router.push({ pathname: '/expedition', params: { trip: trip.id } });
+  }, [introduce, trip, focused, teaching, reward, picking]);
   const [front, setFront] = useState(true);
   useEffect(() => { const sub = AppState.addEventListener('change', next => setFront(next === 'active')); return () => sub.remove(); }, []);
   const typing = useTyping();
@@ -1164,7 +1172,7 @@ export default function World() {
     stage.perform([myId], 'celebrate', 1800);
     stage.say(myId, '좋아, 해 보자!');
     if (made.id && !made.queued) { setTrackChoice(made.id); markSeen([made.id]); }
-    toast(made.queued ? '오프라인이라 보관했어요. 연결되면 퀘스트가 생겨요' : '퀘스트에 담았어요. 하고 싶을 때 천천히 해요');
+    toast(made.queued ? '아직 저장하지 못해 보관했어요. 자동으로 다시 보내고, 저장되면 퀘스트가 생겨요' : '퀘스트에 담았어요. 하고 싶을 때 천천히 해요');
   };
   const moment = event && specs[event.kind].tier === 'moment' ? event : null, card = event && !moment ? event : null;
   const momentReward = useMemo<Reward | null>(() => moment && { title: moment.title, lines: moment.lines ?? (moment.body ? [moment.body] : []), kind: 'event', icon: specs[moment.kind].icon, night: moment.kind === 'day_end',
@@ -1273,7 +1281,7 @@ export default function World() {
           edge={tab === 'map' && snap === 'peek' && !picking && !teaching && trackedPoint && trackedRow ? { point: trackedPoint, label: trackedRow.quest.name.length > 9 ? trackedRow.quest.name.slice(0, 8) + '…' : trackedRow.quest.name,
             inset: { top: topBar + 64, right: 76, left: 24, bottom: tabBar + PEEK + 24 + (invited ? 150 : 0) } } : null} />
 
-        <TopBar top={insets.top} trip={trip} heroes={heroes} level={data ? level(data.xp) : null} unread={profile.data?.unread ?? 0}
+        <TopBar top={insets.top} trip={trip} heroes={heroes} level={traveler.data?.level ?? null} unread={profile.data?.unread ?? 0}
           below={ready && shownSnap === 'peek' && !picking ? <LocationChip /> : undefined} />
         {snap === 'peek' && <MapControls bottom={tabBar + PEEK + 12} follow={follow} gps={gps.state} accuracy={gps.fix?.accuracy ?? null}
           onSearch={() => { setResults([]); open({ type: 'search' }, 'half'); }}

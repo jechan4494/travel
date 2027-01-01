@@ -12,14 +12,14 @@ begin
  insert into public.trips(name,country,city,start_date,end_date,timezone)
  values('A','B','C',current_date,current_date,'UTC') returning id into t;
  perform public.trip_action(t,gen_random_uuid(),'quest_create',
-   '{"name":"A","priority":1,"reward":500,"kind":"MAIN"}');
+   '{"name":"A","priority":1,"reward":200,"kind":"MAIN"}');
  q:=(public.trip_snapshot(t)#>>'{quests,0,id}')::uuid;
  -- Every quest needs a proof (202612250001); a place-free one is proven by its record.
  perform public.trip_action(t,gen_random_uuid(),'record',jsonb_build_object('kind','other','together',true,'quest_id',q,'manual',true));
  payload:=jsonb_build_object('id',q,'revision',1,'status','COMPLETED');
  perform public.trip_action(t,req,'quest_status',payload);
  perform public.trip_action(t,req,'quest_status',payload);
- if (public.trip_snapshot(t)->>'xp')::int<>500 then raise exception 'replayed reward'; end if;
+ if (public.trip_snapshot(t)->>'xp')::int<>200 then raise exception 'replayed reward'; end if;
  begin
    perform public.trip_action(t,gen_random_uuid(),'quest_status',payload);
    raise exception 'stale edit accepted';
@@ -29,7 +29,7 @@ begin
    jsonb_build_object('id',q,'revision',2,'status','NOT_STARTED'));
  if (public.trip_snapshot(t)->>'xp')::int<>0 then raise exception 'reversal'; end if;
  perform public.trip_action(t,gen_random_uuid(),'quest_status',payload||'{"revision":3}');
- if (public.trip_snapshot(t)->>'xp')::int<>500 then raise exception 'repeat after reversal'; end if;
+ if (public.trip_snapshot(t)->>'xp')::int<>200 then raise exception 'repeat after reversal'; end if;
  perform public.save_place(t,'test-id');
  p:=(public.trip_snapshot(t)#>>'{places,0,id}')::uuid;
  perform public.trip_action(t,gen_random_uuid(),'visit',jsonb_build_object('saved_id',p,'manual',true));

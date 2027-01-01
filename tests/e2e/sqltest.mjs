@@ -171,6 +171,16 @@ await scenario('concurrent requests', async () => {
     gen_random_uuid(),'quest_edit',jsonb_build_object('id',$2::uuid,'revision',$3::int,'name',$4::text,'kind','SUB','priority',3,'reward',50)) as r`, [trip, quest2, rev2, name])));
   expectOnly(edits, ['PT409'], 'racing edits');
   if (edits.filter(r => r.ok).length !== 1) throw Error('edits accepted: ' + edits.filter(r => r.ok).length + ' ' + JSON.stringify(edits));
+  // One traveller ends the same expedition on many screens at once, while more is being written: each reward is paid once.
+  await Promise.all([...Array(6)].map((_, i) => as(A, `select public.trip_action($1,gen_random_uuid(),'note',jsonb_build_object('body',repeat('가',40+$2::int)))`, [trip, i])));
+  const spot = (await as(A, `select public.trip_action($1,gen_random_uuid(),'spot','{"name":"성","category":"sight","lat":34.69,"lng":135.5}')->>'id' as id`, [trip])).row.id;
+  await Promise.all([...Array(4)].map(() => as(A, `select public.trip_action($1,gen_random_uuid(),'visit',jsonb_build_object('saved_id',$2::uuid,'manual',true))`, [trip, spot])));
+  const before = (await as(A, `select (public.traveler()->>'xp')::int as xp`)).row.xp;
+  if (before < 75 || before > 175) throw Error('quests paid: ' + before);
+  const ends = await Promise.all([...Array(8)].map(() => as(A, `select public.expedition_finish($1) as r`, [trip])));
+  expectOnly(ends, [], 'finish');
+  const gained = ends.reduce((n, r) => n + r.row.r.gained, 0), total = (await as(A, `select (public.traveler()->>'xp')::int as xp`)).row.xp;
+  if (!gained || ends.filter(r => r.row.r.gained).length !== 1 || total !== before + gained) throw Error(`finish: ${before} + ${gained} is not ${total}`);
   // A and C ask each other to be friends at the same moment: one friendship pair, both directions.
   const asks = await Promise.all([[A, C], [C, A], [A, C], [C, A]].map(([u, t]) => as(u, `select public.request_friend($1,'friend') as r`, [t])));
   expectOnly(asks, ['PT409', 'PT429'], 'mutual friend requests');

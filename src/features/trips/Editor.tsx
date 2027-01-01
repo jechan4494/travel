@@ -12,7 +12,9 @@ import { basics } from '@/features/tutorial/guides';
 import { openGuide, tutorialBook } from '@/features/tutorial/store';
 import { useTrips } from './useTrips';
 import { useToast } from '@/features/world/game';
-import { localDate, validate, type Draft, type Trip, type TripRelation } from './model';
+import { useTraveler } from '@/features/traveler/api';
+import { ForecastCard } from '@/features/traveler/ForecastCard';
+import { localDate, phaseOf, validate, type Draft, type Trip, type TripRelation } from './model';
 import { Face } from '@/features/social/Friends';
 import { socialProblem, useFriends, useProfile, useSocial } from '@/features/social/api';
 
@@ -115,9 +117,13 @@ function Form({ current }: { current?: Trip }) {
   const c = useColors();
   const { id, save, query } = useTrips();
   const toast = useToast(s => s.show);
+  const known = !!useTraveler().data;
   const countryOptions = destinations.map(item => item.country);
   const cityOptions = destinations.find(item => item.country === draft.country)?.cities ?? [];
   const today = localDate();
+  // The server keeps the destination and dates of a trip that has ended (202701010001).
+  const phase = current ? phaseOf(current) : null;
+  const ended = phase === 'COMPLETED' || phase === 'CANCELLED';
 
   function chooseCountry(country: string) {
     const destination = destinations.find(item => item.country === country);
@@ -156,8 +162,11 @@ function Form({ current }: { current?: Trip }) {
         // Straight to the new trip's map, where the card at the bottom leads through the rest: 묵을곳, places, quests, mates.
         if (created) {
           // The very first trip: the tutorial leads through all of it instead.
-          if (id && tripsBefore && startsWithTrip(tutorialBook(id), basics.id, tripsBefore, id)) openGuide(id, basics.id, begin(basics, created.id));
-          router.replace({ pathname: '/', params: { tab: 'map', at: String(Date.now()) } });
+          const learn = !!id && !!tripsBefore && startsWithTrip(tutorialBook(id), basics.id, tripsBefore, id);
+          if (learn) openGuide(id, basics.id, begin(basics, created.id));
+          // First what this trip is as an expedition. A server without them goes straight to the map.
+          if (known) router.replace({ pathname: '/expedition', params: { trip: created.id, ...(learn ? { learn: '1' } : {}) } });
+          else router.dismissTo({ pathname: '/', params: { tab: 'map', at: String(Date.now()) } });
           return;
         }
         if (router.canGoBack()) router.back(); else router.replace('/');
@@ -175,6 +184,12 @@ function Form({ current }: { current?: Trip }) {
     {!!error && <Text accessibilityRole="alert" style={{ color: c.accent, fontWeight: '700' }}>{error}</Text>}
     <Action title={save.isPending ? '처리 중…' : missing || (current ? '저장' : '여행 만들기')} disabled={save.isPending || !!missing} onPress={() => write(false)} />
   </View>}>
+    {ended ? <View style={{ gap: 4 }}>
+      <Text style={{ color: c.ink, fontWeight: '700' }}>{`${draft.country} ${draft.city} · ${dateLabel(draft.start_date)} – ${dateLabel(draft.end_date)}`}</Text>
+      <Text style={{ color: c.muted }}>끝난 여행의 목적지와 날짜는 바꿀 수 없어요. 이름과 설명은 고칠 수 있어요.</Text>
+      {current?.status !== 'COMPLETED' && phase === 'COMPLETED' && draft.end_date < today &&
+        <Action secondary title="아직 여행 중이에요 · 오늘까지 늘리기" onPress={() => setDraft(old => ({ ...old, end_date: today }))} />}
+    </View> : <>
     <Text style={{ color: c.ink, fontWeight: '700' }}>어디로 가요?</Text>
     <ChoiceChips options={[...countryOptions, '직접 입력']}
       selected={customCountry ? '직접 입력' : draft.country} onSelect={chooseCountry} />
@@ -191,6 +206,7 @@ function Form({ current }: { current?: Trip }) {
       onPress={() => setCalendar(true)} />
     {calendar && <CalendarPicker start={draft.start_date} end={draft.end_date} minimum={current && current.start_date < today ? current.start_date : today}
       onSelect={(start_date, end_date) => setDraft(old => ({ ...old, start_date, end_date }))} onClose={() => setCalendar(false)} />}
+    </>}
 
     <Field label="여행 이름" maxLength={80} value={draft.name}
       placeholder={draft.city ? `비워 두면 '우리의 ${draft.city}'` : '예: 우리의 첫 오사카'}
@@ -201,6 +217,8 @@ function Form({ current }: { current?: Trip }) {
     <Text style={{ color: c.ink, fontWeight: '700' }}>누구와 가요?</Text>
     <ChoiceChips options={relationOptions.map(r => r.label)} selected={relationOptions.find(r => r.id === relation)?.label ?? ''}
       onSelect={label => setDraft(old => ({ ...old, relation: relationOptions.find(r => r.label === label)?.id ?? null }))} />
+
+    {!current && <ForecastCard draft={{ ...draft, relation }} />}
 
     {!current && (friends.data?.length ?? 0) > 0 && <>
       <Text style={{ color: c.ink, fontWeight: '700' }}>함께 갈 친구 ({people.length}명 선택)</Text>

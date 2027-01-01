@@ -15,7 +15,7 @@ import { color, shadow, type } from '@/theme/tokens';
 import { useGame } from './game';
 
 /** The XP number counts up once the stamp has landed; with reduced motion it simply appears. */
-function CountUp({ to, reduced }: { to: number; reduced: boolean }) {
+function CountUp({ to, unit, reduced }: { to: number; unit: '점' | 'XP'; reduced: boolean }) {
   const [count, setValue] = useState(0);
   const value = reduced ? to : count;
   useEffect(() => {
@@ -33,7 +33,7 @@ function CountUp({ to, reduced }: { to: number; reduced: boolean }) {
     let cleanup = () => {};
     return () => { clearTimeout(start); cleanup(); };
   }, [to, reduced]);
-  return <Text style={{ color: color.secondaryInk, fontSize: 30, lineHeight: 36, fontWeight: '800', letterSpacing: -0.5 }}>+{value} XP</Text>;
+  return <Text style={{ color: color.secondaryInk, fontSize: 30, lineHeight: 36, fontWeight: '800', letterSpacing: -0.5 }}>+{value}{unit === 'XP' ? ' XP' : unit}</Text>;
 }
 
 /** A stamp that presses down, then bounces: the moment a quest is really done (the server already said so). */
@@ -106,7 +106,7 @@ export function RewardBurst({ reward, onClose }: { reward: Reward; onClose: () =
           {reward.lines.map((line, i) => <Text key={i + line} style={{ color: color.muted, ...type.label, textAlign: 'center' }}>{line}</Text>)}
           {cast.length > 0 && <View testID="event-cast" style={{ flexDirection: 'row', justifyContent: 'center' }}>{cast.map(a => <CharacterSprite key={a.id} who={a.who} look={a.avatar.look}
             action={reward.night ? 'sleep' : 'celebrate'} facing="front" scale={cast.length > 2 ? 0.55 : 0.75} />)}</View>}
-          {!!reward.xp && <CountUp to={reward.xp} reduced={reduced} />}
+          {!!reward.xp && <CountUp to={reward.xp} unit={reward.unit ?? '점'} reduced={reduced} />}
           {reward.bar && <XpBar {...reward.bar} reduced={reduced} />}
           {reward.progress && reward.progress.total > 0 && <Text style={{ color: color.primaryInk, ...type.label, fontWeight: '800' }}>
             오늘의 모험 {reward.progress.done}/{reward.progress.total}</Text>}

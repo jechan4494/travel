@@ -20,6 +20,7 @@ import { NextStep } from './NextStep';
 import { JoinRequests, PrepList } from './PartyPanel';
 import { WishNews, wishesOf } from './WishPanel';
 import { useMyRequests } from '@/features/trips/joins';
+import { HomeCard } from '@/features/traveler/HomeCard';
 
 /** Map tab, expanded: today's plan, where to go next and the current destination. */
 export function HomePanel() {
@@ -45,18 +46,18 @@ export function HomePanel() {
   if (!state.trip) return waiting.length ? <Card tone="butter">
     <P bold>참여 승인을 기다리는 중이에요</P>
     <P soft>{waiting.map(r => `「${r.name}」`).join(', ')} 여행을 만든 사람이 승인하면 바로 열려요. 이 화면을 열어 두면 자동으로 들어가요.</P>
-  </Card> : <Card tone="mint">
+  </Card> : <><HomeCard /><Card tone="mint">
     <P bold>첫 여행을 시작해요</P>
     <P soft>여행을 만들거나, 친구가 보낸 초대 링크나 코드를 열면 같은 여행으로 들어가요.</P>
     <Btn label="여행 만들기 · 참여하기" icon="plus" onPress={() => router.push('/trips')} />
-  </Card>;
+  </Card></>;
   if (!ready) return state.query.isError
     ? <Failed title="여행을 불러오지 못했어요" busy={state.query.isFetching} onRetry={() => void state.query.refetch()} />
     : <Loading />;
   const { data, trip } = ready;
   const today = tripToday(trip);
   const todays = data.quests.filter(q => q.due === today);
-  const { upcoming } = journey(data, game.stage.get(me)?.point ?? null);
+  const { upcoming } = journey(data, game.stage.here());
   const plan = planLine(data);
   const goal = game.goal;
 
@@ -74,6 +75,7 @@ export function HomePanel() {
   return <>
     <JoinRequests />
     <WishNews />
+    <HomeCard />
     {game.prepNow && <PrepList />}
 
     {goal && <Card tone="pink">
@@ -89,7 +91,7 @@ export function HomePanel() {
         {goal.saved && <Btn grow small tone="plain" label="도착 처리" icon="pin" onPress={() => void game.arrive(goal.saved!, !game.live)} />}
         <Btn small tone="plain" label="해제" onPress={game.clearGoal} />
       </Row>
-      {!game.live && <P soft>미리보기 도착은 가상 방문으로 남고 경험치가 없어요.</P>}
+      {!game.live && <P soft>미리보기 도착은 가상 방문으로 남고 점수가 없어요.</P>}
     </Card>}
 
     <Section title={`오늘의 일정 · ${today.slice(5).replace('-', '/')}`}>
@@ -113,7 +115,7 @@ export function HomePanel() {
 
     {state.queue.length > 0 && <Card tone="butter">
       <Row style={{ flexWrap: 'nowrap' }}><Icon name="wifiOff" color={color.accentInk} />
-        <P>{state.queue.length}건이 연결을 기다리고 있어요. 다시 연결되면 한 번만 반영돼요.</P></Row>
+        <P>{state.queue.length}건이 저장을 기다리고 있어요. 자동으로 다시 보내고 한 번만 반영돼요.</P></Row>
     </Card>}
 
     <Item icon="itinerary" title="일정표" hint="날짜와 시간으로 보기" onPress={() => router.push('/itinerary')} />

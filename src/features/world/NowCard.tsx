@@ -22,14 +22,14 @@ import { Btn, Meter, Press } from './ui';
 /** My point on the map, re-read when it moves more than a few metres (GPS or the walking preview). */
 function useMyPoint() {
   const game = useGame();
-  const [point, setPoint] = useState<LngLat | null>(() => game.stage.get(game.me)?.point ?? null);
+  const [point, setPoint] = useState<LngLat | null>(() => game.stage.here());
   const last = useRef(point);
   useEffect(() => game.stage.subscribe(() => {
-    const now = game.stage.get(game.me)?.point ?? null;
-    if (!now || (last.current && metres(last.current, now) < 5)) return;
+    const now = game.stage.here();
+    if (now ? last.current && metres(last.current, now) < 5 : !last.current) return;
     last.current = now;
     setPoint(now);
-  }), [game.stage, game.me]);
+  }), [game.stage]);
   return point;
 }
 

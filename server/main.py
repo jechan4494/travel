@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
-from . import places, push, social
+from . import places, push, social, traveler
 from .commands import validate_action
 from .gateway import Database, Failure
 
@@ -383,3 +383,4 @@ def day_summary(trip: UUID, day: date, db: DB):
 NOTIFYING = {"spot", "place_plan", "schedule", "reorder", "item_edit", "item_delete", "quest_create",
              "quest_status", "quest_done"}
 app.include_router(social.router(authenticated))
+app.include_router(traveler.router(authenticated))

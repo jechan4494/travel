@@ -11,6 +11,7 @@ import { kindLabels, saveProfile, socialProblem, styles, useProfile, useSocial, 
 import { notify } from '@/lib/dialog';
 import { color, spacing, type } from '@/theme/tokens';
 import { useGame } from '../game';
+import { TravelerCard } from '@/features/traveler/TravelerCard';
 import { Btn, Card, Chip, Failed, Input, Loading, P, Row, Section } from '../ui';
 
 const genders = [{ id: 'male', label: '남성' }, { id: 'female', label: '여성' }, { id: 'none', label: '선택 안 함' }] as const;
@@ -49,6 +50,8 @@ export function MePanel() {
       <Btn tone="pink" icon="shirt" label="캐릭터 꾸미기" onPress={() => router.push('/character')} />
       <P soft>내 캐릭터는 모든 여행과 친구들의 지도에서 똑같이 보여요.</P>
     </Card></View>
+
+    <TravelerCard />
 
     <Section title="프로필">
       <ProfilePhoto />

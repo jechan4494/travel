@@ -3,7 +3,6 @@ import { Pressable, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { anchor } from '@/features/tutorial/anchors';
-import { level } from '@/features/gamification/rules';
 import { tripToday } from '@/features/trips/model';
 import { color, radius, shadow, spacing, type } from '@/theme/tokens';
 import { member, placeName, type Category } from '@/types/adventure';
@@ -27,7 +26,6 @@ export function UsPanel(props: Parameters<typeof LocationCard>[0]) {
     </Row>
   </>;
   const { data, trip } = game.ready;
-  const lv = level(data.xp);
   const visited = stamps(data).filter(s => !s.simulated);
   const list = challenges(data, trip);
   const cleared = list.filter(c => c.done).length;
@@ -56,7 +54,7 @@ export function UsPanel(props: Parameters<typeof LocationCard>[0]) {
     <View ref={anchor('sheet:location')} collapsable={false}><LocationCard {...props} /></View>
     <WhereCard />
 
-    <Fold title={`우리의 모험 · Lv.${lv.rank}`} hint={`도전 과제 ${cleared}/${list.length}, 방문한 곳 ${visited.length}, 사진 ${data.photos.length}`}>
+    <Fold title={`우리의 모험 · ${data.xp}점`} hint={`도전 과제 ${cleared}/${list.length}, 방문한 곳 ${visited.length}, 사진 ${data.photos.length}`}>
       <View style={{ backgroundColor: color.primarySoft, borderRadius: radius.xl, padding: spacing.lg, gap: spacing.md }}>
         <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-end', gap: spacing.sm, minHeight: 100, flexWrap: 'wrap' }}>
           {data.members.slice(0, 6).map((m, i) => {
@@ -69,11 +67,9 @@ export function UsPanel(props: Parameters<typeof LocationCard>[0]) {
           })}
         </View>
         <Row style={{ flexWrap: 'nowrap' }}>
-          <Text style={{ color: color.text, ...type.title }}>여행 Lv.{lv.rank}</Text>
-          <Meter value={lv.fraction} color={color.primary} height={10} />
-          <Text style={{ color: color.primaryInk, ...type.label }}>{500 - lv.points} XP 남음</Text>
+          <Text style={{ color: color.text, ...type.title }}>원정 점수 {data.xp}점</Text>
         </Row>
-        <P soft>퀘스트 완료와 실제 방문이 모두의 경험치로 쌓여요.</P>
+        <P soft>퀘스트 완료와 실제 방문이 우리의 원정 점수로 쌓여요.</P>
       </View>
       <Section title={`도전 과제 ${cleared}/${list.length}`}>
         {list.map(c => <View key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md,
