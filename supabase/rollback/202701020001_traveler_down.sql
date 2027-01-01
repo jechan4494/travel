@@ -1,17 +1,21 @@
--- Undo 202701020001 (and the data of 202701020002): travellers' levels, homes, expeditions and stamps are lost.
--- Trips and everything recorded on them stay. trips.started_at stays (data), nothing reads it afterwards.
+-- Undo 202701020001 (and the data of 202701020002 and 202701020003): travellers' levels, homes, expeditions and stamps are lost.
+-- Trips and everything recorded on them stay.
 begin;
+drop trigger if exists log_visit on public.checkins;
+drop trigger if exists log_record on public.experiences;
+drop trigger if exists log_note on public.travel_notes;
+drop trigger if exists log_photo on public.travel_photos;
 drop trigger if exists begin_expedition on public.trip_members;
-drop trigger if exists trip_started on public.trips;
-drop function if exists public.set_home(int), public.traveler(), public.expedition_preview(text,text,date,date,text),
- public.expedition_swap(uuid,text), public.expedition_claim(uuid), public.my_expedition(uuid),
- public.expedition_view(public.expeditions), public.pay(uuid,text,uuid,text,int,text), public.expedition_block(public.expeditions),
- public.expedition_reach(public.expeditions), public.expedition_progress(public.expeditions), public.expedition_activity(public.expeditions),
- public.begin_expedition(), public.expedition_of(uuid,uuid), public.recent_templates(uuid),
- public.pick_template(text,text,int,text,text[],text[]), public.trip_started(), public.find_cities(text), public.city_named(text,text),
- public.city_card(int), public.city_at(double precision,double precision),
- public.km_between(double precision,double precision,double precision,double precision), public.level_floor(int),
- public.traveler_level(bigint), public.balance();
-drop table if exists public.stamps, public.traveler_xp, public.expedition_quests, public.expedition_templates, public.expeditions,
- public.traveler_homes, public.cities, public.countries, public.traveler_balance;
+drop trigger if exists replan_quests on public.trips;
+do $$ declare f record; begin
+ for f in select p.oid::regprocedure sig from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in
+  ('balance','traveler_level','level_floor','distance_xp','km_between','city_at','city_card','city_named','find_cities','pick_templates','recent_templates',
+   'quest_seed','quest_options','expedition_of','begin_expedition','replan_quests','pay','expedition_reach','expedition_block','pay_quests','settlement',
+   'log_activity','squeezed','log_record','log_from_row','expedition_view','stamp_card','my_expedition','own_expedition','expedition_start','expedition_plan',
+   'expedition_swap','expedition_finish','expedition_preview','traveler','traveler_saw','set_home') loop
+  execute format('drop function %s cascade',f.sig);
+ end loop;
+end $$;
+drop table if exists public.stamps, public.traveler_seen, public.traveler_xp, public.expedition_activities, public.expedition_quests, public.expeditions,
+ public.trip_quests, public.expedition_templates, public.traveler_homes, public.cities, public.countries, public.traveler_balance;
 commit;

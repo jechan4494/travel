@@ -4,7 +4,7 @@ import { useJoinRequests } from '@/features/trips/joins';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Linking, Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTraveler } from '@/features/traveler/api';
+import { useTraveler, useTravelerNews } from '@/features/traveler/api';
 import { pendingInvite } from '@/features/trips/invite';
 import { numberedDay, stopNumbers } from '@/features/itinerary/order';
 import { usePlanDay } from '@/stores/planDay';
@@ -698,6 +698,7 @@ export default function World() {
   const lessonRun = lesson ? book.runs[lesson.id] : undefined;
   const run = lessonRun && trip && lessonRun.trip === trip.id && lessonRun.status === 'running' ? lessonRun : null;
   const teaching = !!run;
+  useTravelerNews(data, teaching);
   const [mapDrawn, setMapDrawn] = useState(false);
   const [practised, setPractised] = useState(false);
   const [stumbledAt, setStumbledAt] = useState(0);

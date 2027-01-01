@@ -56,7 +56,7 @@ function HomeTown({ home }: { home: (City & { change_after: string }) | null }) 
   }, [q]);
   const [now] = useState(() => Date.now());
   const wait = home && Date.parse(home.change_after) > now ? new Date(home.change_after).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }) : null;
-  const choose = (city: City) => confirmAction(`${city.name}에 살고 있나요?`, '90일 동안 바꿀 수 없고, 바꾼 뒤에는 새로 만드는 여행부터 적용돼요.', () => {
+  const choose = (city: City) => confirmAction(`${city.name}에 살고 있나요?`, '90일 동안 바꿀 수 없고, 아직 시작하지 않은 원정부터 적용돼요.', () => {
     setBusy(true);
     setHome(city.id).then(() => { setOpen(false); setText(''); }).catch((error: unknown) => notify('저장하지 못했어요', error instanceof ApiError ? error.message : ''))
       .finally(() => setBusy(false));

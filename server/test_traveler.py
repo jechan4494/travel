@@ -22,7 +22,7 @@ class Traveler(TestCase):
         app.dependency_overrides.clear()
         for path in ("/v1/me/traveler", "/v1/cities?q=a", f"/v1/trips/{TRIP}/expedition"):
             self.assertEqual(self.client.get(path).status_code, 401)
-        self.assertEqual(self.client.post(f"/v1/trips/{TRIP}/expedition/claim").status_code, 401)
+        self.assertEqual(self.client.post(f"/v1/trips/{TRIP}/expedition/finish", json={}).status_code, 401)
 
     def test_home(self):
         self.assertEqual(self.client.put("/v1/me/home", json={"city": 1835848}).status_code, 200)
@@ -33,12 +33,23 @@ class Traveler(TestCase):
     def test_expedition(self):
         self.client.get(f"/v1/trips/{TRIP}/expedition")
         self.assertEqual(self.rpc(), ("rpc/my_expedition", {"target": TRIP}))
-        # Nothing sent along changes what is paid.
-        self.client.post(f"/v1/trips/{TRIP}/expedition/claim", json={"xp": 9999, "km": 20000})
-        self.assertEqual(self.rpc(), ("rpc/expedition_claim", {"target": TRIP}))
-        self.client.post(f"/v1/trips/{TRIP}/expedition/swap/local")
-        self.assertEqual(self.rpc(), ("rpc/expedition_swap", {"target": TRIP, "p_slot": "local"}))
-        self.assertEqual(self.client.post(f"/v1/trips/{TRIP}/expedition/swap/all").status_code, 422)
+        base = f"/v1/trips/{TRIP}/expedition"
+        for path in ("start", "plan"):
+            self.assertEqual(self.client.post(f"{base}/{path}").status_code, 200)
+            self.assertEqual(self.rpc(), (f"rpc/expedition_{path}", {"target": TRIP}))
+        self.client.put(f"{base}/quests/local", json={"template": "local-cafe"})
+        self.assertEqual(self.rpc(), ("rpc/expedition_swap", {"target": TRIP, "p_slot": "local", "p_template": "local-cafe"}))
+        for slot, body in (("all", {"template": "local-cafe"}), ("local", {}), ("local", {"template": "a b"}), ("local", {"template": "local-cafe", "xp": 9})):
+            self.assertEqual(self.client.put(f"{base}/quests/{slot}", json=body).status_code, 422, body)
+        self.client.post(f"{base}/finish", json={})
+        self.assertEqual(self.rpc(), ("rpc/expedition_finish", {"target": TRIP, "p_anyway": False}))
+        # An amount cannot be sent along.
+        self.assertEqual(self.client.post(f"{base}/finish", json={"xp": 9999}).status_code, 422)
+
+    def test_seen(self):
+        self.assertEqual(self.client.put("/v1/me/traveler/seen", json={"entry": 7}).status_code, 204)
+        self.assertEqual(self.rpc(), ("rpc/traveler_saw", {"p_entry": 7}))
+        self.assertEqual(self.client.put("/v1/me/traveler/seen", json={"entry": 0}).status_code, 422)
 
     def test_preview(self):
         q = "country=일본&city=오사카&start=2027-02-01&end=2027-02-03"
