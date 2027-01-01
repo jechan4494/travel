@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { catalog, slots } from '../src/features/character/catalog.ts';
-import { clean, complete, defaultLook, lookOf, randomLook } from '../src/features/character/look.ts';
+import { clean, complete, defaultLook, lookOf, presets, randomLook, savable } from '../src/features/character/look.ts';
 import { characterSvg } from '../src/features/character/svg.ts';
 import { distance, plausible, shouldSend } from '../src/features/world/gps-policy.ts';
 import { phaseOf } from '../src/features/trips/model.ts';
 import { qrSvg } from '../src/features/social/qr.ts';
 
-const sql = readFileSync('supabase/migrations/202612240001_social.sql', 'utf8');
+const sql = ['202612240001_social', '202701030001_character_variety'].map(f => readFileSync(`supabase/migrations/${f}.sql`, 'utf8')).join('\n');
 
 test('캐릭터 카탈로그는 DB(character_items)와 같다: 앱에서 고를 수 있는 것만 저장된다', () => {
   const rows = [...sql.matchAll(/\('([a-zA-Z]+)','([a-z0-9-]+)','([^']+)',(null|'#[0-9A-F]{6}'),\d+\)/g)]
@@ -47,9 +47,31 @@ test('레이어 캐릭터 SVG: 모든 부위·포즈 조합이 그려지고, 애
       }
     }
   }
+  for (const kind of catalog.kind) for (const view of ['front', 'side', 'back']) for (const pose of ['stand', 'jump']) {
+    const svg = characterSvg({ base: 'chibi', kind: kind.id, hat: 'cap', bag: 'backpack' }, { pose, view });
+    assert.ok(!svg.includes('undefined') && !svg.includes('NaN'), kind.id + ' ' + view);
+    const ids = [...svg.matchAll(/ id="([^"]+)"/g)].map(m => m[1]);
+    assert.equal(new Set(ids).size, ids.length, '그라데이션 id는 겹치지 않는다');
+    for (const [, used] of svg.matchAll(/url\(#([^)]+)\)/g)) assert.ok(ids.includes(used), used);
+  }
+  const first = characterSvg(defaultLook, { id: 'a' }), second = characterSvg(defaultLook, { id: 'b' });
+  assert.ok(first.includes('id="ab') && !second.includes('id="ab'), '한 화면의 두 캐릭터가 색을 섞지 않는다');
   const animated = characterSvg(defaultLook, { classes: true });
   for (const name of ['tqx-body', 'tqx-legL', 'tqx-legR', 'tqx-armL', 'tqx-armR', 'tqx-head']) assert.ok(animated.includes(name), name);
   assert.notEqual(characterSvg(defaultLook, { pose: 'stepA' }), characterSvg(defaultLook, { pose: 'stepB' }), '걷기 프레임은 서로 다르다');
+});
+
+test('동물 캐릭터: 털색은 종류를 따르고, 준비된 캐릭터는 모두 저장할 수 있는 값이다', () => {
+  assert.equal(complete({ base: 'chibi', kind: 'fox' }).fur, 'orange');
+  assert.equal(complete({ base: 'chibi', kind: 'fox', fur: 'sky' }).fur, 'sky');
+  assert.equal(complete({ base: 'chibi' }).kind, 'human', '예전에 저장한 캐릭터는 사람 그대로');
+  for (const p of presets) assert.deepEqual(clean(p.look), p.look, p.label);
+});
+
+test('아직 DB에 없는 항목은 빼고 저장한다', () => {
+  const look = { base: 'chibi', kind: 'bear', fur: 'honey', top: 'hanbok', hair: 'bob', accent: '#7FB3D5' };
+  assert.deepEqual(savable(look, { hair: ['bob'], top: ['tee'] }), { base: 'chibi', hair: 'bob', accent: '#7FB3D5' });
+  assert.deepEqual(savable(look, null), look);
 });
 
 test('GPS 공유 정책: 움직일 때 5초·8m, 멈춰 있으면 30초마다, 튀는 값은 버린다', () => {

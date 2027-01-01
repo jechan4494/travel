@@ -6,6 +6,9 @@ import { clip, rowOf, type Action, type Facing } from './character-anim';
 import { sheets, extras } from './sprite-assets';
 import { BASELINE, CELL, atlas, type Who } from './sprite-frames';
 
+/** How the soft character is drawn for a direction; left is right mirrored. */
+export const viewOf = (facing: Facing) => facing === 'back' ? 'back' as const : facing === 'front' ? 'front' as const : 'side' as const;
+
 const fxIcon = { hearts: extras.heart, zzz: extras.zzz, sparkles: extras.sparkle } as const;
 
 /** Moving offset/scale for the auxiliary motions that stand in for missing frames. */
@@ -57,7 +60,7 @@ export function CharacterSprite({ look, ...props }: {
   look?: Look | null;
 }) {
   if (look?.base === 'chibi') {
-    const body = <ChibiView look={look} action={props.action} size={CELL * (props.scale ?? 0.6)} flip={props.facing === 'left'}
+    const body = <ChibiView look={look} action={props.action} size={CELL * (props.scale ?? 0.6)} flip={props.facing === 'left'} view={viewOf(props.facing)}
       shadow={props.shadow ?? true} />;
     return props.onPress ? <Pressable accessibilityRole="button" accessibilityLabel="캐릭터" onPress={props.onPress}>{body}</Pressable> : body;
   }

@@ -40,6 +40,8 @@ class Look(Input):
     hat: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{0,23}$")
     accessory: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{0,23}$")
     bag: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{0,23}$")
+    kind: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{0,23}$")
+    fur: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{0,23}$")
     accent: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
 
 

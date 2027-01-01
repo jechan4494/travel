@@ -2,7 +2,8 @@
 // signed-in user's own token; the database decides what they may see.
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useUser } from '@/features/auth/user';
-import type { Look } from '@/features/character/look';
+import type { Known, Look } from '@/features/character/look';
+import { cloud } from '@/lib/cloud';
 import { ApiError, api, configured } from '@/services/api';
 import type { Relation } from '@/types/adventure';
 
@@ -59,6 +60,21 @@ export function useProfile() {
     queryFn: ({ signal }) => api<Profile>('/me', { signal }),
     retry: (count, error) => !(error instanceof ApiError && error.status < 500 && error.status > 0) && count < 2,
   });
+}
+
+/** Which character parts this database can save; null until known. Newer parts stay hidden until their migration has run. */
+export function useCharacterItems(): Known {
+  const user = useUser();
+  return useQuery({
+    queryKey: ['character-items'], enabled: live(user) && !!cloud, staleTime: 60 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await cloud!.from('character_items').select('slot,id');
+      if (error) throw error;
+      const known: Record<string, string[]> = {};
+      for (const row of data as { slot: string; id: string }[]) (known[row.slot] ??= []).push(row.id);
+      return known;
+    },
+  }).data ?? null;
 }
 
 /**

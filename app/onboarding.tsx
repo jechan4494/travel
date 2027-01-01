@@ -9,8 +9,8 @@ import { Icon } from '@/components/Icon';
 import { wholeWords } from '@/components/Screen';
 import { useUser } from '@/features/auth/user';
 import { Builder } from '@/features/character/Builder';
-import { clean, type Look } from '@/features/character/look';
-import { saveProfile, socialProblem, styles, useProfile, type Gender, type Style } from '@/features/social/api';
+import { savable, type Look } from '@/features/character/look';
+import { saveProfile, socialProblem, styles, useCharacterItems, useProfile, type Gender, type Style } from '@/features/social/api';
 import { AddFriend } from '@/features/social/Friends';
 import { CodeCard, codeLink, copy, shareText } from '@/features/social/Share';
 import { notify } from '@/lib/dialog';
@@ -45,6 +45,7 @@ export default function Onboarding() {
   const insets = useSafeAreaInsets();
   const profile = useProfile();
   const p = profile.data;
+  const known = useCharacterItems();
   const [picked, setPicked] = useState<number | null>(null);
   const place = 'onboarding-' + user;
   const step = picked ?? (user && p?.nickname ? Math.min(read<{ step: number }>(place)?.step ?? 0, 4) : 0);
@@ -83,7 +84,7 @@ export default function Onboarding() {
   const next = [
     { label: '다음', ok: nameOk, run: () => save({ nickname: name.trim(), gender: chosenGender }, 1) },
     { label: '다음', ok: !!chosenStyle, run: () => save({ travel_style: chosenStyle! }, 2) },
-    { label: '이 캐릭터로 할게요', ok: true, run: () => save({ look: clean(chosenLook) }, 3) },
+    { label: '이 캐릭터로 할게요', ok: true, run: () => save({ look: savable(chosenLook, known) }, 3) },
     traveler && !traveler.home ? { label: '나중에 설정하기', ok: true, run: async () => setStep(4) } : { label: '다음', ok: true, run: async () => setStep(4) },
     invited ? { label: '초대받은 여행으로 가기', ok: true, run: () => finish() } : { label: '첫 여행 만들기', ok: true, run: () => finish('/trip/edit') },
   ][step]!;
@@ -134,7 +135,7 @@ export default function Onboarding() {
             {styles.map(s => <Choice key={s.id} label={s.label} hint={s.hint} on={chosenStyle === s.id} onPress={() => setStyle(s.id)} />)}
           </View>
         </>}
-        {step === 2 && <Builder look={chosenLook} onChange={setLook} name={name || '나'} />}
+        {step === 2 && <Builder look={chosenLook} onChange={setLook} name={name || '나'} known={known} />}
         {step === 3 && (traveler?.home ? <>
           <Text style={{ color: color.text, ...type.title }}>{`${traveler.home.country} ${traveler.home.name}에서 출발해요`}</Text>
           <Text style={{ color: color.muted, ...type.body }}>나에게만 보여요. 여기에서 먼 곳으로 떠날수록 거리 보상이 커져요.</Text>
