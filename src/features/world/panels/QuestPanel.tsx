@@ -143,7 +143,7 @@ export function QuestPanel() {
       { id: 'today', label: '오늘' }, { id: 'near', label: '내 주변' }, { id: 'together', label: '함께' }, { id: 'all', label: '전체' },
       { id: 'done', label: '완료' }]} />
     {queue.length > 0 && <Card tone="butter">
-      <P soft>연결되면 차례대로 한 번씩만 보내요.</P>
+      <P soft>저장을 기다리고 있어요. 차례대로 한 번씩만 다시 보내요.</P>
       {queue.map(command => <View key={command.request_id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <View style={{ flex: 1 }}><P>{waitingLabel(command, data)}</P></View>
         <Btn small tone="plain" label="취소" onPress={() => {

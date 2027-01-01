@@ -36,10 +36,10 @@ try {
     check(await a.page.evaluate(() => [...document.querySelectorAll('input')].some(i => i.value === '실패할 퀘스트')), '실패해도 쓴 내용이 남음'); await heal(); await tap(a, '퀘스트 만들기', { after: 700 }); check((await snap(a)).quests.length === 2, '다시 누르면 저장됨');
     // Down for a moment: kept on the phone, through a relaunch too, and sent once by itself.
     step(a, '서버가 잠시 안 됨'); await answer(503); await make(a, '기다리는 퀘스트'); const kept = await say(a);
-    check(/보관했어요/.test(kept) && !/만들었어요/.test(kept), '보관했다고 알림', kept); await shot(a, '보관'); check((await snap(a)).quests.length === 2, '서버에는 아직 없음');
-    await a.page.reload(); check(await sees(a, '1건이 연결을 기다리고 있어요', 30000), '다시 열어도 기다리는 변경이 남음', await t.text(a)); await heal(); await a.page.reload(); await t.find(a, '퀘스트', { role: 'tab', exact: false, timeout: 30000 });
+    check(/보관했어요/.test(kept) && !/만들었어요|오프라인/.test(kept), '보관했다고 알림', kept); await shot(a, '보관'); check((await snap(a)).quests.length === 2, '서버에는 아직 없음');
+    await a.page.reload(); check(await sees(a, '1건이 저장을 기다리고 있어요', 30000), '다시 열어도 기다리는 변경이 남음', await t.text(a)); await heal(); await a.page.reload(); await t.find(a, '퀘스트', { role: 'tab', exact: false, timeout: 30000 });
     let sent = []; for (let n = 0; n < 20 && !sent.length; n++) { await t.sleep(500); sent = (await snap(a)).quests.filter(q => q.name === '기다리는 퀘스트'); } await t.sleep(3500);
-    check((await snap(a)).quests.filter(q => q.name === '기다리는 퀘스트').length === 1, '돌아오면 저절로 한 번만 저장됨'); check(!(await t.text(a)).includes('연결을 기다리고 있어요'), '기다림 표시가 사라짐');
+    check((await snap(a)).quests.filter(q => q.name === '기다리는 퀘스트').length === 1, '돌아오면 저절로 한 번만 저장됨'); check(!(await t.text(a)).includes('저장을 기다리고 있어요'), '기다림 표시가 사라짐');
     step(a, '완료'); await tap(a, '지도', { role: 'tab' }); await tap(a, '퀘스트', { role: 'tab' }); await tap(a, '강가에서 쉬기'); await tap(a, '기록하고 완료'); await sees(a, '한 줄 기록'); await shot(a, '완료하기'); await tap(a, '기록하고 완료', { after: 1200 });
     check(await sees(a, '퀘스트 완료!'), '완료 축하'); await shot(a, '완료'); check((await snap(a)).quests.some(q => q.status === 'COMPLETED'), '서버에도 완료'); await tap(a, '보상 닫기', { timeout: 1500 }).catch(() => {}); await t.sleep(3500);
     step(a, '내 위치'); await tap(a, '현재 위치 켜기 (실제 여행 모드)', { after: 2500 }); check(await sees(a, '내 위치 표시 중'), '혼자여도 위치 상태가 보임'); await t.panTo(a, 135.51, 34.672); await tap(a, '내 위치로 이동', { after: 1500 });

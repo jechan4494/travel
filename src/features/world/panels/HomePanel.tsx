@@ -115,7 +115,7 @@ export function HomePanel() {
 
     {state.queue.length > 0 && <Card tone="butter">
       <Row style={{ flexWrap: 'nowrap' }}><Icon name="wifiOff" color={color.accentInk} />
-        <P>{state.queue.length}건이 연결을 기다리고 있어요. 다시 연결되면 한 번만 반영돼요.</P></Row>
+        <P>{state.queue.length}건이 저장을 기다리고 있어요. 자동으로 다시 보내고 한 번만 반영돼요.</P></Row>
     </Card>}
 
     <Item icon="itinerary" title="일정표" hint="날짜와 시간으로 보기" onPress={() => router.push('/itinerary')} />

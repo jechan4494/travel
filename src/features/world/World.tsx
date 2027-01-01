@@ -792,7 +792,7 @@ export default function World() {
       setTabState('map');
       open({ type: 'home' }, 'peek');
       // The tutorial goes on by itself once the quest is saved.
-      if (queued) toast(`오프라인이라 보관했어요 · ${name} · 연결되면 저장돼요`);
+      if (queued) toast(`아직 저장하지 못해 보관했어요 · ${name} · 자동으로 다시 보내요`);
       else if (!teaching) toast(`퀘스트를 만들었어요 · ${name}`, { label: '하나 더', run: () => startPick('quest') });
       buzz();
     },
@@ -914,7 +914,7 @@ export default function World() {
     async completeLater(quest) {
       await (quest.together ? state.act('quest_done', { id: quest.id })
         : state.act('quest_status', { id: quest.id, revision: quest.revision, status: 'COMPLETED' }));
-      toast('오프라인이라 기록을 보관했어요. 연결되면 완료돼요');
+      toast('아직 저장하지 못해 기록을 보관했어요. 자동으로 다시 보내고, 저장되면 완료돼요');
       open(rootOf[tab], snapFor[tab]);
     },
     async complete(quest: Quest, fresh?: boolean, quick?: boolean) {
@@ -950,7 +950,7 @@ export default function World() {
       const result = quest.together ? await state.act('quest_done', { id: quest.id })
         : await state.act('quest_status', { id: quest.id, revision: quest.revision, status: 'COMPLETED' });
       if (!result || result.queued || result.completed === false) undid(doing);
-      if (result?.queued) { toast('오프라인이에요. 연결되면 완료가 반영돼요.'); return; }
+      if (result?.queued) { toast('아직 저장하지 못해 보관했어요. 자동으로 다시 보내고, 저장되면 완료가 반영돼요'); return; }
       if (!result) return;
       if (quest.together && result.completed === false) {
         pop([myId], result.delta);
@@ -1172,7 +1172,7 @@ export default function World() {
     stage.perform([myId], 'celebrate', 1800);
     stage.say(myId, '좋아, 해 보자!');
     if (made.id && !made.queued) { setTrackChoice(made.id); markSeen([made.id]); }
-    toast(made.queued ? '오프라인이라 보관했어요. 연결되면 퀘스트가 생겨요' : '퀘스트에 담았어요. 하고 싶을 때 천천히 해요');
+    toast(made.queued ? '아직 저장하지 못해 보관했어요. 자동으로 다시 보내고, 저장되면 퀘스트가 생겨요' : '퀘스트에 담았어요. 하고 싶을 때 천천히 해요');
   };
   const moment = event && specs[event.kind].tier === 'moment' ? event : null, card = event && !moment ? event : null;
   const momentReward = useMemo<Reward | null>(() => moment && { title: moment.title, lines: moment.lines ?? (moment.body ? [moment.body] : []), kind: 'event', icon: specs[moment.kind].icon, night: moment.kind === 'day_end',
