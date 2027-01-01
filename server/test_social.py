@@ -32,7 +32,7 @@ class Social(TestCase):
 
     def test_profile_and_look(self):
         body = {"nickname": "찬", "gender": "male", "onboarded": True,
-                "look": {"base": "chibi", "hair": "bob", "hairColor": "mint", "accent": "#7FB3D5"}}
+                "look": {"base": "chibi", "hair": "bob", "hairColor": "mint", "kind": "bear", "fur": "honey", "accent": "#7FB3D5"}}
         self.assertEqual(self.client.put("/v1/me", json=body).status_code, 200)
         path, sent = self.rpc()
         self.assertEqual(path, "rpc/save_profile")

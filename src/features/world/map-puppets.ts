@@ -3,7 +3,7 @@
 // itself never re-renders for animation. Only changed properties touch the DOM.
 import { Asset } from 'expo-asset';
 import { Marker, type Map as MapLibre } from 'maplibre-gl';
-import { characterSvg, type Pose } from '@/features/character/svg';
+import { characterSvg, type Pose, type View } from '@/features/character/svg';
 import { clip, facingFor, rowOf, type Clip } from './character-anim';
 import { extras, sheets } from './sprite-assets';
 import { BASELINE, CELL, atlas } from './sprite-frames';
@@ -65,10 +65,14 @@ const CSS = `
 .tqc-sprite.chibi svg{width:${CELL}px;height:${CELL}px;overflow:visible}
 .tqc-sprite.chibi .tqx-legL,.tqc-sprite.chibi .tqx-legR,.tqc-sprite.chibi .tqx-armL,.tqc-sprite.chibi .tqx-armR{transform-box:fill-box;transform-origin:50% 8%}
 .tqc-sprite.chibi .tqx-body{transform-box:fill-box;transform-origin:50% 100%}
-.chibi.act-walk .tqx-legL,.chibi.act-walk .tqx-armR{animation:tqx-swing .52s ease-in-out infinite}
-.chibi.act-walk .tqx-legR,.chibi.act-walk .tqx-armL{animation:tqx-swing .52s ease-in-out infinite reverse}
-.chibi.act-run .tqx-legL,.chibi.act-run .tqx-armR{animation:tqx-swing .32s ease-in-out infinite}
-.chibi.act-run .tqx-legR,.chibi.act-run .tqx-armL{animation:tqx-swing .32s ease-in-out infinite reverse}
+.chibi.act-walk{--tqx-t:.56s}.chibi.act-run{--tqx-t:.36s}
+.chibi.act-walk .tqx-legL,.chibi.act-run .tqx-legL{animation:tqx-step var(--tqx-t) ease-in-out infinite}
+.chibi.act-walk .tqx-legR,.chibi.act-run .tqx-legR{animation:tqx-step var(--tqx-t) ease-in-out calc(var(--tqx-t) / -2) infinite}
+.chibi.act-walk .tqx-body,.chibi.act-run .tqx-body{animation:tqx-waddle var(--tqx-t) ease-in-out infinite}
+.chibi.act-walk .tqx-armL,.chibi.act-walk .tqx-armR,.chibi.act-run .tqx-armL,.chibi.act-run .tqx-armR{animation:tqx-swing var(--tqx-t) ease-in-out infinite}
+.tqc-sprite.chibi.act-jump .tqx-armL,.tqc-sprite.chibi.act-celebrate .tqx-armL{transform-origin:85% 85%}
+.tqc-sprite.chibi.act-jump .tqx-armR,.tqc-sprite.chibi.act-celebrate .tqx-armR{transform-origin:15% 85%}
+.chibi.act-celebrate .tqx-armL{animation:tqx-wave .34s ease-in-out infinite alternate-reverse}
 .chibi.act-walk .tqx-head,.chibi.act-run .tqx-head{animation:tqx-nod .26s ease-in-out infinite alternate}
 .chibi.act-idle .tqx-body{animation:tqx-breathe 2.4s ease-in-out infinite}
 .tqc-sprite.chibi .tqx-eyes{transform-box:fill-box;transform-origin:50% 55%;animation:tqx-blink 4.6s infinite}
@@ -79,10 +83,12 @@ const CSS = `
 @keyframes tqx-tilt{0%,100%{transform:rotate(0)}30%{transform:rotate(-3deg)}60%{transform:rotate(2deg)}}
 @keyframes tqx-wave{from{transform:rotate(-14deg)}to{transform:rotate(18deg)}}
 .chibi.act-jump .tqx-body,.chibi.act-celebrate .tqx-body{animation:tqx-hop .5s ease-in-out infinite alternate}
-@keyframes tqx-swing{0%{transform:rotate(16deg)}100%{transform:rotate(-16deg)}}
+@keyframes tqx-swing{0%,100%{transform:rotate(14deg)}50%{transform:rotate(-14deg)}}
+@keyframes tqx-step{0%,50%,100%{transform:none}25%{transform:translateY(-6px) rotate(6deg)}}
+@keyframes tqx-waddle{0%,50%,100%{transform:none}25%{transform:translateY(-2px) rotate(3.5deg)}75%{transform:translateY(-2px) rotate(-3.5deg)}}
 @keyframes tqx-nod{to{transform:translateY(-2px)}}
-@keyframes tqx-breathe{50%{transform:scaleY(.975)}}
-@keyframes tqx-hop{to{transform:translateY(-9px)}}
+@keyframes tqx-breathe{50%{transform:scale(1.012,.975)}}
+@keyframes tqx-hop{0%{transform:scale(1.07,.9)}35%{transform:translateY(-4px) scale(.96,1.06)}100%{transform:translateY(-11px)}}
 .tqc-me{position:absolute;left:50%;top:-12px;transform:translateX(-50%);font:800 11px/1 Pretendard,-apple-system,system-ui,sans-serif;
  color:#fff;background:#397D67;border:2px solid #fff;border-radius:9px;padding:3px 7px;white-space:nowrap;
  box-shadow:0 2px 5px rgba(0,0,0,.2)}
@@ -103,7 +109,11 @@ export function injectPuppetCss() {
 /** Character size: gentle with zoom so the pair stays readable but never dwarfs the city. */
 export const puppetScale = (zoom: number) => Math.max(0.42, Math.min(0.66, 0.46 + (zoom - 14) * 0.06));
 
+let pictures = 0;
+
 export class Puppet {
+  /** Starts the gradient ids in this character's picture. */
+  private picture = 'm' + (++pictures);
   readonly marker: Marker;
   private root: HTMLDivElement;
   private aux: HTMLDivElement;
@@ -150,14 +160,15 @@ export class Puppet {
       // Layered character: one SVG per pose; limbs and breathing are CSS animations on its groups.
       const pose: Pose = actor.action === 'jump' ? 'jump' : actor.action === 'celebrate' || actor.action === 'love' ? 'cheer' : 'stand';
       const act = actor.action === 'walk' || actor.action === 'run' || actor.action === 'jump' || actor.action === 'celebrate' ? actor.action : 'idle';
-      const key = 'chibi' + JSON.stringify(look) + pose + act + c.fx + (facing === 'left');
+      const view: View = facing === 'back' ? 'back' : facing === 'front' ? 'front' : 'side';
+      const key = 'chibi' + JSON.stringify(look) + pose + act + c.fx + facing;
       if (key !== this.key) {
         this.key = key;
         const s = this.sprite.style;
         s.backgroundImage = 'none';
         s.animation = 'none';
         this.sprite.className = 'tqc-sprite chibi act-' + act;
-        this.sprite.innerHTML = characterSvg(look, { pose, classes: true, shadow: false });
+        this.sprite.innerHTML = characterSvg(look, { pose, view, classes: true, shadow: false, id: this.picture });
         this.flip.className = 'tqc-flip' + (facing === 'left' ? ' flip' : '');
         this.aux.className = 'tqc-aux';
         this.fx.forEach(img => {

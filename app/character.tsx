@@ -7,8 +7,8 @@ import { Paper } from '@/components/Paper';
 import { Screen } from '@/components/Screen';
 import { useUser } from '@/features/auth/user';
 import { Builder } from '@/features/character/Builder';
-import { clean, type Look } from '@/features/character/look';
-import { saveProfile, socialProblem, useProfile } from '@/features/social/api';
+import { savable, type Look } from '@/features/character/look';
+import { saveProfile, socialProblem, useCharacterItems, useProfile } from '@/features/social/api';
 import { notify } from '@/lib/dialog';
 import { color, radius, type } from '@/theme/tokens';
 
@@ -17,6 +17,7 @@ export default function Character() {
   const user = useUser();
   const client = useQueryClient();
   const profile = useProfile();
+  const known = useCharacterItems();
   const [look, setLook] = useState<Look | null>(null);
   const [busy, setBusy] = useState(false);
   const [cheer, setCheer] = useState(false);
@@ -24,7 +25,7 @@ export default function Character() {
   async function save() {
     setBusy(true);
     try {
-      await saveProfile(client, user, { look: clean(current) });
+      await saveProfile(client, user, { look: savable(current, known) });
       // Saved on the server: the character celebrates for a moment before the screen closes.
       setCheer(true);
       await new Promise(resolve => setTimeout(resolve, 900));
@@ -38,7 +39,7 @@ export default function Character() {
     <Screen modal title="캐릭터 꾸미기">
 <Paper>
       {!user && <Text style={{ color: color.muted, ...type.body }}>둘러보기만 할 수 있어요. 로그인하면 저장돼요.</Text>}
-      <Builder look={current} onChange={setLook} name={profile.data?.nickname ?? '나'} cheer={cheer} />
+      <Builder look={current} onChange={setLook} name={profile.data?.nickname ?? '나'} cheer={cheer} known={known} />
       <Pressable accessibilityRole="button" disabled={busy || !look || !user} onPress={() => void save()}
         style={{ height: 54, borderRadius: radius.md, backgroundColor: color.primary, borderBottomWidth: 3, borderBottomColor: color.primaryInk, alignItems: 'center', justifyContent: 'center',
           opacity: busy || !look || !user ? 0.45 : 1 }}>

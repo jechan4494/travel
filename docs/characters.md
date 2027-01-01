@@ -1,3 +1,21 @@
+# 꾸미기 캐릭터 (말랑한 인형)
+
+대부분의 사람이 쓰는 캐릭터다. 이미지 파일 없이 `src/features/character/svg.ts`가 부위별로 그린다. 외부 그림이나 모델은 쓰지 않는다.
+
+- 입체감은 그라데이션과 하이라이트로만 낸다. 필터와 마스크는 네이티브에서 다르게 보이므로 쓰지 않는다.
+- 방향: `front`, `side`(오른쪽. 왼쪽은 반전), `back`
+- 포즈: `stand`, `stepA`/`stepB`(뒤뚱뒤뚱 걷기), `jump`, `cheer`
+- 한 화면에 여러 명이 있으면 그라데이션 id가 겹치지 않게 `id`를 다르게 준다.
+- 종류(`kind`)는 사람과 동물 11종. 동물은 피부와 머리 대신 털 색(`fur`)을 쓰고, 옷과 소품은 똑같이 입는다.
+
+## 부위 추가하기
+
+1. `catalog.ts`의 해당 칸 맨 뒤에 추가하고 `svg.ts`에 그림을 넣는다.
+2. 새 마이그레이션으로 `public.character_items`에 같은 행을 넣는다. `tests/social.test.mjs`가 둘을 비교한다.
+3. 앱은 DB에 있는 항목만 고를 수 있게 보여 준다(`useCharacterItems`). 그래서 앱이 DB보다 먼저 배포돼도 저장이 실패하지 않는다.
+
+시험: `RUN=new|old node tests/e2e/flow/character.mjs`
+
 # 커플 캐릭터 스프라이트
 
 ## 원본과 추출

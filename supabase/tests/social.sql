@@ -338,6 +338,15 @@ begin
  perform public.notification_prefs(array['trip_started'],true);
 end $$;
 
+-- An animal in its coat can be saved; a coat nobody made cannot (202701030001).
+do $$ declare p jsonb; bad text; begin
+ p:=public.save_profile('{"look":{"base":"chibi","kind":"bear","fur":"honey","top":"hanbok","hat":"sprout"}}');
+ if p#>>'{look,kind}'<>'bear' or p#>>'{look,fur}'<>'honey' then raise exception 'animal %',p; end if;
+ foreach bad in array array['{"look":{"base":"chibi","kind":"dragon"}}','{"look":{"base":"chibi","fur":"plaid"}}'] loop
+   begin perform public.save_profile(bad::jsonb); raise exception 'saved %',bad;
+   exception when sqlstate 'PT422' then null; end;
+ end loop;
+end $$;
 -- Blocking removes the friendship and hides the person from code lookups.
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-0000000000a1',true);
 do $$
