@@ -81,7 +81,7 @@ export function StayPanel({ saved, picked: spot, quests }: { saved?: string; pic
 function StayCard({ stay, name, point, onEdit, onQuests }: { stay: Stay; name: string; point: [number, number] | null; onEdit: () => void;
   onQuests: () => void }) {
   const game = useGame();
-  const me = game.stage.get(game.me)?.point;
+  const me = game.stage.here();
   const away = me && point ? metres(me, point) : null;
   return <Card>
     <Row style={{ flexWrap: 'nowrap' }}>

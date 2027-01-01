@@ -54,12 +54,12 @@ export function PersonPanel({ id }: { id: string }) {
   const person = data.members.find(m => m.user_id === id);
   if (!person) return <P soft>이 여행을 떠난 사람이에요.</P>;
   const look = avatarOf(person);
-  const mine = game.stage.get(game.me);
+  const here = game.stage.here();
   const self = id === game.me;
   const live = game.partners.includes(id);
   const spot = game.spots.find(s => s.user_id === id);
   const shown = live || (self && game.live) || !!spot;
-  const away = !self && shown && actor && mine ? metres(actor.point, mine.point) : null;
+  const away = !self && shown && actor && here ? metres(actor.point, here) : null;
   const doing = data.quests.filter(q => isOpen(phaseOf(q, data.visits)) && (q.crew ?? []).includes(id) && !(q.done_by ?? []).includes(id));
   return <>
     <View style={{ alignItems: 'center', backgroundColor: color.accentSoft, borderRadius: radius.xl, padding: spacing.md }}>

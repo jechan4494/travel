@@ -83,11 +83,15 @@ try {
   const live = await b.page.waitForFunction(() => new Set(globalThis.__tripquestMap.getSource('saved') && globalThis.__tripquestMap.querySourceFeatures('saved').filter(f => f.properties.marker || f.properties.stay).map(f => f.properties.id)).size >= 5, null, { timeout: 12000, polling: 250 }).then(() => Date.now() - at, () => null);
   check(live !== null, `상대방 화면에 새 퀘스트가 실시간으로 나타남 (${live}ms 이내)`); await shot(b, '상대방-실시간');
 
-  const following = (await text0(a)).split('추적 중인 퀘스트')[1]?.split('\n').filter(Boolean)[1] ?? ''; step(a, '재실행'); // A killed and relaunched app: a new page in the same storage.
+  check(!/직선 \d/.test(await text0(a)), '위치를 모를 때 지어낸 거리를 보이지 않음', await text0(a));
+  // Another quest than the one that leads by itself, and by its name: the line under it tells a distance, which may change.
+  const leading = async () => (await text0(a)).split('추적 중인 퀘스트')[1]?.split('\n').filter(Boolean)[0]?.trim() ?? '';
+  const first = await leading(); await tap(a, '다음 퀘스트 보기', { after: 1500 }); const following = await leading();
+  check(!!following && following !== first, '다른 퀘스트를 추적', [first, following]); step(a, '재실행'); // A killed and relaunched app: a new page in the same storage.
   await a.page.goto('about:blank'); await a.page.goto(t.BASE + '/'); await sees(a, '오사카 여행', 25000); await t.sleep(5000); await shot(a, '재실행');
   const again = await text0(a);
   check(!/여행 준비 \d/.test(again), '14. 재실행 후 완료한 가이드를 반복하지 않음', again);
-  check(!!following && again.includes(following) && again.split('추적 중인 퀘스트')[1]?.includes(following), '14. 재실행 후 추적하던 퀘스트 유지', [following, again.slice(-200)].join('|'));
+  check(await leading() === following, '14. 재실행 후 추적하던 퀘스트 유지', [following, await leading()]);
   check((await a.page.evaluate(() => new Set(globalThis.__tripquestMap.querySourceFeatures('saved').map(f => f.properties.id)).size)) >= 5, '14. 재실행 후 묵을곳과 퀘스트 유지');
   check(!a.dialogs.length && !b.dialogs.length, '브라우저 alert/confirm 없음', a.dialogs.concat(b.dialogs));
 } catch (e) { check(false, '시나리오 중단', e.message); await shot(a, 'STOP'); }

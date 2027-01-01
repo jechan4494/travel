@@ -573,8 +573,8 @@ export default function World() {
     remember(seenKey, [...now].slice(-500));
     setSeenTick(n => n + 1);
   }, [seenKey]);
-  const order = useMemo(() => data && me ? trackerOrder(rowsOf(data, me, stage.get(me)?.point ?? null), pinnedRaw, today) : [],
-    [data, me, pinnedRaw, today, stage, goal]); // eslint-disable-line react-hooks/exhaustive-deps -- goal: re-read my point after moving
+  const order = useMemo(() => data && me ? trackerOrder(rowsOf(data, me, stage.here()), pinnedRaw, today) : [],
+    [data, me, pinnedRaw, today, stage, goal, !!gps.fix]); // eslint-disable-line react-hooks/exhaustive-deps -- goal, fix: re-read my point after moving and once it is known
   // The quest being tracked is kept per trip on this device, so a relaunch goes on with the same goal.
   const trackKey = me && trip ? 'track-' + me + '-' + trip.id : '';
   const [tracks, setTracks] = useState<Record<string, string>>({});

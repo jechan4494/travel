@@ -47,7 +47,7 @@ function useAddress(lat: number | null, lng: number | null, known?: string) {
 
 function useDistance(lat: number | null, lng: number | null) {
   const game = useGame();
-  const me = game.stage.get(game.me)?.point;
+  const me = game.stage.here();
   return me && lat != null && lng != null ? metres(me, [lng, lat]) : null;
 }
 

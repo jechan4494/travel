@@ -14,7 +14,7 @@ import { useDraft } from '../drafts';
 export function SearchPanel() {
   const game = useGame();
   const rows = game.results;
-  const from = game.stage.get(game.me)?.point ?? game.center;
+  const from = game.stage.here();
   const stay = game.picking === 'stay';
   const [text, setText] = useDraft('search:' + (stay ? 'stay' : 'place'), '');
   const [state, setState] = useState<'idle' | 'busy' | 'done' | 'failed'>('idle');

@@ -125,6 +125,15 @@ export class Stage {
   }
 
   get(id: string) { return this.actors.get(id); }
+
+  /**
+   * Where I really am, while GPS tells; else null. Without it my character only waits somewhere on the trip (the city
+   * centre, a saved place), and a distance from there would be made up: every "how far from me" asks this.
+   */
+  here(): LngLat | null {
+    for (const a of this.actors.values()) if (a.me) return a.mode === 'gps' ? a.target ?? a.point : null;
+    return null;
+  }
   get busy() { return !!this.journey; }
 
   /** Move characters instantly, e.g. after loading the last visited place. */

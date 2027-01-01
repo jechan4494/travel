@@ -100,7 +100,7 @@ export function QuestPanel() {
   const phaseIn = (q: Quest) => phaseOf(q, data.visits);
   const today = tripToday(trip);
   // The journal: pinned first, then under way, ready, today, the rest; completed last (folded away in 전체).
-  const rows = bookOrder(rowsOf(data, game.me, game.stage.get(game.me)?.point ?? null), new Set(game.pinned ? [game.pinned] : []), today);
+  const rows = bookOrder(rowsOf(data, game.me, game.stage.here()), new Set(game.pinned ? [game.pinned] : []), today);
   const distances = new Map(rows.map(r => [r.quest.id, r.distance]));
   const membersAll = data.members.map(m => m.user_id);
   const shared = (q: Quest) => q.audience !== 'me' && crewOf(q, membersAll).length > 1;
@@ -156,7 +156,7 @@ export function QuestPanel() {
     </Card>}
     {required && <StayQuestRow quest={required} card />}
     {!list.length && !(filter === 'done' && required) && <Empty icon={filter === 'done' ? 'check' : filter === 'near' ? 'locate' : 'flag'}
-      title={filter === 'done' ? '아직 완료한 퀘스트가 없어요' : filter === 'near' ? `${distanceLabel(NEAR)} 안에 진행할 퀘스트가 없어요`
+      title={filter === 'done' ? '아직 완료한 퀘스트가 없어요' : filter === 'near' ? !game.stage.here() ? '지금 내 위치를 몰라요' : `${distanceLabel(NEAR)} 안에 진행할 퀘스트가 없어요`
         : filter === 'together' ? '함께 하는 퀘스트가 없어요'
         : data.quests.length ? '지금 진행 중인 퀘스트가 없어요' : '하고 싶은 일을 퀘스트로 만들어요'}
       hint={filter === 'near' ? '위치를 켜면 가까운 순서로 보여요.' : filter !== 'today' ? undefined : data.quests.length
@@ -194,7 +194,7 @@ function QuestCard({ quest: q, phase, ordering, fresh, prev, next }: { quest: Qu
   const mine = crew.includes(game.me);
   const mineDone = done.includes(game.me);
   const place = game.savedPlace(q.saved_id);
-  const me = game.stage.get(game.me)?.point;
+  const me = game.stage.here();
   const distance = me && place && place.lat != null && place.lng != null ? metres(me, [place.lng, place.lat]) : null;
   const finished = phase === 'done';
   // Moves within the chapter on screen: swaps this quest with its visible neighbour in the shared order.

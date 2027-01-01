@@ -25,7 +25,7 @@ export function QuestSheet({ id }: { id: string }) {
   const place = game.savedPlace(quest.saved_id);
   const kind = typeOf(quest, place);
   const phase = phaseOf(quest, data.visits);
-  const me = game.stage.get(game.me)?.point;
+  const me = game.stage.here();
   const away = me && place && located(place) ? metres(me, [place.lng, place.lat]) : null;
   const routed = game.goal?.quest === quest.id ? game.goal : null;
   const crew = quest.together ? quest.crew ?? [] : [];

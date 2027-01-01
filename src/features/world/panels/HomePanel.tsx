@@ -57,7 +57,7 @@ export function HomePanel() {
   const { data, trip } = ready;
   const today = tripToday(trip);
   const todays = data.quests.filter(q => q.due === today);
-  const { upcoming } = journey(data, game.stage.get(me)?.point ?? null);
+  const { upcoming } = journey(data, game.stage.here());
   const plan = planLine(data);
   const goal = game.goal;
 
