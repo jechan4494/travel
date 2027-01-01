@@ -8,6 +8,7 @@ import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { anchor } from '@/features/tutorial/anchors';
 import { tripToday } from '@/features/trips/model';
+import { emit } from '@/features/events/store';
 import { confirmAction } from '@/lib/dialog';
 import { color, radius, spacing, type } from '@/theme/tokens';
 import { placeName } from '@/types/adventure';
@@ -320,7 +321,8 @@ export function DayEnd({ day }: { day?: string }) {
       if (line.trim()) await act('record', { kind: 'other', together: data.members.length > 1, title: null, body: line.trim(), rating: null,
         amount: null, currency: null, visited_at: new Date().toISOString(), saved_id: stay?.saved_id ?? null, quest_id: null, manual: true, simulated: false });
       game.stage.perform(game.stage.frame().actors.map(a => a.id), 'sleep', 4000);
-      game.toast('오늘의 모험 끝! 푹 쉬고 내일 또 떠나요');
+      emit({ key: 'day-end:' + today, kind: 'day_end', at: Date.now(), scope: 'me', again: 60_000, title: '오늘의 모험 끝!', who: data.members.map(m => m.user_id),
+        lines: [s ? `다녀온 곳 ${s.places.length} · 완료한 퀘스트 ${s.quests.length}` : `Day ${days.indexOf(today) + 1}`, tomorrow ? '푹 쉬고 내일 또 떠나요' : '마지막 밤이에요. 푹 쉬어요'] });
       game.open({ type: 'home' }, 'peek');
     } finally { setBusy(false); }
   };

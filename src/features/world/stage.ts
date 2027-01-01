@@ -28,7 +28,10 @@ export type Frame = {
   /** Where my real GPS fixes have been this session. Never mixed with planned or simulated lines. */
   trail: LngLat[];
   paused: boolean;
+  /** Places that sparkle for a moment because something just happened there. */
+  sparks: Spark[];
 };
+export type Spark = { id: number; point: LngLat };
 type Listener = (frame: Frame) => void;
 /** lift: a half-open sheet covers the lower part of the map, so show the point above it. */
 export type Camera = { center: LngLat; zoom?: number; lift?: boolean };
@@ -64,6 +67,8 @@ export class Stage {
   private guidePath: LngLat[] | null = null;
   private trailPoints: LngLat[] = [];
   private pausedNow = false;
+  private sparkling: Spark[] = [];
+  private sparkId = 0;
   /** My last walking direction, so a follower does not swap sides when I stop. */
   private leadHeading = 180;
   speed = 1;
@@ -87,6 +92,7 @@ export class Stage {
       guide: this.guidePath,
       trail: this.trailPoints,
       paused: this.pausedNow,
+      sparks: this.sparkling,
     };
   }
 
@@ -293,6 +299,15 @@ export class Stage {
     if (!a) return;
     a.float = { text, until: now() + ms };
     this.start();
+  }
+
+  /** A few sparkles over a place on the map. The map only hears of it when it starts and ends. */
+  spark(point: LngLat, ms = 2600) {
+    const spark = { id: ++this.sparkId, point };
+    // Three at once are plenty.
+    this.sparkling = [...this.sparkling.slice(-2), spark];
+    this.emit();
+    setTimeout(() => { this.sparkling = this.sparkling.filter(s => s !== spark); this.emit(); }, ms);
   }
 
   /** Redraw without movement, e.g. when quest markers change. */

@@ -27,6 +27,11 @@ export function plausible(previous: Sample | null, next: Sample) {
   return moved / seconds <= MAX_SPEED;
 }
 
+/** How long to wait for a second reading before believing a jump. */
+export const DOUBT = 4000;
+/** After a jump (`from` → `jump`), a reading that fits where we were better than where it jumped to: the jump was an error. */
+export const wasError = (from: Sample, jump: Sample, next: Sample) => plausible(from, next) && distance(from, next) < distance(jump, next);
+
 /** Moving: send every 5 s once I moved 8 m. Still: a heartbeat every 30 s keeps me "live". */
 export function shouldSend(lastSent: Sample | null, next: Sample) {
   if (!lastSent) return true;

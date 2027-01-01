@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useUser } from '@/features/auth/user';
 import { useToast } from '@/features/world/game';
+import { useEvents } from '@/features/events/store';
 import { cloud } from '@/lib/cloud';
 import { useResubscribe } from '@/lib/realtime';
 import { api, configured } from '@/services/api';
@@ -12,6 +13,9 @@ import { read, remember } from '@/services/offline';
 import { useSelection } from '@/stores/selection';
 import { channelStatus } from '@/stores/sync';
 import { noticeText, refreshSocial, useProfile, type Notice } from './api';
+
+/** Told on the map as an event of the trip that is open there (features/events): a second notice about it would be one too many. */
+const onMap: Notice['kind'][] = ['trip_joined', 'place_added', 'schedule_changed', 'quest_created', 'quest_completed', 'quest_answered', 'trip_started', 'trip_ended'];
 
 /** Where tapping a notification goes. */
 export function openNotice(n: Pick<Notice, 'kind' | 'trip_id' | 'ref_id'>, user: string,
@@ -49,6 +53,7 @@ export function SocialWatcher() {
       { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'user_id=eq.' + user }, event => {
         const row = event.new as Notice & { actor_id?: string };
         void refreshSocial(client, user).then(() => {
+          if (row.trip_id && row.trip_id === useEvents.getState().trip && onMap.includes(row.kind)) return;
           const list = client.getQueryData<Notice[]>(['notifications', user]);
           const full = list?.find(n => n.id === row.id) ?? { ...row, actor: null, trip_name: null, payload: row.payload ?? {} };
           show(noticeText(full));

@@ -2,8 +2,9 @@
 // Something that can be taken back or carried on has its button right there, and then the notice stays a little longer.
 import { useEffect } from 'react';
 import { Pressable, View } from 'react-native';
-import Animated, { FadeInDown, FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
+import Animated, { FadeInDown, FadeIn, FadeOut } from 'react-native-reanimated';
 import { Text } from '@/components/Text';
+import { useCalm } from '@/lib/calm';
 import { useKeyboard } from '@/lib/keyboard';
 import { color, radius, shadow, type } from '@/theme/tokens';
 import { useToast } from './game';
@@ -14,7 +15,7 @@ export function Toast({ bottom, sheet, top, place }: { /** What the sheet shows:
   const { message, at, action, clear } = useToast();
   const footer = useFooterHeight(s => s.height);
   const keyboard = useKeyboard(s => s.overlap);
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   useEffect(() => {
     if (!message) return;
     const timer = setTimeout(clear, action ? 6500 : Math.max(3200, message.length * 90));

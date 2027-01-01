@@ -11,7 +11,7 @@ export type MapPlace = {
   /** Picture inside the pin: the place's photo URL when known, else a sprite item name (see quests.questArt). */
   photo: string | null; art: string;
   /** Quest state badge (quest-flow.markerOf): tracked star, ready gift, new "!", camera, cutlery, flag, check. */
-  marker?: 'tracked' | 'ready' | 'new' | 'photo' | 'food' | 'goal' | 'done' | null;
+  marker?: 'tracked' | 'ready' | 'new' | 'photo' | 'food' | 'goal' | 'done' | 'special' | null;
   /** Its number among the stops of the day being planned or travelled. */
   order?: number;
   /** A 묵을곳 (basecamp): drawn as a building, not an ordinary pin. */
@@ -45,6 +45,8 @@ export type WorldMapProps = {
   onCharacterTap: (id: string) => void;
   /** Places glowing as "in progress" (quests started there). */
   active: LngLat[];
+  /** Special places (a surprise quest, something a mate just found): they twinkle. A handful at most. */
+  special: LngLat[];
   /** Planned order of open quest places: a dashed plan line, never a road route. */
   plan: LngLat[];
   /** The tracked quest's place: when it is off screen an arrow at the screen edge points to it (web map). */

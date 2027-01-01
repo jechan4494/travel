@@ -145,10 +145,10 @@ try {
     // Changes made without a connection: shown as waiting, sent once and in order, and a refused one is said, not swallowed.
     const wait = p => p.page.evaluate(id => { const me = JSON.parse(localStorage.getItem('sb-127-auth-token')).user.id; return Object.entries(localStorage).filter(([k]) => k.includes('queue') && k.includes(id) && k.includes(me)).map(([, v]) => v).join(''); }, trip.id);
     await act(a, 'quest_create', quest('둘이 겹칠 퀘스트')); await tap(a, '퀘스트', { role: 'tab' }); await tap(b, '퀘스트', { role: 'tab' }); await shows(b, '둘이 겹칠 퀘스트');
-    await b.context.setOffline(true); await t.sleep(1500); await tap(b, '기록하고 완료', { after: 900 }); await b.page.locator('input:visible, textarea:visible').first().fill('푸딩이 최고였다'); await tap(b, '기록하고 완료', { after: 1500, nth: -1 }); await shot(b, 'B-대기'); console.log('  queue', (await wait(b)).slice(0, 900));
+    await b.context.setOffline(true); await t.sleep(1500); await tap(b, '기록하고 완료', { after: 900 }); await b.page.locator('input:not([type=checkbox]):visible, textarea:visible').first().fill('푸딩이 최고였다'); await tap(b, '기록하고 완료', { after: 1500, nth: -1 }); await shot(b, 'B-대기'); console.log('  queue', (await wait(b)).slice(0, 900));
     check(/"operation":"record".*"operation":"quest_status"/.test(await wait(b)), '오프라인 완료: 기록 다음에 완료가 줄을 섬');
     await tap(b, '퀘스트', { role: 'tab' }); await tap(b, '새 퀘스트', { after: 1000 });
-    const box = b.page.locator('input:visible, textarea:visible').first(); if (await box.count()) { await box.fill('끊긴 채 만든 퀘스트'); await shot(b, 'B-만들기'); await tap(b, '퀘스트 만들기', { after: 1500 }); }
+    const box = b.page.locator('input:not([type=checkbox]):visible, textarea:visible').first(); if (await box.count()) { await box.fill('끊긴 채 만든 퀘스트'); await shot(b, 'B-만들기'); await tap(b, '퀘스트 만들기', { after: 1500 }); }
     await tap(b, '퀘스트', { role: 'tab' }); await t.sleep(700); check((await t.text(b)).includes('끊긴 채 만든 퀘스트'), '오프라인 새 퀘스트가 내 화면에 보임'); check((await t.text(b)).includes('연결 대기 중'), '대기 표시'); await shot(b, 'B-대기둘'); console.log('  queue', (await wait(b)).slice(0, 600));
     const q = (await snap(a)).quests.find(x => x.name === '둘이 겹칠 퀘스트'); await act(a, 'quest_edit', { ...quest('에이가 먼저 바꿈'), id: q.id, revision: q.revision });
     await b.context.setOffline(false); live(await shows(a, '끊긴 채 만든 퀘스트'), '재연결 → 밀린 새 퀘스트가 A에게'); await t.sleep(1500); await shot(b, 'B-거절안내');
@@ -171,7 +171,7 @@ try {
       if (world) check(world === await mapAt(), `${what}: 지도와 하단 메뉴가 움직이지 않음`); await a.page.evaluate(() => document.activeElement.blur()); await keyboard(false); await t.sleep(700);
       const to = await a.page.evaluate(() => document.querySelector('[data-testid=sheet]')?.getBoundingClientRect().height); check(from === to || Math.abs(from - to) < 1, `${what}: 키보드를 닫으면 원래 크기`, JSON.stringify([from, to]));
     };
-    const inputs = () => a.page.locator('input:visible, textarea:visible'); const last = async what => { const n = await inputs().count(); await field(inputs().first(), what + ' 첫 칸'); if (n > 1) await field(inputs().nth(n - 1), what + ' 마지막 칸'); };
+    const inputs = () => a.page.locator('input:not([type=checkbox]):visible, textarea:visible'); const last = async what => { const n = await inputs().count(); await field(inputs().first(), what + ' 첫 칸'); if (n > 1) await field(inputs().nth(n - 1), what + ' 마지막 칸'); };
     await act(a, 'quest_create', quest('입력 확인')); await act(a, 'spot', { name: '입력 장소', category: 'sight', lat: 34.6687, lng: 135.5031, osm_ref: null }); await t.sleep(1500); const s = await snap(a); void s;
     await tap(a, '퀘스트', { role: 'tab' }); await tap(a, '더보기'); await tap(a, '수정', { after: 1200 }); await last('퀘스트 수정');
     for (const [path, what] of [['/trip/edit', '여행 생성'], ['/trip/edit?trip=' + trip.id, '여행 수정'], ['/scan', '코드 입력'], ['/settings', '설정']]) { await a.page.goto(t.BASE + path); await t.sleep(2500); if (await inputs().count()) await last(what); else console.log('  no inputs on', path); }
