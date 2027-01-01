@@ -171,6 +171,16 @@ await scenario('concurrent requests', async () => {
     gen_random_uuid(),'quest_edit',jsonb_build_object('id',$2::uuid,'revision',$3::int,'name',$4::text,'kind','SUB','priority',3,'reward',50)) as r`, [trip, quest2, rev2, name])));
   expectOnly(edits, ['PT409'], 'racing edits');
   if (edits.filter(r => r.ok).length !== 1) throw Error('edits accepted: ' + edits.filter(r => r.ok).length + ' ' + JSON.stringify(edits));
+  // One traveller collects the same expedition from many screens at once, then settles it: each reward is paid once.
+  await as(A, `select public.trip_action($1,gen_random_uuid(),'note',jsonb_build_object('body',repeat('가',40)))`, [trip]);
+  for (const stage of ['quests', 'settlement']) {
+    if (stage === 'settlement') await as(A, `select public.set_trip_status($1,'COMPLETED')`, [trip]);
+    const claims = await Promise.all([...Array(8)].map(() => as(A, `select public.expedition_claim($1) as r`, [trip])));
+    expectOnly(claims, [], stage);
+    const paid = claims.reduce((n, r) => n + r.row.r.gained, 0), last = Math.max(...claims.map(r => r.row.r.earned));
+    const total = (await as(A, `select (public.traveler()->>'xp')::int as xp`)).row.xp;
+    if (total !== last || stage === 'quests' && (paid !== total || !paid)) throw Error(`${stage}: paid ${paid}, total ${total}, earned ${last}`);
+  }
   // A and C ask each other to be friends at the same moment: one friendship pair, both directions.
   const asks = await Promise.all([[A, C], [C, A], [A, C], [C, A]].map(([u, t]) => as(u, `select public.request_friend($1,'friend') as r`, [t])));
   expectOnly(asks, ['PT409', 'PT429'], 'mutual friend requests');

@@ -87,7 +87,7 @@ export function RecordForm({ saved, quest, kind: initialKind, existing, simulate
     if (!result) return;
     if (result.queued && proof === 'record' && quest) { await game.completeLater(quest); return; }
     if (result.queued) { game.toast('오프라인이라 기록을 보관했어요. 연결되면 한 번만 올라가요'); close(); return; }
-    if (result.delta) game.stage.pop(game.me, `+${result.delta} XP`);
+    if (result.delta) game.stage.pop(game.me, `+${result.delta}점`);
     const ids = game.stage.frame().actors.map(a => together ? a.id : a.me ? a.id : '').filter(Boolean);
     game.stage.perform(ids, kind === 'food' ? 'eat' : 'photo', 2200);
     if (firstTime) game.celebrate({ title: { food: '음식 도감 등록!', sight: '관광 도감 등록!', shop: '쇼핑 도감 등록!' }[kind as 'food'],
@@ -161,7 +161,7 @@ export function RecordForm({ saved, quest, kind: initialKind, existing, simulate
         disabled={busy || !valid} onPress={() => void save(true)} />}
     </Footer>
     <Btn tone="plain" label={existing ? '닫기' : '나중에 쓰기'} onPress={close} />
-    {simulated && !existing && <P soft>미리보기로 도착한 곳이라 가상 방문으로 기록돼요 (경험치 없음).</P>}
+    {simulated && !existing && <P soft>미리보기로 도착한 곳이라 가상 방문으로 기록돼요 (점수 없음).</P>}
     {existing && <RecordPhotos record={existing} proof={proof === 'photo'} />}
     {existing && <Reviews record={existing} />}
   </>;

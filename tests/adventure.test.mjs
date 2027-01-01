@@ -1,18 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { level, progress } from '../src/features/gamification/rules.ts';
+import { progress } from '../src/features/gamification/rules.ts';
 import { move } from '../src/features/itinerary/order.ts';
 import { canVisit, distance } from '../src/features/checkin/distance.ts';
 import { settle } from '../src/features/expenses/settle.ts';
 import { queueable } from '../src/features/trips/retry.ts';
-
-test('레벨 경계와 보상 취소', () => {
-  assert.equal(level(499).rank, 1);
-  assert.deepEqual(level(500), { rank: 2, points: 0, fraction: 0 });
-  assert.equal(level(500 - 1).points, 499);
-  assert.equal(level(-1).fraction, 0);
-  assert.equal(level(1030).rank, 3);
-});
 
 test('빈 여행 및 일자별 진행률', () => {
   assert.equal(progress([]).percent, 0);

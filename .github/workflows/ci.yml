@@ -32,6 +32,10 @@ jobs:
         run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/social.sql
       - name: Quest proposals, stays and the day summary
         run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/quest_experience.sql
+      - name: XP worth, undo, verification, daily visits and closed trips
+        run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/xp_integrity.sql
+      - name: Travellers' levels, homes, expeditions and stamps
+        run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/traveler.sql
       - name: Check booked stops and moving a stop to another day
         run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/itinerary_plan.sql
       - uses: actions/setup-node@v4
@@ -107,7 +111,7 @@ jobs:
       - run: npx expo-doctor
       - run: node scripts/check-secrets.mjs
       - run: python -m pip install -r server/requirements-test.txt
-      - run: python -m unittest server.test_services server.test_places_quota server.test_commands server.test_contract server.test_routes server.test_social
+      - run: python -m unittest server.test_services server.test_places_quota server.test_commands server.test_contract server.test_routes server.test_social server.test_traveler
       - run: docker build -f server/Dockerfile -t tripquest-api:ci .
       - name: Start container and verify health
         run: |

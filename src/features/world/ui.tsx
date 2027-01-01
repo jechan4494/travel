@@ -128,7 +128,7 @@ export function Pill({ label, tone = 'muted', icon }: { label: string; tone?: 'm
 /** Experience reward tag: the one place the game face appears inside lists. */
 export function Xp({ value }: { value: number }) {
   return <View style={{ backgroundColor: color.accentSoft, borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2, alignSelf: 'flex-start' }}>
-    <Text style={{ color: color.accentInk, fontSize: 12, fontWeight: '800' }}>+{value} XP</Text>
+    <Text style={{ color: color.accentInk, fontSize: 12, fontWeight: '800' }}>+{value}점</Text>
   </View>;
 }
 

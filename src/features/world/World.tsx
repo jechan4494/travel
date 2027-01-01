@@ -4,7 +4,7 @@ import { useJoinRequests } from '@/features/trips/joins';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Linking, Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { level } from '@/features/gamification/rules';
+import { useTraveler } from '@/features/traveler/api';
 import { pendingInvite } from '@/features/trips/invite';
 import { numberedDay, stopNumbers } from '@/features/itinerary/order';
 import { usePlanDay } from '@/stores/planDay';
@@ -131,6 +131,7 @@ export default function World() {
   // Location sharing is a per-trip consent kept by the server (202612240001): it is on only while the trip is
   // ACTIVE, I agreed and I am not hiding. Older servers without that answer fall back to this device's choice.
   const profile = useProfile();
+  const traveler = useTraveler();
   const sharingKey = 'share-' + me + '-' + trip?.id;
   const [sharingChoice, setSharingChoice] = useState<Record<string, boolean>>({});
   const phase = data?.trip?.phase ?? (trip ? tripPhase(trip) : 'PLANNING');
@@ -755,7 +756,7 @@ export default function World() {
   const pop = (ids: string[], xp?: number) => {
     stage.perform(ids, 'jump', 800);
     setTimeout(() => stage.cheer(ids), 800);
-    if (xp) stage.pop(myId, `+${xp} XP`);
+    if (xp) stage.pop(myId, `+${xp}점`);
   };
 
   const game: Game = {
@@ -907,7 +908,7 @@ export default function World() {
       stage.guide(null);
       buzz();
       showReward({ title: simulated ? '미리 도착!' : '도착!', kind: 'arrive', xp,
-        lines: [place.label || place.name || '장소', simulated ? '미리보기 방문이라 경험치는 없어요' : '스탬프를 찍었어요'] });
+        lines: [place.label || place.name || '장소', simulated ? '미리보기 방문이라 점수는 없어요' : '스탬프를 찍었어요'] });
       return true;
     },
     async completeLater(quest) {
@@ -942,7 +943,6 @@ export default function World() {
         toast('사진을 올리면 퀘스트가 완료돼요');
         return;
       }
-      const myXp = now.xp;
       // Together quests: each person completes their own part; the quest closes when the whole crew is done.
       // Said before asking: the news of it can be back before the answer. This button celebrates it, not an event.
       const doing = quest.together ? 'coop:' + quest.id : `quest_status:${quest.id}:COMPLETED`;
@@ -954,8 +954,7 @@ export default function World() {
       if (!result) return;
       if (quest.together && result.completed === false) {
         pop([myId], result.delta);
-        showReward({ title: '내 몫 완료!', lines: [quest.name, '모두 완료하면 퀘스트가 끝나요'], xp: result.delta, kind: 'quest',
-          levelUp: !!result.delta && level(myXp + result.delta).rank > level(myXp).rank });
+        showReward({ title: '내 몫 완료!', lines: [quest.name, '모두 완료하면 퀘스트가 끝나요'], xp: result.delta, kind: 'quest' });
         buzz();
         return;
       }
@@ -968,10 +967,8 @@ export default function World() {
       celebrated.current.add(quest.id);
       const after = todayProgress(now.quests.map(q => q.id === quest.id ? { ...q, status: 'COMPLETED' as const } : q), today);
       const nextRow = order.find(r => r.quest.id !== quest.id);
-      const before = level(myXp), gained = level(myXp + (result.delta ?? 0));
       showReward({ title: '퀘스트 완료!', lines: [quest.name], xp: result.delta, kind: 'quest',
-        levelUp: !!result.delta && gained.rank > before.rank, together: ids.length > 1,
-        bar: { from: before.fraction, to: gained.rank > before.rank ? 1 : gained.fraction, rank: gained.rank },
+        together: ids.length > 1,
         progress: { done: after.done, total: after.total }, next: nextRow ? { id: nextRow.quest.id, name: nextRow.quest.name } : undefined });
       if (nextRow) setTrackChoice(nextRow.quest.id);
       buzz();
@@ -1273,7 +1270,7 @@ export default function World() {
           edge={tab === 'map' && snap === 'peek' && !picking && !teaching && trackedPoint && trackedRow ? { point: trackedPoint, label: trackedRow.quest.name.length > 9 ? trackedRow.quest.name.slice(0, 8) + '…' : trackedRow.quest.name,
             inset: { top: topBar + 64, right: 76, left: 24, bottom: tabBar + PEEK + 24 + (invited ? 150 : 0) } } : null} />
 
-        <TopBar top={insets.top} trip={trip} heroes={heroes} level={data ? level(data.xp) : null} unread={profile.data?.unread ?? 0}
+        <TopBar top={insets.top} trip={trip} heroes={heroes} level={traveler.data?.level ?? null} unread={profile.data?.unread ?? 0}
           below={ready && shownSnap === 'peek' && !picking ? <LocationChip /> : undefined} />
         {snap === 'peek' && <MapControls bottom={tabBar + PEEK + 12} follow={follow} gps={gps.state} accuracy={gps.fix?.accuracy ?? null}
           onSearch={() => { setResults([]); open({ type: 'search' }, 'half'); }}

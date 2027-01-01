@@ -26,7 +26,8 @@ const dateRange = (start: string, end: string) => start === end ? shortDate(star
   ? `${shortDate(start)}–${+end.slice(8, 10)}` : `${shortDate(start)}–${shortDate(end)}`;
 
 export function TopBar({ top, trip, heroes, level, unread, below }: { top: number; trip: Trip | undefined; heroes: Hero[];
-  level: { rank: number; fraction: number } | null; unread: number;
+  /** My own level; null on a server without travellers. */
+  level: number | null; unread: number;
   /** Under the row: the state of my position. */
   below?: ReactNode }) {
   const phase = trip ? phaseOf(trip) : null;
@@ -64,7 +65,7 @@ export function TopBar({ top, trip, heroes, level, unread, below }: { top: numbe
           {width >= 350 && <Icon name="down" size={16} color={color.faint} />}
         </Press>
         <View style={{ flex: 1 }} />
-        <Press label={`참여자 ${heroes.length}명 · 레벨 ${level?.rank ?? 1}. 메이트와 위치 보기`} onPress={() => game.ready ? game.open({ type: 'location' }, 'half') : game.focusAll()} scaleTo={0.94}
+        <Press label={`참여자 ${heroes.length}명${level ? ` · 내 레벨 ${level}` : ''}. 메이트와 위치 보기`} onPress={() => game.ready ? game.open({ type: 'location' }, 'half') : game.focusAll()} scaleTo={0.94}
           style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: color.surface, borderRadius: radius.lg,
             paddingLeft: 5, paddingRight: compact ? 5 : 10, height: 52, gap: 6, ...shadow.float }}>
           <View style={{ flexDirection: 'row' }}>
@@ -80,7 +81,7 @@ export function TopBar({ top, trip, heroes, level, unread, below }: { top: numbe
           </View>
           {heroes.length > faces && <Text style={{ color: color.muted, fontSize: 12, fontWeight: '800' }}>
             +{heroes.length - faces}</Text>}
-          {!compact && heroes.length < 3 && <Text style={{ color: color.primaryInk, fontSize: 12, fontWeight: '800' }}>Lv.{level?.rank ?? 1}</Text>}
+          {!compact && heroes.length < 3 && level != null && <Text style={{ color: color.primaryInk, fontSize: 12, fontWeight: '800' }}>Lv.{level}</Text>}
         </Press>
         <Press label={`알림${unread ? ` 읽지 않음 ${unread}개` : ''}`} onPress={() => router.push('/notifications')} scaleTo={0.9}
           style={{ width: compact ? 48 : 52, height: 52, borderRadius: radius.lg, backgroundColor: color.surface,

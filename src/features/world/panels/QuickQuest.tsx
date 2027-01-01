@@ -118,7 +118,7 @@ export function QuickQuest({ saved, picked, kind: initialKind, to, name: initial
           onPress={() => { setAudience('members'); setWho(m.user_id); }} />)}
       </Row>
     </Section>}
-    <Fold title="더 설정하기" hint={`${day ? day.slice(5).replace('-', '/') : '날짜 없음'} · ${photoRequired ? '사진을 올리면 완료' : finishLine(kind, !!(place?.lat != null || picked))} · +100 XP`}>
+    <Fold title="더 설정하기" hint={`${day ? day.slice(5).replace('-', '/') : '날짜 없음'} · ${photoRequired ? '사진을 올리면 완료' : finishLine(kind, !!(place?.lat != null || picked))} · +100점`}>
       <Section title="날짜">
         <Row>
           <Chip label="언제든" active={!day} onPress={() => setDay('')} />

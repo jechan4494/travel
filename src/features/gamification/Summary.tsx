@@ -3,18 +3,17 @@ import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated'
 import { Copy } from '@/components/Adventure';
 import { useColors } from '@/stores/appearance';
 import type { Snapshot } from '@/types/adventure';
-import { level, progress } from './rules';
+import { progress } from './rules';
 
 export function Summary({ data }: { data: Snapshot }) {
   const c = useColors();
-  const { rank, points, fraction } = level(data.xp);
-  const bar = useAnimatedStyle(() => ({
-    width: withTiming(`${fraction * 100}%` as `${number}%`, { duration: 450 }),
-  }));
   const quests = data.quests.map(q => ({ done: q.status === 'COMPLETED' }));
   const overall = progress([...quests, ...data.items]);
+  const bar = useAnimatedStyle(() => ({
+    width: withTiming(`${overall.percent}%` as `${number}%`, { duration: 450 }),
+  }));
   return <>
-    <Copy gold>LV. {rank}    ·    {points} / 500 XP    ·    누적 {data.xp} XP</Copy>
+    <Copy gold>원정 점수 {data.xp}점</Copy>
     <View style={{ height: 8, backgroundColor: c.tint, borderRadius: 4, overflow: 'hidden' }}>
       <Animated.View style={[{ height: 8, backgroundColor: c.accent }, bar]} />
     </View>

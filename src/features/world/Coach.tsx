@@ -180,7 +180,7 @@ function Quiet({ label, onPress }: { label: string; onPress: () => void }) {
 const practice = [
   { label: '도착했어요', icon: 'pin', hint: '장소에 도착하면 이 버튼이 나타나. 눌러 봐!' },
   { label: '사진 남기기', icon: 'camera', hint: '이제 사진이나 한 줄 기록을 남겨 보자.' },
-  { label: '퀘스트 완료', icon: 'check', hint: '다 했으면 완료! 진짜 퀘스트라면 경험치도 받아.' },
+  { label: '퀘스트 완료', icon: 'check', hint: '다 했으면 완료! 진짜 퀘스트라면 점수도 받아.' },
 ] as const;
 
 /** A pretend quest to finish. It exists only in this component: nothing is sent, saved or rewarded, real quests stay as they are. */
@@ -207,7 +207,7 @@ function Practice({ say, ready, ...props }: Props & { say: string; ready: boolea
       </View>)}
       {now ? <><Text style={{ color: color.muted, ...type.caption }}>{now.hint}</Text>
         <View style={{ flexDirection: 'row' }}><Btn grow icon={now.icon} label={now.label} onPress={() => setStep(step + 1)} /></View></>
-        : <Text style={{ color: color.muted, ...type.caption }}>연습이라 저장되지 않았고 경험치도 없어. 진짜 퀘스트는 그대로 있어.</Text>}
+        : <Text style={{ color: color.muted, ...type.caption }}>연습이라 저장되지 않았고 점수도 없어. 진짜 퀘스트는 그대로 있어.</Text>}
     </Animated.View>
     <Bubble {...props} title="퀘스트 완료" say={say} ready={ready} mood={now ? 'idle' : 'celebrate'} />
   </View>;

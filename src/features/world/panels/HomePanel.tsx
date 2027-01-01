@@ -89,7 +89,7 @@ export function HomePanel() {
         {goal.saved && <Btn grow small tone="plain" label="도착 처리" icon="pin" onPress={() => void game.arrive(goal.saved!, !game.live)} />}
         <Btn small tone="plain" label="해제" onPress={game.clearGoal} />
       </Row>
-      {!game.live && <P soft>미리보기 도착은 가상 방문으로 남고 경험치가 없어요.</P>}
+      {!game.live && <P soft>미리보기 도착은 가상 방문으로 남고 점수가 없어요.</P>}
     </Card>}
 
     <Section title={`오늘의 일정 · ${today.slice(5).replace('-', '/')}`}>

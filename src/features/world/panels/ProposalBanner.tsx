@@ -46,7 +46,7 @@ export function ProposalBanner({ bottom }: { bottom: number }) {
             {member(data, first.from_user)}님이 새로운 퀘스트를 제안했어요!{incoming.length > 1 ? ` (+${incoming.length - 1})` : ''}</Text>
           <Text numberOfLines={2} style={{ color: color.text, fontSize: 15, lineHeight: 20, fontWeight: '800' }}>{first.draft.name}</Text>
           {(where || kind) && <Text numberOfLines={1} style={{ color: color.muted, fontSize: 12 }}>
-            {[kind?.label, where].filter(Boolean).join(' · ')} · 수락하면 함께하는 퀘스트 +100 XP</Text>}
+            {[kind?.label, where].filter(Boolean).join(' · ')} · 수락하면 함께하는 퀘스트 +100점</Text>}
         </View>
       </View>
       <View style={{ flexDirection: 'row', gap: 8 }}>

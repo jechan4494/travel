@@ -42,7 +42,7 @@ export function QuestSheet({ id }: { id: string }) {
         <Text accessibilityRole="header" style={{ color: color.text, fontSize: 19, lineHeight: 25, fontWeight: '800', letterSpacing: -0.4 }}>{quest.name}</Text>
         <Row>
           <Pill label={phases[phase].label} tone={phases[phase].tone} />
-          <Pill label={`+${quest.reward} XP`} tone="accent" icon="star" />
+          <Pill label={`+${quest.reward}점`} tone="accent" icon="star" />
           {data.members.length > 1 && <Whose quest={quest} />}
         </Row>
       </View>
