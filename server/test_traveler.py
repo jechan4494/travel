@@ -20,7 +20,7 @@ class Traveler(TestCase):
 
     def test_private(self):
         app.dependency_overrides.clear()
-        for path in ("/v1/me/traveler", "/v1/cities?q=a", f"/v1/trips/{TRIP}/expedition"):
+        for path in ("/v1/me/traveler", "/v1/me/collection", "/v1/cities?q=a", f"/v1/trips/{TRIP}/expedition"):
             self.assertEqual(self.client.get(path).status_code, 401)
         self.assertEqual(self.client.post(f"/v1/trips/{TRIP}/expedition/finish", json={}).status_code, 401)
 
@@ -38,7 +38,9 @@ class Traveler(TestCase):
             self.assertEqual(self.client.post(f"{base}/{path}").status_code, 200)
             self.assertEqual(self.rpc(), (f"rpc/expedition_{path}", {"target": TRIP}))
         self.assertEqual(self.client.post(f"{base}/met").status_code, 204)
-        self.assertEqual(self.rpc(), ("rpc/expedition_meet", {"target": TRIP}))
+        self.assertEqual(self.rpc(), ("rpc/expedition_meet", {"target": TRIP, "p_hidden": False}))
+        self.client.post(f"{base}/met?hidden=true")
+        self.assertTrue(self.rpc()[1]["p_hidden"])
         self.client.put(f"{base}/quests/local", json={"template": "local-cafe"})
         self.assertEqual(self.rpc(), ("rpc/expedition_swap", {"target": TRIP, "p_slot": "local", "p_template": "local-cafe"}))
         for slot, body in (("all", {"template": "local-cafe"}), ("local", {}), ("local", {"template": "a b"}), ("local", {"template": "local-cafe", "xp": 9})):
@@ -52,6 +54,17 @@ class Traveler(TestCase):
         self.assertEqual(self.client.put("/v1/me/traveler/seen", json={"entry": 7}).status_code, 204)
         self.assertEqual(self.rpc(), ("rpc/traveler_saw", {"p_entry": 7}))
         self.assertEqual(self.client.put("/v1/me/traveler/seen", json={"entry": 0}).status_code, 422)
+
+    def test_collection(self):
+        self.client.get("/v1/me/collection")
+        self.assertEqual(self.rpc()[0], "rpc/collection")
+        self.assertEqual(self.client.put("/v1/me/collection/seen").status_code, 204)
+        self.assertEqual(self.rpc()[0], "rpc/collection_saw")
+        for item in ("title-food", None):
+            self.assertEqual(self.client.put("/v1/me/collection/style/title", json={"item": item}).status_code, 200)
+            self.assertEqual(self.rpc(), ("rpc/collection_wear", {"p_slot": "title", "p_item": item}))
+        for slot, body in (("level", {"item": None}), ("title", {}), ("title", {"item": "A b"}), ("title", {"item": None, "level": 50})):
+            self.assertEqual(self.client.put(f"/v1/me/collection/style/{slot}", json=body).status_code, 422, body)
 
     def test_preview(self):
         q = "country=일본&city=오사카&start=2027-02-01&end=2027-02-03"

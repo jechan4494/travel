@@ -4,7 +4,7 @@ import { useJoinRequests } from '@/features/trips/joins';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Linking, Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useExpedition, useTraveler, useTravelerNews } from '@/features/traveler/api';
+import { useExpedition, useHiddenQuest, useTraveler, useTravelerNews } from '@/features/traveler/api';
 import { pendingInvite } from '@/features/trips/invite';
 import { numberedDay, stopNumbers } from '@/features/itinerary/order';
 import { usePlanDay } from '@/stores/planDay';
@@ -1081,6 +1081,7 @@ export default function World() {
   const focused = useIsFocused();
   const expedition = useExpedition(trip?.id, data).data;
   useTravelerNews(data, teaching || !focused, expedition);
+  useHiddenQuest(trip?.id, expedition, teaching || !focused || !!reward || !!picking);
   // Joined somebody's trip: my own side of it is shown once, when nothing else is going on.
   const introduced = useRef('');
   const introduce = !!expedition?.mate && !expedition.met && expedition.open && expedition.state !== 'ended' && expedition.state !== 'settled';

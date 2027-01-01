@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { cards, emblemOf, frameOf, frames, icons, labelsOf, maps, pagesOf, passports, project, world } from '../src/features/traveler/collection.ts';
 import { canFinish, canStart, hintOf, homeLine, missing, newsOf, nextAction, previewLines, resultLines, shareLine, stateOf } from '../src/features/traveler/words.ts';
 
 const quest = (slot, xp, more = {}) => ({ slot, template: slot, name: slot, description: '', xp, done: false, verified: false, reward: 'none', ready: null, options: [], ...more });
@@ -67,4 +69,44 @@ test('what is shared never tells how far from home it was', () => {
   const line = shareLine(trip({ state: 'settled', level: 5, home_name: '서울', ahead_km: 829, settlement: sum({ km: 829 }), rows: [{ kind: 'distance', delta: 300, label: '원정 거리' }],
     stamps: [{ kind: 'city', code: 'JP', name: '오사카', country: '일본', verified: true }] }));
   assert.match(line, /오사카 원정/); assert.match(line, /Lv\.5/); assert.doesNotMatch(line, /829|km|서울|300/);
+});
+
+test('a new level says what it brought, a hidden quest adds up with the rest', () => {
+  const news = newsOf({ entry: 9, xp: 150, level_before: 1, rows: [{ kind: 'quest', delta: 150, label: '네온의 도시' }], unlocks: ['새벽 하늘'] }, 2);
+  assert.ok(news.lines.includes('새로 열림: 새벽 하늘'));
+  assert.ok(!newsOf({ entry: 9, xp: 5, level_before: 2, rows: [], unlocks: ['새벽 하늘'] }, 2).lines.length);
+  assert.deepEqual(resultLines([{ kind: 'hidden', delta: 50, label: '시간의 수집가' }]), ['숨겨진 퀘스트 · 시간의 수집가 +50']);
+});
+
+const stampOf = (kind, code, name, more = {}) => ({ kind, code, name, country: code, verified: true, visits: 1, ...more });
+test('the passport has one page a country, in the order of the first visit', () => {
+  const pages = pagesOf([stampOf('city', 'JP', '오사카'), stampOf('country', 'JP', '일본'), stampOf('country', 'KR', '대한민국'), stampOf('city', 'JP', '교토')]);
+  assert.deepEqual(pages.map(p => [p.code, p.cities.map(c => c.name), !!p.stamp]), [['JP', ['오사카', '교토'], true], ['KR', [], true]]);
+});
+
+test('the map frames what was visited and stays inside the world', () => {
+  assert.deepEqual(project(84, -180), { x: 0, y: 0 });
+  assert.equal(frameOf([]), world);
+  for (const points of [[[34.69, 135.5]], [[34.69, 135.5], [37.57, 126.98]], [[-33.9, 151.2], [64.1, -21.9]], [[-54.8, -68.3]], [[-36.8, 174.8]]]) {
+    const at = points.map(([lat, lng]) => project(lat, lng)), f = frameOf(at);
+    assert.ok(f.x >= 0 && f.x + f.w <= world.w + 1e-6 && f.w >= 360, JSON.stringify(f));
+    for (const p of at) assert.ok(p.x >= f.x && p.x <= f.x + f.w && p.y >= f.y && p.y <= f.y + f.h, JSON.stringify([p, f]));
+  }
+});
+
+test('every look the database offers can be drawn, and its words can be read', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/202701020005_collection.sql', import.meta.url), 'utf8');
+  const ids = slot => [...sql.matchAll(new RegExp(`^ \\('([a-z-]+)','${slot}'`, 'gm'))].map(m => m[1]);
+  for (const [slot, known] of [['background', cards], ['frame', frames], ['passport', passports], ['map', maps], ['icon', icons]]) {
+    assert.ok(ids(slot).length, slot); for (const id of ids(slot)) assert.ok(known[id], id); }
+  for (const id of ids('emblem')) assert.notDeepEqual(emblemOf(id, 1), emblemOf(undefined, 1), id);
+  const light = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  for (const [id, c] of Object.entries(cards)) for (const ink of [c.ink, c.soft]) for (const bg of [c.bg, c.art]) assert.ok(contrast(ink, bg) >= 4.5, `${id} ${ink} on ${bg} ${contrast(ink, bg).toFixed(2)}`);
+  for (const [id, c] of Object.entries(passports)) assert.ok(contrast(c.ink, c.bg) >= 4.5, id);
+});
+
+test('names of cities close together do not cover each other', () => {
+  const at = (name, x) => ({ name, x, y: 100 });
+  assert.deepEqual(labelsOf([at('오사카', 100), at('교토', 103), at('도쿄', 300)], 1).map(c => c.name), ['오사카', '도쿄']);
 });

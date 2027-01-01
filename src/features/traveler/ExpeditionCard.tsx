@@ -45,6 +45,14 @@ export function ExpeditionCard() {
       {e.quests.map(q => <QuestRow key={q.slot} q={q} busy={busy} choosing={changing === q.slot} toggle={() => setChanging(changing === q.slot ? null : q.slot)}
         confirm={q.slot === 'prep' && !q.done && e.open && (e.phase === 'PLANNING' || e.phase === 'ACTIVE') ? () => void run(() => plan(trip)) : null}
         choose={id => void run(async () => { await choose(trip, q.slot, id); setChanging(null); })} />)}
+      {!!e.hidden && !over && <View style={{ flexDirection: 'row', gap: spacing.md, paddingVertical: spacing.sm }}>
+        <Icon name="sparkle" size={20} color={color.accentInk} active />
+        <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
+          <Text style={{ color: color.text, ...type.body, fontWeight: '700' }}>{e.hidden.name} <Text style={{ color: color.accentInk, fontWeight: '800' }}>+{e.hidden.xp} XP</Text></Text>
+          <P soft>{e.hidden.description}</P>
+          <View style={{ flexDirection: 'row' }}><Pill label="숨겨진 퀘스트 · 마칠 때 지급" tone="secondary" /></View>
+        </View>
+      </View>}
       {over && resultLines(e.rows, e.settlement.km).map(line => <P key={line} soft>{line}</P>)}
       {over && e.stamps.length > 0 && <P soft>스탬프 {e.stamps.map(s => s.name).join(', ')}</P>}
     </Fold>

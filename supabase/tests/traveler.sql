@@ -213,6 +213,43 @@ do $$ declare t uuid; r jsonb; p jsonb; begin
  t:=pg_temp.trip(77,'일본','나고야',20,2); if public.my_expedition(t)->'theme'<>'null' or public.my_expedition(t)#>>'{quests,1,template}' like 'osaka%' then raise exception 'general'; end if;
 end $$;
 
+-- The hidden quest: three kinds of places find one, once; told after the introduction; paid with the settlement and only then.
+do $$ declare t uuid; r jsonb; h text; begin
+ perform pg_temp.me(78); perform public.set_home(pg_temp.city('서울','KR')); t:=pg_temp.trip(78,'일본','오사카',0,1); perform pg_temp.easy(t);
+ perform pg_temp.arrive(t,pg_temp.spot(t,'sight',34.69,135.5),true); perform pg_temp.arrive(t,pg_temp.spot(t,'cafe',34.69,135.5),true);
+ if public.my_expedition(t)->'hidden'<>'null' then raise exception 'found too soon'; end if;
+ perform pg_temp.arrive(t,pg_temp.spot(t,'shop',34.69,135.5),true); r:=public.my_expedition(t);
+ if r#>>'{hidden,name}'<>'도시의 세 가지 얼굴' or (r#>>'{hidden,told}')::boolean or pg_temp.kinds(t,78)?'hidden' then raise exception 'hidden %',r->'hidden'; end if;
+ perform public.expedition_meet(t); if (public.my_expedition(t)#>>'{hidden,told}')::boolean then raise exception 'told with the introduction'; end if;
+ perform public.expedition_meet(t,true); if not (public.my_expedition(t)#>>'{hidden,told}')::boolean then raise exception 'not told'; end if;
+ select hidden into h from public.expeditions where trip_id=t; perform pg_temp.arrive(t,pg_temp.spot(t,'sight',34.7,135.5),true); perform pg_temp.arrive(t,pg_temp.spot(t,'sight',34.71,135.5),true);
+ if (select hidden from public.expeditions where trip_id=t)<>h then raise exception 'found another'; end if;
+ perform public.expedition_finish(t); perform public.expedition_finish(t); if (pg_temp.kinds(t,78)->>'hidden')::int<>50 then raise exception 'hidden pay %',pg_temp.kinds(t,78); end if;
+end $$;
+
+-- What is collected: by level, and by what settled expeditions add up to. Kept when the trip goes. Only what is mine can be worn.
+do $$ declare t uuid; r jsonb; w jsonb; begin
+ r:=public.collection(); if jsonb_array_length(r->'items')<>28 or jsonb_array_length(r->'stamps')<>2 or (r#>>'{stamps,0,visits}')::int<>1 then raise exception 'collection %',r; end if;
+ w:=public.traveler(); if not (w->'fresh') @> '[{"name":"첫 발걸음"}]' or not (w#>'{news,unlocks}') @> '["새벽 하늘"]' or (w#>>'{next_unlock,level}')::int<=(w->>'level')::int then raise exception 'traveler %',w; end if;
+ if exists(select from jsonb_array_elements(r->'items') i where (i->>'owned')::boolean and (i->>'level')::int>(r->>'level')::int) then raise exception 'owned too soon'; end if;
+ if (select (i->>'count')::int from jsonb_array_elements(r->'items') i where i->>'id'='title-history')<>3 then raise exception 'progress'; end if;
+ perform pg_temp.refused('select public.collection_wear(''title'',''title-food'')','PT422'); perform pg_temp.refused('select public.collection_wear(''title'',''bg-dawn'')','PT422');
+ perform pg_temp.refused('select public.collection_wear(''background'',''bg-legend'')','PT422');
+ if public.collection_wear('background','bg-dawn')#>>'{background,id}'<>'bg-dawn' or public.traveler()#>>'{style,background,name}'<>'새벽 하늘' then raise exception 'wear'; end if;
+ if public.collection_wear('background')<>'{}' then raise exception 'take off'; end if;
+ perform public.collection_saw(); if public.traveler()->'fresh'<>'[]' or exists(select from jsonb_array_elements(public.collection()->'items') i where (i->>'fresh')::boolean) then raise exception 'still new'; end if;
+ -- Ten cafes on one trip, settled: a title, and it stays when the trip is deleted. Before the settlement it is not counted.
+ perform pg_temp.me(79); t:=pg_temp.trip(79,'일본','오사카',0,1); for i in 1..10 loop perform pg_temp.arrive(t,pg_temp.spot(t,'cafe',34.69,135.5),false); end loop;
+ if (select (i->>'count')::int from jsonb_array_elements(public.collection()->'items') i where i->>'id'='title-cafe')<>0 then raise exception 'before the end'; end if;
+ perform public.expedition_finish(t); if public.collection_wear('title','title-cafe')#>>'{title,name}'<>'카페 방랑자' then raise exception 'cafe'; end if;
+ if (select count(*) from public.traveler_awards where user_id=pg_temp.id(79))<>2 then raise exception 'awards'; end if;
+ delete from public.trips where id=t; if public.traveler()#>>'{style,title,name}'<>'카페 방랑자' then raise exception 'lost with the trip'; end if;
+ if public.collection()->'level' is null or (select count(*) from public.traveler_style where user_id=pg_temp.id(78))<>0 then raise exception 'whose'; end if;
+ -- Losing the level takes the look off again.
+ insert into public.traveler_xp(user_id,key,kind,delta) values(pg_temp.id(79),'t','all',900); perform public.collection_wear('frame','frame-wander');
+ insert into public.traveler_xp(user_id,key,kind,delta) values(pg_temp.id(79),'t2','correction',-900); if public.traveler()->'style'?'frame' then raise exception 'kept a look'; end if;
+end $$;
+
 -- The browser role can neither read nor write any of it, and nobody is told where anyone lives.
 do $$ begin
  perform pg_temp.me(81); set local role authenticated;
@@ -220,7 +257,8 @@ do $$ begin
  perform pg_temp.refused('select 1 from public.traveler_homes','42501'); perform pg_temp.refused('select 1 from public.expedition_activities','42501');
  perform pg_temp.refused($q$select public.pay(auth.uid(),'x',null,'quest',999,'')$q$,'42501');
  perform pg_temp.refused($q$select public.log_activity(auth.uid(),gen_random_uuid(),'diary','x',null,null,true,'{memory}')$q$,'42501');
- perform public.traveler(); reset role;
+ perform pg_temp.refused('select 1 from public.traveler_awards','42501'); perform pg_temp.refused('select public.traveler_core()','42501');
+ perform pg_temp.refused('select public.grant_awards(auth.uid())','42501'); perform public.collection(); perform public.traveler(); reset role;
  if exists(select from pg_proc where proname='trip_snapshot' and prosrc~'home') then raise exception 'home in snapshot'; end if;
 end $$;
 rollback;

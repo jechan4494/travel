@@ -46,6 +46,7 @@ export default function Root() {
         <Stack.Screen name="scan" options={{ presentation: 'modal' }} />
         <Stack.Screen name="expedition" options={{ presentation: 'modal' }} />
         <Stack.Screen name="guide" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="collection" options={{ presentation: 'modal' }} />
         <Stack.Screen name="character" options={{ presentation: 'modal' }} />
       </Stack>
       <DialogHost />

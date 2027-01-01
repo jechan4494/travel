@@ -1,4 +1,4 @@
-"""A traveller's own level, home town and expeditions (202701020001).
+"""A traveller's own level, home town and expeditions (202701020001), and what they collect (202701020005).
 
 As in social.py, every route calls one security definer function with the caller's own JWT. Nothing here takes an
 amount of XP or a distance: the database works both out from what is recorded.
@@ -34,6 +34,13 @@ class Finish(BaseModel):
     anyway: bool = Field(default=False, strict=True)
 
 
+class Wear(BaseModel):
+    """What to wear in one slot; null takes it off."""
+    model_config = ConfigDict(extra="forbid")
+    item: str | None = Field(pattern=r"^[a-z][a-z0-9-]{1,39}$")
+
+
+Slot = Literal["title", "background", "icon", "frame", "passport", "map", "stamp", "emblem", "effect"]
 Text = Annotated[str, Query(min_length=1, max_length=80)]
 
 
@@ -51,6 +58,18 @@ def router(authenticated):
     @api.put("/me/traveler/seen", status_code=204)
     def seen(body: Seen, db: DB):
         rpc(db, "traveler_saw", p_entry=body.entry)
+
+    @api.get("/me/collection")
+    def collection(db: DB):
+        return rpc(db, "collection")
+
+    @api.put("/me/collection/seen", status_code=204)
+    def collection_seen(db: DB):
+        rpc(db, "collection_saw")
+
+    @api.put("/me/collection/style/{slot}")
+    def wear(slot: Slot, body: Wear, db: DB):
+        return rpc(db, "collection_wear", p_slot=slot, p_item=body.item)
 
     @api.put("/me/home")
     def set_home(body: Home, db: DB):
@@ -71,8 +90,8 @@ def router(authenticated):
         return rpc(db, "my_expedition", target=str(trip))
 
     @api.post("/trips/{trip}/expedition/met", status_code=204)
-    def met(trip: UUID, db: DB):
-        rpc(db, "expedition_meet", target=str(trip))
+    def met(trip: UUID, db: DB, hidden: bool = False):
+        rpc(db, "expedition_meet", target=str(trip), p_hidden=hidden)
 
     @api.post("/trips/{trip}/expedition/start")
     def start_expedition(trip: UUID, db: DB):

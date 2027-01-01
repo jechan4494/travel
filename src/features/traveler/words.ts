@@ -21,11 +21,15 @@ export type Expedition = {
   open: boolean; quests: ExpeditionQuest[];
   /** none: can still be set for this expedition. missed: the first activity came before a home was set. */
   home: 'set' | 'none' | 'missed'; home_name: string | null; ahead_km: number | null; ahead_xp: number; all_bonus: number;
+  /** Come upon while travelling; paid with the settlement. told: I have been shown it. */
+  hidden?: { name: string; description: string; xp: number; told: boolean } | null;
   settlement: Settlement; earned: number; rows: Row[];
   stamps: { kind: 'city' | 'country'; id?: number; code: string; name: string; country: string; verified: boolean }[];
   xp: number; level: number;
 };
-export type News = { entry: number; xp: number; level_before: number; rows: Row[] };
+export type News = { entry: number; xp: number; level_before: number; rows: Row[];
+  /** What the new levels brought. */
+  unlocks?: string[] };
 
 export const slotIcons: Record<Slot, string> = { prep: 'itinerary', explore: 'pin', local: 'food', memory: 'memory' };
 const num = (n: number) => n.toLocaleString('ko-KR');
@@ -85,7 +89,8 @@ export const previewLines = (s: Settlement) => resultLines(s.lines.map(l => ({ k
 export function newsOf(news: News, level: number) {
   const settled = news.rows.some(r => !['quest', 'correction'].includes(r.kind)), grown = level > news.level_before;
   const lines = settled ? resultLines(news.rows) : news.rows.map(r => `${r.label ?? '여행 퀘스트'} ${r.delta > 0 ? '+' : ''}${r.delta} XP`);
-  return { title: settled ? '원정 완료!' : '원정 퀘스트 완료!', grown, settled, lines: [...lines, ...(grown ? [`여행자 Lv.${news.level_before} → Lv.${level}`] : [])] };
+  return { title: settled ? '원정 완료!' : '원정 퀘스트 완료!', grown, settled, lines: [...lines, ...(grown ? [`여행자 Lv.${news.level_before} → Lv.${level}`] : []),
+    ...(grown && news.unlocks?.length ? [`새로 열림: ${news.unlocks.join(', ')}`] : [])] };
 }
 
 /** The one thing to do next on my expedition: a screen of its own, or the quests. */

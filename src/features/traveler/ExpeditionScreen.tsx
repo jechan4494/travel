@@ -11,6 +11,8 @@ import { ApiError } from '@/services/api';
 import { color, radius, spacing, type } from '@/theme/tokens';
 import { useExpedition, useOwnNews, useTraveler, useTravelerActions } from './api';
 import { HomePicker } from './HomePicker';
+import { Stamp } from './Badge';
+import { slotNames } from './collection';
 import { canFinish, canStart, hintOf, missing, previewLines, resultLines, shareLine, slotIcons, type Expedition } from './words';
 
 const num = (n: number) => n.toLocaleString('ko-KR');
@@ -157,12 +159,12 @@ function Result({ e }: { e: Expedition }) {
       {!e.rows.length && <P soft>{hintOf(e) ?? '이번 원정에서 받은 경험치는 없어요. 기록은 그대로 남아 있어요.'}</P>}
     </Card>
     {e.stamps.length > 0 && <Section title="새 스탬프"><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-      {e.stamps.map(s => <View key={s.kind + s.name} style={{ alignItems: 'center', justifyContent: 'center', width: 92, height: 92, borderRadius: 46, borderWidth: 3, borderStyle: 'dashed', borderColor: color.primary }}>
-        <Icon name={s.kind === 'country' ? 'flag' : 'pin'} size={20} color={color.primaryInk} active />
-        <Text numberOfLines={1} style={{ color: color.primaryInk, ...type.label, fontWeight: '800' }}>{s.name}</Text>
-        <Text style={{ color: color.muted, ...type.caption }}>{s.verified ? 'GPS 인증' : '내 기록'}</Text>
-      </View>)}
+      {e.stamps.map(s => <Stamp key={s.kind + s.name} stamp={s} gold={!!t?.style?.stamp} />)}
     </View></Section>}
+    {!!news && !!t?.fresh?.length && <Section title="새로 얻은 것">
+      {t.fresh.map(x => <P key={x.slot + x.name}>{`${slotNames[x.slot]} · ${x.name}`}</P>)}
+      <Btn small tone="plain" icon="gift" label="보상 확인하기" onPress={() => router.push({ pathname: '/collection', params: { tab: 'looks' } })} />
+    </Section>}
     {!!t && <P soft>{`다음 레벨까지 ${num(t.next - t.xp)} XP${settled ? '. 거리는 나에게만 보이고, 공유할 때도 빠져요.' : ''}`}</P>}
   </Screen>;
 }

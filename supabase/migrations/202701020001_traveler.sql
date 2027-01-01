@@ -17,7 +17,7 @@ create table public.traveler_balance(version int primary key, rules jsonb not nu
 insert into public.traveler_balance(version,rules) values(1,'{
  "quests":{"prep":50,"explore":100,"local":75,"memory":75}, "all":50,
  "bands":[[50,60],[200,150],[500,300],[1500,450],[5000,600]], "unverified":300,
- "city":50, "cities":2, "country":100, "countries":1, "cap":1200,
+ "city":50, "cities":2, "country":100, "countries":1, "hidden":50, "cap":1200,
  "month":4, "near_km":50, "near_month":2, "join_days":1, "late_days":7, "home_days":90, "activities":2,
  "ranks":[[1,"새내기 여행자"],[5,"방랑자"],[10,"탐험가"],[20,"개척자"],[30,"세계 여행자"],[40,"마스터 탐험가"],[50,"전설의 여행자"]]
 }');
@@ -116,6 +116,13 @@ insert into public.expedition_templates(id,slot,name,description,categories,kind
  ('memory-scene','memory','오늘의 한 장면','하루에서 한 장면을 골라 30자 이상 적거나 사진으로 남겨요.','{}','{}',null,'{}',1);
 
 -- What the trip recommends to everybody.
+-- Found by what somebody does on a trip, never announced before. At most one each expedition; paid when it is settled.
+create table public.hidden_quests(id text primary key, name text not null, description text not null);
+insert into public.hidden_quests(id,name,description) values
+ ('faces','도시의 세 가지 얼굴','음식점, 카페, 명소, 가게 가운데 세 종류의 장소에 발자국을 남겼어요.'),
+ ('sights','시간의 수집가','서로 다른 명소 세 곳에 발자국을 남겼어요.'),
+ ('taste','하루의 맛 지도','음식점과 카페를 합쳐 서로 다른 세 곳에 발자국을 남겼어요.'),
+ ('days','사흘의 이야기','여행하는 동안 사흘에 걸쳐 기록을 남겼어요.');
 create table public.trip_quests(
  trip_id uuid not null references public.trips on delete cascade,
  slot text not null check(slot in ('prep','explore','local','memory')),
@@ -138,6 +145,8 @@ create table public.expeditions(
  km double precision, far_city int references public.cities, far_verified boolean not null default false,
  -- Ended without being settled: too little was recorded for the rest of the rewards.
  ended_at timestamptz, settled_at timestamptz,
+ -- The hidden quest this expedition came upon, kept from then on, and when the person was told.
+ hidden text references public.hidden_quests, hidden_told_at timestamptz,
  created_at timestamptz not null default now(),
  unique(user_id,trip_id), check(settled_at is null or ended_at is not null)
 );
@@ -194,7 +203,7 @@ create table public.stamps(
 );
 
 do $$ declare tab text; begin
- foreach tab in array array['traveler_balance','countries','cities','traveler_homes','expeditions','expedition_templates','city_themes','trip_quests',
+ foreach tab in array array['traveler_balance','countries','cities','traveler_homes','expeditions','expedition_templates','hidden_quests','city_themes','trip_quests',
   'expedition_quests','expedition_activities','traveler_xp','traveler_seen','stamps'] loop
   execute format('alter table public.%I enable row level security',tab);
   execute format('revoke all on public.%I from public, anon, authenticated',tab);
@@ -315,6 +324,17 @@ create function public.expedition_block(e public.expeditions) returns text langu
  end
 $$;
 
+-- Which hidden quest the activities amount to, or null. Every one asks for more than the four quests do.
+create function public.hidden_find(e public.expeditions) returns text language sql stable security definer set search_path='' as $$
+ with a as (select * from public.expedition_activities where expedition_id=e.id),
+ n as (select count(distinct category) filter(where category in ('food','cafe','sight','shop')) faces,
+   count(distinct saved_id) filter(where category='sight') sights,
+   count(distinct saved_id) filter(where category in ('food','cafe')) taste,count(distinct category) filter(where category in ('food','cafe')) tables,
+   count(distinct (created_at at time zone coalesce((select timezone from public.trips where id=e.trip_id),'UTC'))::date) days from a)
+ select h.id from public.hidden_quests h,n where (h.id='faces' and faces>=3) or (h.id='sights' and sights>=3) or (h.id='taste' and taste>=3 and tables=2)
+  or (h.id='days' and days>=3) order by md5(e.id||h.id) limit 1
+$$;
+
 -- Finished quests are paid from the first activity on. Preparing waits for that activity too.
 create function public.pay_quests(e public.expeditions) returns int language plpgsql security definer set search_path='' as $$
 declare q record; got int:=0;
@@ -358,6 +378,8 @@ begin
      countries_:=countries_+1;
      lines:=lines||jsonb_build_object('kind','country','key','country:'||spot.country,'label',spot.country_name,'amount',(b->>'country')::int); end if;
  end loop;
+ if e.hidden is not null then lines:=lines||jsonb_build_object('kind','hidden','key','hidden:'||e.id,
+   'label',(select name from public.hidden_quests where id=e.hidden),'amount',(b->>'hidden')::int); end if;
  select coalesce(sum((l->>'amount')::int),0) into total from jsonb_array_elements(lines) l;
  if why is not null then total:=paid; end if;
  total:=least(greatest(total,paid),(b->>'cap')::int);
@@ -402,7 +424,8 @@ begin
    end loop;
  end if;
  select * into reach from public.expedition_reach(e);
- update public.expeditions set km=reach.km,far_city=reach.city,far_verified=coalesce(reach.sure,false) where id=e.id returning * into e;
+ update public.expeditions set km=reach.km,far_city=reach.city,far_verified=coalesce(reach.sure,false),
+   hidden=coalesce(hidden,public.hidden_find(e)) where id=e.id returning * into e;
  perform public.pay_quests(e);
 end $$;
 
@@ -481,6 +504,7 @@ begin
  return jsonb_build_object('id',e.id,'phase',phase,'quests',quests,'name',t.name,'country',t.country,'city',t.city,
   'theme',(select title from public.city_themes where country=trim(t.country) and city=trim(t.city)),'mate',t.owner_id<>e.user_id,'met',e.met_at is not null,
   'home_name',coalesce(home.ko,home.name),
+  'hidden',(select jsonb_build_object('name',h.name,'description',h.description,'xp',(b->>'hidden')::int,'told',e.hidden_told_at is not null) from public.hidden_quests h where h.id=e.hidden),
   'state',case when e.settled_at is not null then 'settled' when e.ended_at is not null then 'ended' when e.started_at is not null then 'started'
     when phase='ACTIVE' then 'startable' else 'waiting' end,
   'open',e.ended_at is null and phase<>'CANCELLED' and now()<public.trip_closed_at(t)+make_interval(days=>(b->>'late_days')::int),
@@ -520,9 +544,12 @@ begin
  return public.expedition_view(e);
 end $$;
 
-create function public.expedition_meet(target uuid) returns void language plpgsql security definer set search_path='' as $$
+-- I have been shown it: the expedition itself, or with p_hidden the hidden quest it came upon.
+create function public.expedition_meet(target uuid, p_hidden boolean default false) returns void language plpgsql security definer set search_path='' as $$
 declare e public.expeditions:=public.own_expedition(target);
-begin update public.expeditions set met_at=now() where id=e.id and met_at is null; end $$;
+begin
+ update public.expeditions set met_at=coalesce(met_at,now()),hidden_told_at=case when p_hidden and hidden is not null then coalesce(hidden_told_at,now()) else hidden_told_at end where id=e.id;
+end $$;
 
 -- I have looked over the plan myself. What the others arranged does not do it for me.
 create function public.expedition_plan(target uuid) returns jsonb language plpgsql security definer set search_path='' as $$
@@ -660,7 +687,7 @@ end $$;
 do $$ declare f record; begin
  for f in select p.oid::regprocedure sig,p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in
   ('balance','traveler_level','level_floor','distance_xp','km_between','city_at','city_card','city_named','find_cities','pick_templates','recent_templates',
-   'quest_seed','quest_options','expedition_of','begin_expedition','replan_quests','pay','expedition_reach','expedition_block','pay_quests','settlement',
+   'quest_seed','quest_options','expedition_of','begin_expedition','replan_quests','pay','expedition_reach','expedition_block','hidden_find','pay_quests','settlement',
    'log_activity','squeezed','log_record','log_from_row','expedition_view','stamp_card','my_expedition','own_expedition','expedition_meet','expedition_start','expedition_plan',
    'expedition_swap','expedition_finish','expedition_preview','traveler','traveler_saw','set_home') loop
   execute format('revoke all on function %s from public,anon,authenticated',f.sig);
