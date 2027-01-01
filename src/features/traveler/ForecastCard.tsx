@@ -14,6 +14,7 @@ export function ForecastCard({ draft }: { draft: Draft }) {
   if (!ready || !f) return null;
   const line = { color: c.muted, fontSize: 13, lineHeight: 19 } as const;
   return <View style={{ gap: 8, padding: 16, borderRadius: 18, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line }}>
+    {!!f.theme && <Text style={{ color: c.accent, fontWeight: '800', fontSize: 14 }}>{f.theme}</Text>}
     <Text style={{ color: c.ink, fontWeight: '800', fontSize: 16 }}>이번 원정에서 최대 +{f.max_xp} XP</Text>
     <Text style={line}>{!f.home ? '마이 탭에서 사는 도시를 정하면 거리 보상도 계산해요.' : !f.known ? '이 도시의 위치를 몰라서 거리는 다녀온 뒤에 계산해요.'
       : `집에서 직선으로 ${f.km!.toLocaleString('ko-KR')}km · 거리 보상 +${f.distance_xp} XP`}</Text>

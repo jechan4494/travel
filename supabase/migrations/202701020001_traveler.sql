@@ -91,9 +91,12 @@ create table public.expedition_templates(
  -- What counts: place categories, record kinds; empty means any. Preparing: what there must be to look over.
  categories text[] not null default '{}', kinds text[] not null default '{}',
  need text check(need in ('place','item','own')), relations text[] not null default '{}', min_days int not null default 1,
- check((slot='prep')=(need is not null))
+ check((slot='prep')=(need is not null)),
+ -- Written for one destination (202701020004); null fits anywhere.
+ country text, city text, check((country is null)=(city is null))
 );
-insert into public.expedition_templates values
+create table public.city_themes(country text not null, city text not null, title text not null, primary key(country,city));
+insert into public.expedition_templates(id,slot,name,description,categories,kinds,need,relations,min_days) values
  ('prep-plan','prep','나만의 원정 계획','일행이 모아 둔 곳을 살펴보고 내 계획을 확인해요.','{}','{}','place','{}',1),
  ('prep-wish','prep','지도에 깃발 꽂기','내가 가고 싶은 곳을 하나 저장하고 내 계획을 확인해요.','{}','{}','own','{}',1),
  ('prep-route','prep','모험의 동선 그리기','일정에 장소를 넣고 내 계획을 확인해요.','{}','{}','item','{}',1),
@@ -128,6 +131,8 @@ create table public.expeditions(
  name text not null, start_date date not null, end_date date not null,
  policy int not null references public.traveler_balance,
  started_at timestamptz,
+ -- When this person was shown the expedition for the first time, on any device.
+ met_at timestamptz,
  -- Home as it was at the start. Fixed without one: no distance reward for this expedition.
  home_city int references public.cities, home_fixed_at timestamptz,
  km double precision, far_city int references public.cities, far_verified boolean not null default false,
@@ -189,7 +194,7 @@ create table public.stamps(
 );
 
 do $$ declare tab text; begin
- foreach tab in array array['traveler_balance','countries','cities','traveler_homes','expeditions','expedition_templates','trip_quests',
+ foreach tab in array array['traveler_balance','countries','cities','traveler_homes','expeditions','expedition_templates','city_themes','trip_quests',
   'expedition_quests','expedition_activities','traveler_xp','traveler_seen','stamps'] loop
   execute format('alter table public.%I enable row level security',tab);
   execute format('revoke all on public.%I from public, anon, authenticated',tab);
@@ -198,16 +203,17 @@ end $$;
 
 -- ------------------------------------------------------------------------------------------ the quests of a trip
 -- The same seed gives the same quests, so the preview while making a trip shows what it will get.
-create function public.pick_templates(p_slot text, seed text, days int, relation text, recent text[], skip text[], n int)
-returns text[] language sql stable security definer set search_path='' as $$
- select coalesce(array_agg(id order by seen,rank),'{}') from (
-  select id,id=any(recent) seen,md5(seed||id) rank from public.expedition_templates t
+create function public.pick_templates(p_slot text, seed text, days int, relation text, recent text[], skip text[], n int,
+ p_country text, p_city text) returns text[] language sql stable security definer set search_path='' as $$
+ select coalesce(array_agg(id order by seen,general,rank),'{}') from (
+  select id,id=any(recent) seen,t.city is null general,md5(seed||id) rank from public.expedition_templates t
   where t.slot=p_slot and days>=t.min_days and (t.relations='{}' or relation=any(t.relations)) and t.id<>all(skip)
-  order by 2,3 limit n) x
+   and (t.city is null or (t.country=trim(p_country) and t.city=trim(p_city)))
+  order by 2,3,4 limit n) x
 $$;
 create function public.recent_templates(person uuid) returns text[] language sql stable security definer set search_path='' as $$
  select coalesce(array_agg(q.template),'{}') from public.expedition_quests q
- where q.expedition_id in (select id from public.expeditions where user_id=person order by created_at desc limit 2)
+ where q.expedition_id in (select id from public.expeditions where user_id=person and started_at is not null order by created_at desc limit 2)
 $$;
 create function public.quest_seed(owner uuid, city text, starts date) returns text language sql immutable set search_path='' as $$
  select owner::text||trim(city)||to_char(starts,'YYYYMMDD')
@@ -215,7 +221,7 @@ $$;
 -- The trip's own choice for a slot and up to three others for this person.
 create function public.quest_options(t public.trips, person uuid, p_slot text, common text, recent text[]) returns text[] language sql stable
 security definer set search_path='' as $$
- select array[common]||public.pick_templates(p_slot,person::text||t.city||t.id,t.end_date-t.start_date+1,t.relation,recent,array[common],3)
+ select array[common]||public.pick_templates(p_slot,person::text||t.city||t.id,t.end_date-t.start_date+1,t.relation,recent,array[common],3,t.country,t.city)
 $$;
 
 create function public.expedition_of(target uuid, person uuid) returns public.expeditions language plpgsql security definer
@@ -230,7 +236,7 @@ begin
  recent:=public.recent_templates(person);
  insert into public.trip_quests(trip_id,slot,template)
   select target,s,(public.pick_templates(s,public.quest_seed(t.owner_id,t.city,t.start_date),t.end_date-t.start_date+1,t.relation,
-    public.recent_templates(t.owner_id),'{}',1))[1]
+    public.recent_templates(t.owner_id),'{}',1,t.country,t.city))[1]
   from unnest(array['prep','explore','local','memory']) s on conflict do nothing;
  insert into public.expeditions(user_id,trip_id,name,start_date,end_date,policy)
   values(person,target,t.name,t.start_date,t.end_date,(select max(version) from public.traveler_balance))
@@ -255,7 +261,7 @@ begin
    join public.trip_quests c on c.trip_id=e.trip_id and c.slot=q.slot where e.trip_id=new.id and q.done_at is null and e.ended_at is null loop
    if fresh then
      update public.trip_quests set template=(public.pick_templates(r.slot,public.quest_seed(new.owner_id,new.city,new.start_date),
-       new.end_date-new.start_date+1,new.relation,'{}','{}',1))[1] where trip_id=new.id and slot=r.slot;
+       new.end_date-new.start_date+1,new.relation,'{}','{}',1,new.country,new.city))[1] where trip_id=new.id and slot=r.slot;
    end if;
    update public.expedition_quests q set options=public.quest_options(new,r.user_id,r.slot,c.template,'{}')
       ||case when r.template=any(public.quest_options(new,r.user_id,r.slot,c.template,'{}')) or r.template=r.common then '{}'::text[] else array[r.template] end,
@@ -472,7 +478,9 @@ begin
   left join public.trip_quests c on c.trip_id=e.trip_id and c.slot=q.slot
   left join public.expedition_activities a on a.expedition_id=e.id and a.slot=q.slot
   left join public.traveler_xp l on l.user_id=e.user_id and l.key='quest:'||e.id||':'||q.slot where q.expedition_id=e.id;
- return jsonb_build_object('id',e.id,'phase',phase,'quests',quests,
+ return jsonb_build_object('id',e.id,'phase',phase,'quests',quests,'name',t.name,'country',t.country,'city',t.city,
+  'theme',(select title from public.city_themes where country=trim(t.country) and city=trim(t.city)),'mate',t.owner_id<>e.user_id,'met',e.met_at is not null,
+  'home_name',coalesce(home.ko,home.name),
   'state',case when e.settled_at is not null then 'settled' when e.ended_at is not null then 'ended' when e.started_at is not null then 'started'
     when phase='ACTIVE' then 'startable' else 'waiting' end,
   'open',e.ended_at is null and phase<>'CANCELLED' and now()<public.trip_closed_at(t)+make_interval(days=>(b->>'late_days')::int),
@@ -511,6 +519,10 @@ begin
  end if;
  return public.expedition_view(e);
 end $$;
+
+create function public.expedition_meet(target uuid) returns void language plpgsql security definer set search_path='' as $$
+declare e public.expeditions:=public.own_expedition(target);
+begin update public.expeditions set met_at=now() where id=e.id and met_at is null; end $$;
 
 -- I have looked over the plan myself. What the others arranged does not do it for me.
 create function public.expedition_plan(target uuid) returns jsonb language plpgsql security definer set search_path='' as $$
@@ -581,10 +593,11 @@ begin
  bonus:=coalesce(public.distance_xp(far,b),0);
  select jsonb_agg(jsonb_build_object('slot',s,'name',m.name,'description',m.description,'xp',(b->'quests'->>s)::int) order by n) into quests
   from unnest(array['prep','explore','local','memory']) with ordinality x(s,n)
-  join public.expedition_templates m on m.id=(public.pick_templates(s,public.quest_seed(me,p_city,p_start),p_end-p_start+1,p_relation,public.recent_templates(me),'{}',1))[1];
+  join public.expedition_templates m on m.id=(public.pick_templates(s,public.quest_seed(me,p_city,p_start),p_end-p_start+1,p_relation,public.recent_templates(me),'{}',1,p_country,p_city))[1];
  first_city:=goal.id is not null and goal.id is distinct from home.id and not exists(select from public.stamps where user_id=me and place='city:'||goal.id);
  first_country:=goal.id is not null and goal.country is distinct from home.country and not exists(select from public.stamps where user_id=me and place='country:'||goal.country);
- return jsonb_build_object('home',home.id is not null,'known',goal.id is not null,'km',round(far),'distance_xp',bonus,'quests',quests,
+ return jsonb_build_object('theme',(select title from public.city_themes where country=trim(p_country) and city=trim(p_city)),
+  'home',home.id is not null,'known',goal.id is not null,'km',round(far),'distance_xp',bonus,'quests',quests,
   'quest_xp',(select sum(v::int) from jsonb_each_text(b->'quests') w(k,v)),'all_bonus',(b->>'all')::int,
   'first_city',first_city,'first_country',first_country,'first_xp',case when first_city then (b->>'city')::int else 0 end+case when first_country then (b->>'country')::int else 0 end,
   'max_xp',(select sum(v::int) from jsonb_each_text(b->'quests') w(k,v))+(b->>'all')::int+bonus
@@ -648,10 +661,10 @@ do $$ declare f record; begin
  for f in select p.oid::regprocedure sig,p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in
   ('balance','traveler_level','level_floor','distance_xp','km_between','city_at','city_card','city_named','find_cities','pick_templates','recent_templates',
    'quest_seed','quest_options','expedition_of','begin_expedition','replan_quests','pay','expedition_reach','expedition_block','pay_quests','settlement',
-   'log_activity','squeezed','log_record','log_from_row','expedition_view','stamp_card','my_expedition','own_expedition','expedition_start','expedition_plan',
+   'log_activity','squeezed','log_record','log_from_row','expedition_view','stamp_card','my_expedition','own_expedition','expedition_meet','expedition_start','expedition_plan',
    'expedition_swap','expedition_finish','expedition_preview','traveler','traveler_saw','set_home') loop
   execute format('revoke all on function %s from public,anon,authenticated',f.sig);
-  if f.proname in ('find_cities','my_expedition','expedition_start','expedition_plan','expedition_swap','expedition_finish','expedition_preview','traveler',
+  if f.proname in ('find_cities','my_expedition','expedition_meet','expedition_start','expedition_plan','expedition_swap','expedition_finish','expedition_preview','traveler',
     'traveler_saw','set_home') then execute format('grant execute on function %s to authenticated',f.sig); end if;
  end loop;
 end $$;

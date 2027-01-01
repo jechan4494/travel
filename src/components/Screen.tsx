@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { Children, createContext, isValidElement, useContext, useRef, type ReactNode } from 'react';
-import { FlatList, Pressable, View, type ViewInstance } from 'react-native';
+import { FlatList, Platform, Pressable, View, type TextStyle, type ViewInstance } from 'react-native';
 import Animated, { useAnimatedRef, type AnimatedRef } from 'react-native-reanimated';
 import { Text } from '@/components/Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +8,9 @@ import { KeyboardRoom, useReveal } from '@/lib/keyboard';
 import { useColors } from '@/stores/appearance';
 import { space } from '@/theme/tokens';
 import { Icon } from './Icon';
+
+/** A long Korean title breaks between words, not inside one. */
+export const wholeWords = (Platform.OS === 'web' ? { wordBreak: 'keep-all' } : null) as TextStyle | null;
 
 /** The scroller of the screen around: a list being dragged moves it when the finger nears an edge. */
 const Scroller = createContext<AnimatedRef<Animated.ScrollView> | null>(null);
@@ -42,7 +45,7 @@ export function Screen({ title, modal = false, children, virtual = false, footer
             <Text style={{ color: c.accent, letterSpacing: 3, fontSize: 12, fontWeight: '800' }}>
               TRIPQUEST
             </Text>
-            <Text accessibilityRole="header" style={{ color: c.ink, fontSize: 32, fontWeight: '800' }}>
+            <Text accessibilityRole="header" lineBreakStrategyIOS="hangul-word" style={[{ color: c.ink, fontSize: 32, fontWeight: '800' }, wholeWords]}>
               {title}
             </Text>
           </View>

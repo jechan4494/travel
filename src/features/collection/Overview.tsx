@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Action, Field } from '@/components/Controls';
 import { Board, Card, Copy, Row } from '@/components/Adventure';
@@ -22,8 +23,9 @@ export default function Overview() {
 
 function Journal({ state }: { state: Ready }) {
   const { data, trip, id, busy, act } = state;
+  const { section: opened } = useLocalSearchParams<{ section?: string }>();
   const [body, setBody] = useState('');
-  const [section, choose] = useState('방문');
+  const [section, choose] = useState(opened && ['방문', '일기', '사진', '활동'].includes(opened) ? opened : '방문');
   const [limit, more] = useState(10);
   const stamp = (entry: { user_id: string; created_at: string }) => {
     const prefix = member(data, entry.user_id) + ' · ';

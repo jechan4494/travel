@@ -12,6 +12,7 @@ import { basics } from '@/features/tutorial/guides';
 import { openGuide, tutorialBook } from '@/features/tutorial/store';
 import { useTrips } from './useTrips';
 import { useToast } from '@/features/world/game';
+import { useTraveler } from '@/features/traveler/api';
 import { ForecastCard } from '@/features/traveler/ForecastCard';
 import { localDate, phaseOf, validate, type Draft, type Trip, type TripRelation } from './model';
 import { Face } from '@/features/social/Friends';
@@ -116,6 +117,7 @@ function Form({ current }: { current?: Trip }) {
   const c = useColors();
   const { id, save, query } = useTrips();
   const toast = useToast(s => s.show);
+  const known = !!useTraveler().data;
   const countryOptions = destinations.map(item => item.country);
   const cityOptions = destinations.find(item => item.country === draft.country)?.cities ?? [];
   const today = localDate();
@@ -160,8 +162,11 @@ function Form({ current }: { current?: Trip }) {
         // Straight to the new trip's map, where the card at the bottom leads through the rest: 묵을곳, places, quests, mates.
         if (created) {
           // The very first trip: the tutorial leads through all of it instead.
-          if (id && tripsBefore && startsWithTrip(tutorialBook(id), basics.id, tripsBefore, id)) openGuide(id, basics.id, begin(basics, created.id));
-          router.replace({ pathname: '/', params: { tab: 'map', at: String(Date.now()) } });
+          const learn = !!id && !!tripsBefore && startsWithTrip(tutorialBook(id), basics.id, tripsBefore, id);
+          if (learn) openGuide(id, basics.id, begin(basics, created.id));
+          // First what this trip is as an expedition. A server without them goes straight to the map.
+          if (known) router.replace({ pathname: '/expedition', params: { trip: created.id, ...(learn ? { learn: '1' } : {}) } });
+          else router.dismissTo({ pathname: '/', params: { tab: 'map', at: String(Date.now()) } });
           return;
         }
         if (router.canGoBack()) router.back(); else router.replace('/');

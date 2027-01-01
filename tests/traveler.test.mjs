@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canFinish, canStart, hintOf, homeLine, missing, newsOf, previewLines, resultLines, stateOf } from '../src/features/traveler/words.ts';
+import { canFinish, canStart, hintOf, homeLine, missing, newsOf, nextAction, previewLines, resultLines, shareLine, stateOf } from '../src/features/traveler/words.ts';
 
 const quest = (slot, xp, more = {}) => ({ slot, template: slot, name: slot, description: '', xp, done: false, verified: false, reward: 'none', ready: null, options: [], ...more });
 const sum = (more = {}) => ({ lines: [], total: 0, paid: 0, due: 0, km: null, verified: false, activities: 2, activities_needed: 2, visits: 1, ready: true, block: null, ...more });
-const trip = (more = {}) => ({ id: 'e', phase: 'ACTIVE', state: 'started', open: true, home: 'set', ahead_km: null, ahead_xp: 0, all_bonus: 50, settlement: sum(),
+const trip = (more = {}) => ({ id: 'e', name: '여행', country: '일본', city: '오사카', theme: null, mate: false, met: true, home_name: null, phase: 'ACTIVE', state: 'started', open: true, home: 'set', ahead_km: null, ahead_xp: 0, all_bonus: 50, settlement: sum(),
   earned: 0, rows: [], stamps: [], xp: 0, level: 1, quests: [quest('prep', 50), quest('explore', 100), quest('local', 75), quest('memory', 75)], ...more });
 
 test('a quest is before, done and waiting, or paid', () => {
@@ -49,4 +49,22 @@ test('news is one popup, with every level gained in it', () => {
   assert.deepEqual(one, { title: '원정 퀘스트 완료!', settled: false, grown: true, lines: ['네온의 도시 +100 XP', '여행 준비 +50 XP', '여행자 Lv.1 → Lv.2'] });
   const end = newsOf({ entry: 9, xp: 500, level_before: 3, rows: [{ kind: 'distance', delta: 500, label: '원정 거리' }] }, 5);
   assert.equal(end.title, '원정 완료!'); assert.equal(end.lines.at(-1), '여행자 Lv.3 → Lv.5');
+});
+
+test('the home card offers one next step for every state', () => {
+  const all = [quest('prep', 50, { done: true })];
+  const view = more => nextAction(trip(more)).view;
+  assert.equal(view({ state: 'waiting', phase: 'PLANNING' }), 'quests');
+  assert.equal(view({ state: 'startable' }), 'start');
+  assert.equal(view({}), 'quests');
+  assert.equal(view({ quests: all }), 'settle');
+  assert.equal(view({ phase: 'COMPLETED' }), 'settle');
+  assert.equal(view({ phase: 'COMPLETED', settlement: sum({ activities: 0 }) }), 'quests');
+  for (const state of ['ended', 'settled']) assert.equal(view({ state }), 'result');
+});
+
+test('what is shared never tells how far from home it was', () => {
+  const line = shareLine(trip({ state: 'settled', level: 5, home_name: '서울', ahead_km: 829, settlement: sum({ km: 829 }), rows: [{ kind: 'distance', delta: 300, label: '원정 거리' }],
+    stamps: [{ kind: 'city', code: 'JP', name: '오사카', country: '일본', verified: true }] }));
+  assert.match(line, /오사카 원정/); assert.match(line, /Lv\.5/); assert.doesNotMatch(line, /829|km|서울|300/);
 });

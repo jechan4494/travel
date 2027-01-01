@@ -1,10 +1,11 @@
 // My own level, home town and expeditions (FastAPI /v1, backed by 202701020001). The server works out every amount;
 // nothing here computes XP. An older server answers 404: then these screens simply are not there.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useUser } from '@/features/auth/user';
 import { ApiError, api, configured } from '@/services/api';
 import type { Snapshot } from '@/types/adventure';
+import { router } from 'expo-router';
 import { newsOf, type Expedition, type News, type Row, type Slot } from './words';
 import { useReward } from '@/features/world/game';
 
@@ -18,7 +19,7 @@ export type Traveler = {
   news: News | null;
   recent: (Row & { at: string; expedition: string | null })[];
 };
-export type Forecast = { home: boolean; known: boolean; km: number | null; distance_xp: number; quest_xp: number; all_bonus: number; first_xp: number; max_xp: number;
+export type Forecast = { theme: string | null; home: boolean; known: boolean; km: number | null; distance_xp: number; quest_xp: number; all_bonus: number; first_xp: number; max_xp: number;
   first_city: boolean; first_country: boolean; quests: { slot: Slot; name: string; description: string; xp: number }[] };
 
 const retry = (count: number, error: unknown) => !(error instanceof ApiError && error.status < 500 && error.status > 0) && count < 2;
@@ -31,11 +32,28 @@ export function useTraveler() {
 
 const stampOf = (data: Snapshot | undefined) => `${data?.activity[0]?.id ?? ''}:${data?.trip?.phase ?? ''}`;
 
+const saw = (entry: number) => api('/me/traveler/seen', { method: 'PUT', body: { entry } }).catch(() => {});
+
+/** The result screen tells the news itself: it is taken from the map, and kept while the screen is open. */
+export function useOwnNews(on: boolean) {
+  const now = useTraveler().data;
+  const [news, setNews] = useState<News | null>(null);
+  if (on && now?.news && now.news.entry !== news?.entry) setNews(now.news);
+  const user = useUser();
+  const client = useQueryClient();
+  const entry = news?.entry;
+  useEffect(() => {
+    if (!entry) return;
+    void saw(entry).then(() => client.invalidateQueries({ queryKey: ['traveler', user] }));
+  }, [entry, client, user]);
+  return news;
+}
+
 /**
  * What I earned since anyone told me, on any device: shown once, then marked as seen. XP is paid where the record is saved,
  * so the traveller is asked again whenever something new is on the trip.
  */
-export function useTravelerNews(data: Snapshot | undefined, quiet: boolean) {
+export function useTravelerNews(data: Snapshot | undefined, quiet: boolean, expedition: Expedition | undefined) {
   const user = useUser();
   const client = useQueryClient();
   const now = useTraveler().data;
@@ -51,17 +69,20 @@ export function useTravelerNews(data: Snapshot | undefined, quiet: boolean) {
     if (quiet || !now?.news || now.news.entry <= told.current) return;
     told.current = now.news.entry;
     const { title, lines, grown, settled } = newsOf(now.news, now.level);
-    show({ title, lines, xp: now.news.xp, unit: 'XP', kind: 'level', icon: 'trophy', levelUp: grown, confetti: grown || settled, show: settled ? 12_000 : undefined });
+    // Straight on to the diary, while the moment is fresh: the one quest no visit or record of a place can finish.
+    const memory = expedition?.open ? expedition.quests.find(q => q.slot === 'memory' && !q.done) : undefined;
+    const diary = memory && !settled && !now.news.rows.some(r => r.label === memory.name);
+    show({ ...(diary ? { action: { label: `일기도 남기기 +${memory.xp} XP`, run: () => router.push({ pathname: '/journal', params: { section: '일기' } }) }, show: 5000 } : {}), title, lines, xp: now.news.xp, unit: 'XP', kind: 'level', icon: 'trophy', levelUp: grown, confetti: grown || settled, ...(settled ? { show: 12_000 } : {}) });
     // Not reached: it is told once more next time, never lost.
-    void api('/me/traveler/seen', { method: 'PUT', body: { entry: now.news.entry } }).catch(() => {});
-  }, [now, quiet, show]);
+    void saw(now.news.entry);
+  }, [now, quiet, show, expedition]);
 }
 
 /** My side of this trip. Asked again whenever something new was recorded on it. */
-export function useExpedition(trip: string | undefined, data: Snapshot | undefined) {
+export function useExpedition(trip: string | undefined, data?: Snapshot) {
   const user = useUser();
   const stamp = stampOf(data);
-  return useQuery({ queryKey: ['expedition', user, trip, stamp], enabled: !!user && !!trip && !!data && configured, retry,
+  return useQuery({ queryKey: ['expedition', user, trip, stamp], enabled: !!user && !!trip && configured, retry,
     placeholderData: keepPreviousData, staleTime: 30_000,
     queryFn: ({ signal }) => api<Expedition>('/trips/' + trip + '/expedition', { signal }) });
 }
@@ -86,6 +107,8 @@ export function useTravelerActions() {
     return result;
   };
   return {
+    /** Shown once: not again on any device. */
+    meet: async (trip: string) => { await api(`/trips/${trip}/expedition/met`, { method: 'POST' }); void client.invalidateQueries({ queryKey: ['expedition', user, trip] }); },
     start: change('start', 'POST'),
     plan: change('plan', 'POST'),
     finish: (trip: string, anyway: boolean) => change('finish', 'POST', { anyway })(trip),

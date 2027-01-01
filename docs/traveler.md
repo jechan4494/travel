@@ -15,10 +15,14 @@
   미리보기와 지급이 같은 함수(`settlement`)를 읽습니다.
 - 제한: GPS 도착이 없으면 거리 보상은 최대 300 XP이고 30일에 4번까지. 집에서 50km 미만은 30일에 2번까지. 날짜가 겹치는 여행은 한 번만.
 - 이미 끝난 여행은 XP 없이 스탬프만 남깁니다(`202701020003_past_visits`).
+- 도시별 퀘스트: 앱이 제공하는 33개 도시는 테마와 전용 퀘스트 3개가 있고(`202701020004_city_quests`), 그 밖의 도시는 공통 퀘스트를 씁니다.
+  최근 시작한 원정 두 번에서 한 퀘스트는 뒤로 미룹니다.
+- 화면: `app/expedition.tsx`가 원정 상태에 따라 공개, 출발 확인(`view=start`), 정산(`view=settle`), 결과를 보여 줍니다. 공개는 사람마다 한 번(`met_at`).
+  지도로 돌아갈 때는 `dismissTo`를 씁니다. `replace`는 지도를 하나 더 쌓아 실시간 갱신이 엇갈립니다.
 - 거주 도시는 본인에게만 보입니다. 거리도 집을 짐작하게 하므로 다른 사람에게 보여 주지 않습니다.
 
-적용 순서: `202701010001_xp_integrity` → `202701020001_traveler` → `202701020002_cities`(약 400 KB) → `202701020003_past_visits` → 서버 → 웹.
+적용 순서: `202701010001_xp_integrity` → `202701020001_traveler` → `202701020002_cities`(약 400 KB) → `202701020003_past_visits` → `202701020004_city_quests` → 서버 → 웹.
 되돌리기: `supabase/rollback/`의 같은 번호를 최신 것부터. 되돌리면 여행자 레벨, 거주 도시, 스탬프가 사라집니다.
 
 도시 자료: [GeoNames](https://www.geonames.org/) cities15000, CC BY 4.0. `node scripts/cities.mjs <cities15000.txt> <out.sql>`로 만듭니다.
-시험: `supabase/tests/traveler.sql`, `tests/traveler.test.mjs`, `server/test_traveler.py`, `tests/e2e/flow/traveler.mjs`.
+시험: `supabase/tests/traveler.sql`, `tests/traveler.test.mjs`, `server/test_traveler.py`, `tests/e2e/flow/traveler.mjs`, `tests/e2e/flow/mate.mjs`.

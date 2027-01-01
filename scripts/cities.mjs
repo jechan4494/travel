@@ -28,7 +28,8 @@ const keep = rows.filter(r => r[7] !== 'PPLX' && (+r[14] >= 100000 || r[7] === '
   .sort((a, b) => a[8].localeCompare(b[8]) || b[14] - a[14] || a[0] - b[0]);
 const q = s => s ? `'${s.replaceAll("'", "''")}'` : 'null';
 const display = new Intl.DisplayNames('ko', { type: 'region' });
-const countries = [...new Set(keep.map(r => r[8]))].map(c => `('${c}',${q(display.of(c))})`);
+// As the app's own list of destinations writes it.
+const countries = [...new Set(keep.map(r => r[8]))].map(c => `('${c}',${q(c === 'AU' ? '호주' : display.of(c))})`);
 const values = keep.map(r => `(${r[0]},${q(r[1])},${q(korean(r))},'${r[8]}',${(+r[4]).toFixed(3)},${(+r[5]).toFixed(3)},${r[14]})`);
 let out = `-- Cities for home towns, expedition distances and stamps (2027-01-02). Data only, after 202701020001_traveler.
 -- Source: GeoNames cities15000 (https://www.geonames.org), CC BY 4.0: 100,000 people and up, capitals, and 15,000 and up

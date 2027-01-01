@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useIsFocused, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useJoinRequests } from '@/features/trips/joins';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Linking, Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTraveler, useTravelerNews } from '@/features/traveler/api';
+import { useExpedition, useTraveler, useTravelerNews } from '@/features/traveler/api';
 import { pendingInvite } from '@/features/trips/invite';
 import { numberedDay, stopNumbers } from '@/features/itinerary/order';
 import { usePlanDay } from '@/stores/planDay';
@@ -698,7 +698,6 @@ export default function World() {
   const lessonRun = lesson ? book.runs[lesson.id] : undefined;
   const run = lessonRun && trip && lessonRun.trip === trip.id && lessonRun.status === 'running' ? lessonRun : null;
   const teaching = !!run;
-  useTravelerNews(data, teaching);
   const [mapDrawn, setMapDrawn] = useState(false);
   const [practised, setPractised] = useState(false);
   const [stumbledAt, setStumbledAt] = useState(0);
@@ -1080,6 +1079,16 @@ export default function World() {
 
   // ---- Travel events (features/events): one at a time, when there is a moment for it.
   const focused = useIsFocused();
+  const expedition = useExpedition(trip?.id, data).data;
+  useTravelerNews(data, teaching || !focused, expedition);
+  // Joined somebody's trip: my own side of it is shown once, when nothing else is going on.
+  const introduced = useRef('');
+  const introduce = !!expedition?.mate && !expedition.met && expedition.open && expedition.state !== 'ended' && expedition.state !== 'settled';
+  useEffect(() => {
+    if (!introduce || !trip || !focused || teaching || !!reward || !!picking || introduced.current === trip.id) return;
+    introduced.current = trip.id;
+    router.push({ pathname: '/expedition', params: { trip: trip.id } });
+  }, [introduce, trip, focused, teaching, reward, picking]);
   const [front, setFront] = useState(true);
   useEffect(() => { const sub = AppState.addEventListener('change', next => setFront(next === 'active')); return () => sub.remove(); }, []);
   const typing = useTyping();

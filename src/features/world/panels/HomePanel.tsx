@@ -20,6 +20,7 @@ import { NextStep } from './NextStep';
 import { JoinRequests, PrepList } from './PartyPanel';
 import { WishNews, wishesOf } from './WishPanel';
 import { useMyRequests } from '@/features/trips/joins';
+import { HomeCard } from '@/features/traveler/HomeCard';
 
 /** Map tab, expanded: today's plan, where to go next and the current destination. */
 export function HomePanel() {
@@ -45,11 +46,11 @@ export function HomePanel() {
   if (!state.trip) return waiting.length ? <Card tone="butter">
     <P bold>참여 승인을 기다리는 중이에요</P>
     <P soft>{waiting.map(r => `「${r.name}」`).join(', ')} 여행을 만든 사람이 승인하면 바로 열려요. 이 화면을 열어 두면 자동으로 들어가요.</P>
-  </Card> : <Card tone="mint">
+  </Card> : <><HomeCard /><Card tone="mint">
     <P bold>첫 여행을 시작해요</P>
     <P soft>여행을 만들거나, 친구가 보낸 초대 링크나 코드를 열면 같은 여행으로 들어가요.</P>
     <Btn label="여행 만들기 · 참여하기" icon="plus" onPress={() => router.push('/trips')} />
-  </Card>;
+  </Card></>;
   if (!ready) return state.query.isError
     ? <Failed title="여행을 불러오지 못했어요" busy={state.query.isFetching} onRetry={() => void state.query.refetch()} />
     : <Loading />;
@@ -74,6 +75,7 @@ export function HomePanel() {
   return <>
     <JoinRequests />
     <WishNews />
+    <HomeCard />
     {game.prepNow && <PrepList />}
 
     {goal && <Card tone="pink">

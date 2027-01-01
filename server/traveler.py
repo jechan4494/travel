@@ -70,6 +70,10 @@ def router(authenticated):
     def expedition(trip: UUID, db: DB):
         return rpc(db, "my_expedition", target=str(trip))
 
+    @api.post("/trips/{trip}/expedition/met", status_code=204)
+    def met(trip: UUID, db: DB):
+        rpc(db, "expedition_meet", target=str(trip))
+
     @api.post("/trips/{trip}/expedition/start")
     def start_expedition(trip: UUID, db: DB):
         return rpc(db, "expedition_start", target=str(trip))

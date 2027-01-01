@@ -196,6 +196,23 @@ do $$ declare t uuid; begin
  raise sqlstate 'ZZ001'; exception when sqlstate 'ZZ001' then null;
 end $$;
 
+-- Every destination the app offers has a theme and its own quests, recommended first; a repeat visit brings others.
+do $$ declare t uuid; r jsonb; p jsonb; begin
+ if (select count(*) from public.city_themes)<>33 or exists(select from public.city_themes c where (select count(*) from public.expedition_templates x
+   where x.country=c.country and x.city=c.city)<>3 or public.city_named(c.country,c.city) is null) then raise exception 'themes'; end if;
+ perform pg_temp.me(76); t:=pg_temp.trip(76,'일본','오사카',0,2); r:=public.my_expedition(t); p:=public.expedition_preview('일본','오사카',current_date+9,current_date+10,'friends');
+ if r->>'theme'<>'미식과 네온의 도시' or p->>'theme'<>r->>'theme' or r#>>'{quests,1,template}'<>'osaka-explore' or r#>>'{quests,2,template}'<>'osaka-local' then raise exception 'osaka %',r; end if;
+ if p#>>'{quests,1,name}'<>r#>>'{quests,1,name}' then raise exception 'only planned, and already used up'; end if;
+ perform public.expedition_start(t); p:=public.expedition_preview('일본','오사카',current_date+9,current_date+10,'friends');
+ if p#>>'{quests,1,name}'=r#>>'{quests,1,name}' then raise exception 'same again'; end if;
+ if exists(select from jsonb_array_elements(r->'quests') q,jsonb_array_elements(q->'options') o join public.expedition_templates x on x.id=o->>'id' where x.city is distinct from null) then raise exception 'foreign option'; end if;
+ if (r->>'met')::boolean or (r->>'mate')::boolean then raise exception 'met'; end if;
+ perform public.expedition_meet(t); if not (public.my_expedition(t)->>'met')::boolean then raise exception 'not met'; end if;
+ insert into public.trip_members(trip_id,user_id) values(t,pg_temp.id(77)); perform pg_temp.me(77); r:=public.my_expedition(t);
+ if (r->>'met')::boolean or not (r->>'mate')::boolean then raise exception 'mate met'; end if;
+ t:=pg_temp.trip(77,'일본','나고야',20,2); if public.my_expedition(t)->'theme'<>'null' or public.my_expedition(t)#>>'{quests,1,template}' like 'osaka%' then raise exception 'general'; end if;
+end $$;
+
 -- The browser role can neither read nor write any of it, and nobody is told where anyone lives.
 do $$ begin
  perform pg_temp.me(81); set local role authenticated;

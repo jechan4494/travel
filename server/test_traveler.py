@@ -37,6 +37,8 @@ class Traveler(TestCase):
         for path in ("start", "plan"):
             self.assertEqual(self.client.post(f"{base}/{path}").status_code, 200)
             self.assertEqual(self.rpc(), (f"rpc/expedition_{path}", {"target": TRIP}))
+        self.assertEqual(self.client.post(f"{base}/met").status_code, 204)
+        self.assertEqual(self.rpc(), ("rpc/expedition_meet", {"target": TRIP}))
         self.client.put(f"{base}/quests/local", json={"template": "local-cafe"})
         self.assertEqual(self.rpc(), ("rpc/expedition_swap", {"target": TRIP, "p_slot": "local", "p_template": "local-cafe"}))
         for slot, body in (("all", {"template": "local-cafe"}), ("local", {}), ("local", {"template": "a b"}), ("local", {"template": "local-cafe", "xp": 9})):
