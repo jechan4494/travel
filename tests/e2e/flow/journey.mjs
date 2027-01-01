@@ -29,9 +29,17 @@ try {
     check(await sees(a, '추적 중인 퀘스트'), '여행 중에는 퀘스트가 앞에 나옴'); check(!/함께|담당/.test((await t.text(a)).split('추적 중인')[1].slice(0, 80)), '혼자면 공동·담당 표시 없음');
     step(a, '실수 되돌리기'); await tap(a, '강가에서 쉬기', { exact: false }); await sees(a, '기록하고 완료'); await shot(a, '퀘스트시트'); await tap(a, '삭제', { after: 300 });
     check(/지웠어요/.test(await say(a)), '삭제 알림', await say(a)); check((await snap(a)).quests.length === 0, '서버에서도 삭제'); await tap(a, '되돌리기', { after: 1200 }); check((await snap(a)).quests[0]?.name === '강가에서 쉬기', '한 번 눌러 되돌림');
-    step(a, '서버 저장 실패'); await a.page.route('**/v1/trips/*/actions', r => r.fulfill({ status: 503, body: '{}' })); await make(a, '실패할 퀘스트'); const failed = await t.text(a);
-    check(failed.includes('저장하지 못했어요') && !failed.includes('퀘스트를 만들었어요'), '저장 실패를 성공처럼 보이지 않음'); await shot(a, '저장실패'); await tap(a, '확인');
-    check(await a.page.evaluate(() => [...document.querySelectorAll('input')].some(i => i.value === '실패할 퀘스트')), '실패해도 쓴 내용이 남음'); await a.page.unroute('**/v1/trips/*/actions'); await tap(a, '퀘스트 만들기', { after: 700 }); check((await snap(a)).quests.length === 2, '다시 누르면 저장됨');
+    // Refused: said so, and what was written stays to be sent again.
+    const answer = status => a.page.route('**/v1/trips/*/actions', r => r.fulfill({ status, contentType: 'application/json', body: '{}' })), heal = () => a.page.unroute('**/v1/trips/*/actions');
+    step(a, '서버가 거절'); await answer(422); await make(a, '실패할 퀘스트'); const failed = await t.text(a);
+    check(failed.includes('저장하지 못했어요') && !failed.includes('퀘스트를 만들었어요'), '저장 실패를 성공처럼 보이지 않음', failed); await shot(a, '저장실패'); await tap(a, '확인');
+    check(await a.page.evaluate(() => [...document.querySelectorAll('input')].some(i => i.value === '실패할 퀘스트')), '실패해도 쓴 내용이 남음'); await heal(); await tap(a, '퀘스트 만들기', { after: 700 }); check((await snap(a)).quests.length === 2, '다시 누르면 저장됨');
+    // Down for a moment: kept on the phone, through a relaunch too, and sent once by itself.
+    step(a, '서버가 잠시 안 됨'); await answer(503); await make(a, '기다리는 퀘스트'); const kept = await say(a);
+    check(/보관했어요/.test(kept) && !/만들었어요/.test(kept), '보관했다고 알림', kept); await shot(a, '보관'); check((await snap(a)).quests.length === 2, '서버에는 아직 없음');
+    await a.page.reload(); check(await sees(a, '1건이 연결을 기다리고 있어요', 30000), '다시 열어도 기다리는 변경이 남음', await t.text(a)); await heal(); await a.page.reload(); await t.find(a, '퀘스트', { role: 'tab', exact: false, timeout: 30000 });
+    let sent = []; for (let n = 0; n < 20 && !sent.length; n++) { await t.sleep(500); sent = (await snap(a)).quests.filter(q => q.name === '기다리는 퀘스트'); } await t.sleep(3500);
+    check((await snap(a)).quests.filter(q => q.name === '기다리는 퀘스트').length === 1, '돌아오면 저절로 한 번만 저장됨'); check(!(await t.text(a)).includes('연결을 기다리고 있어요'), '기다림 표시가 사라짐');
     step(a, '완료'); await tap(a, '지도', { role: 'tab' }); await tap(a, '퀘스트', { role: 'tab' }); await tap(a, '강가에서 쉬기'); await tap(a, '기록하고 완료'); await sees(a, '한 줄 기록'); await shot(a, '완료하기'); await tap(a, '기록하고 완료', { after: 1200 });
     check(await sees(a, '퀘스트 완료!'), '완료 축하'); await shot(a, '완료'); check((await snap(a)).quests.some(q => q.status === 'COMPLETED'), '서버에도 완료'); await tap(a, '보상 닫기', { timeout: 1500 }).catch(() => {}); await t.sleep(3500);
     step(a, '내 위치'); await tap(a, '현재 위치 켜기 (실제 여행 모드)', { after: 2500 }); check(await sees(a, '내 위치 표시 중'), '혼자여도 위치 상태가 보임'); await t.panTo(a, 135.51, 34.672); await tap(a, '내 위치로 이동', { after: 1500 });
