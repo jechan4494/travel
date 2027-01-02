@@ -120,10 +120,11 @@ test('같이 걷기: 공유하지 않는 파트너는 내 GPS를 따라 옆에�
   stage.gps('me', [135.501, 34.66], 10);
   stage.follow();
   assert.equal(you().mode, 'follow');
-  await new Promise(r => setTimeout(r, 400));
   const { metres } = await import('../src/features/world/motion.ts');
-  const before = metres(you().point, [135.5, 34.66]);
-  assert.ok(before > 5, '파트너도 나를 따라 움직인다');
+  // Everyone sets off gently, so this waits for the walk itself and not for a moment on the clock.
+  const moved = () => metres(you().point, [135.5, 34.66]);
+  for (let i = 0; i < 60 && moved() <= 5; i++) await new Promise(r => setTimeout(r, 50));
+  assert.ok(moved() > 5, '파트너도 나를 따라 움직인다');
   // Partner starts sharing: their own fixes win and following stops.
   stage.gps('you', [135.49, 34.65], 10);
   assert.equal(you().mode, 'gps');
