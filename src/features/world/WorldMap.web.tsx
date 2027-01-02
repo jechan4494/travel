@@ -86,13 +86,13 @@ export default function WorldMap(props: WorldMapProps) {
       // Three different lines that must never be confused: the plan (teal dots between places),
       // the way to the current destination (coral dashes) and where I actually walked (solid blue).
       map.addLayer({ id: 'plan-line', type: 'line', source: 'plan', layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#397D67', 'line-width': 3.5, 'line-opacity': 0.8, 'line-dasharray': [0.1, 2] } });
+        paint: { 'line-color': '#0E8C86', 'line-width': 3.5, 'line-opacity': 0.8, 'line-dasharray': [0.1, 2] } });
       map.addLayer({ id: 'trail-line', type: 'line', source: 'trail', layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': '#3D8BD9', 'line-width': 4, 'line-opacity': 0.75 } });
       map.addLayer({ id: 'guide-casing', type: 'line', source: 'guide', layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': '#FFFFFF', 'line-width': 8, 'line-opacity': 0.9 } });
       map.addLayer({ id: 'guide-line', type: 'line', source: 'guide', layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#FF9955', 'line-width': 5, 'line-dasharray': [1.2, 1.2] } });
+        paint: { 'line-color': '#FF7F5C', 'line-width': 5, 'line-dasharray': [1.2, 1.2] } });
       map.addLayer({ id: 'me-accuracy', type: 'fill', source: 'me', filter: ['==', ['geometry-type'], 'Polygon'],
         paint: { 'fill-color': '#6FA8D0', 'fill-opacity': 0.16 } });
       map.addLayer({ id: 'me-accuracy-edge', type: 'line', source: 'me', filter: ['==', ['geometry-type'], 'Polygon'],
@@ -105,12 +105,12 @@ export default function WorldMap(props: WorldMapProps) {
       map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': '#FFC9A3', 'line-width': 5, 'line-dasharray': [1.2, 1.4] } });
       map.addLayer({ id: 'route-walked', type: 'line', source: 'route-done', layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#FF9955', 'line-width': 5 } });
+        paint: { 'line-color': '#FF7F5C', 'line-width': 5 } });
       map.addLayer({ id: 'saved-halo', type: 'circle', source: 'saved', filter: ['all', single, ['==', ['get', 'selected'], true]],
-        paint: { 'circle-radius': 32, 'circle-color': 'rgba(57,125,103,0.16)', 'circle-stroke-color': '#397D67',
+        paint: { 'circle-radius': 32, 'circle-color': 'rgba(27,102,201,0.16)', 'circle-stroke-color': '#1B66C9',
           'circle-stroke-width': 3, 'circle-translate': [0, -22] } });
       map.addLayer({ id: 'saved-cluster', type: 'circle', source: 'saved', filter: ['has', 'point_count'],
-        paint: { 'circle-radius': ['step', ['get', 'point_count'], 18, 5, 22, 10, 26], 'circle-color': '#397D67',
+        paint: { 'circle-radius': ['step', ['get', 'point_count'], 18, 5, 22, 10, 26], 'circle-color': '#1B66C9',
           'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 3 } });
       map.addLayer({ id: 'saved-cluster-count', type: 'symbol', source: 'saved', filter: ['has', 'point_count'],
         layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': ['Noto Sans Bold'], 'text-size': 14,
@@ -118,7 +118,7 @@ export default function WorldMap(props: WorldMapProps) {
       map.addLayer({ id: 'results-pins', type: 'symbol', source: 'results',
         layout: { 'icon-image': 'search-pin', 'icon-allow-overlap': true, 'text-field': ['get', 'name'],
           'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-offset': [0, 1.4], 'text-anchor': 'top', 'text-optional': true },
-        paint: { 'text-color': '#2B6150', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.8 } });
+        paint: { 'text-color': '#114A96', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.8 } });
       // The 묵을곳 stands as a lodge of its own instead of a place pin, from city zoom on.
       map.addLayer({ id: 'stay-mark', type: 'symbol', source: 'saved', filter: ['all', single, ['==', ['get', 'stay'], true]],
         layout: { 'icon-image': 'stay-mark', 'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 15, 0.95, 17, 1.1],
@@ -131,7 +131,7 @@ export default function WorldMap(props: WorldMapProps) {
           'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 0.3], 'text-optional': true,
           'text-field': ['step', ['zoom'], '', 15, ['get', 'name']],
           'symbol-sort-key': ['case', ['get', 'selected'], 2, ['==', ['get', 'marker'], 'tracked'], 1, 0] },
-        paint: { 'text-color': '#25332E', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2 } });
+        paint: { 'text-color': '#17233A', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2 } });
       // Quest state on each pin (quest-flow.markerOf): star for the tracked quest, gift when ready to complete, "!" new,
       // camera / cutlery / flag by kind, check when all done; a heart for places marked special. Hidden when zoomed
       // far out (clusters only), and the count of open quests shows from street level.
@@ -142,7 +142,7 @@ export default function WorldMap(props: WorldMapProps) {
           'symbol-sort-key': ['case', ['==', ['get', 'marker'], 'tracked'], 1, 0],
           'text-field': ['step', ['zoom'], '', 15.5, ['case', ['>', ['get', 'quests'], 1], ['to-string', ['get', 'quests']], '']],
           'text-font': ['Noto Sans Bold'], 'text-size': 10, 'text-offset': [3.1, -4.6], 'text-allow-overlap': true },
-        paint: { 'text-color': '#25332E', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2 } });
+        paint: { 'text-color': '#17233A', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2 } });
       map.addLayer({ id: 'saved-heart', type: 'symbol', source: 'saved', filter: ['all', single, ['==', ['get', 'favorite'], true]],
         layout: { 'icon-image': 'wish-star', 'icon-anchor': 'bottom', 'icon-offset': [-20, -44], 'icon-allow-overlap': true } });
       // The stop's number on the day's plan, at the pin's upper left (the quest badge is at the upper right).
@@ -152,8 +152,8 @@ export default function WorldMap(props: WorldMapProps) {
       // Where to go next keeps its number even when its pin is inside a group.
       map.addLayer({ id: 'next-stop', type: 'symbol', source: 'next', layout: { 'icon-image': ['get', 'mark'], 'icon-anchor': 'bottom',
         'icon-offset': [-18, -30], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
-      map.addLayer({ id: 'draft-ring', type: 'circle', source: 'draft', paint: { 'circle-radius': 20, 'circle-color': 'rgba(255,153,85,0.22)',
-        'circle-stroke-color': '#FF9955', 'circle-stroke-width': 3 } });
+      map.addLayer({ id: 'draft-ring', type: 'circle', source: 'draft', paint: { 'circle-radius': 20, 'circle-color': 'rgba(255,127,92,0.22)',
+        'circle-stroke-color': '#FF7F5C', 'circle-stroke-width': 3 } });
       map.addLayer({ id: 'draft-mark', type: 'symbol', source: 'draft', layout: { 'icon-image': ['get', 'icon'], 'icon-anchor': 'bottom',
         'icon-offset': [0, 6], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
       ready.current = true;
@@ -216,11 +216,11 @@ export default function WorldMap(props: WorldMapProps) {
     const arrow = document.createElement('div');
     arrow.setAttribute('role', 'img');
     arrow.style.cssText = 'position:absolute;display:none;pointer-events:none;z-index:2;transform:translate(-50%,-50%)';
-    arrow.innerHTML = '<div data-a style="width:34px;height:34px;border-radius:17px;background:#FF9955;border:2.5px solid #fff;'
+    arrow.innerHTML = '<div data-a style="width:34px;height:34px;border-radius:17px;background:#FF7F5C;border:2.5px solid #fff;'
       + 'box-shadow:0 2px 6px rgba(40,50,45,.3);display:flex;align-items:center;justify-content:center">'
       + '<svg width="16" height="16" viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6" stroke="#fff" stroke-width="3" fill="none" '
       + 'stroke-linecap="round" stroke-linejoin="round"/></svg></div><div data-l style="margin-top:3px;font:800 11px Pretendard,sans-serif;'
-      + 'color:#25332E;background:rgba(255,253,248,.95);border-radius:8px;padding:1px 6px;white-space:nowrap;text-align:center"></div>';
+      + 'color:#17233A;background:rgba(251,252,254,.95);border-radius:8px;padding:1px 6px;white-space:nowrap;text-align:center"></div>';
     container.current!.appendChild(arrow);
     const placeArrow = () => {
       const edge = latest.current.edge;

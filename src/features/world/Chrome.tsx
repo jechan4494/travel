@@ -1,14 +1,16 @@
 // Screen chrome around the map: top bar (trip, day, couple, search), map tools,
 // travel preview controls and the four-tab bar.
 import { router } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, View, useWindowDimensions } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { anchor } from '@/features/tutorial/anchors';
 import { tripDay } from '@/features/trips/model';
 import { phaseLabels, phaseOf, type Trip } from '@/features/trips/model';
-import { color, radius, shadow, spacing } from '@/theme/tokens';
+import { useCalm } from '@/lib/calm';
+import { color, motion, radius, shadow } from '@/theme/tokens';
 import type { Look } from '@/features/character/look';
 import type { Model } from './characters';
 import { tabs, useGame, type Tab } from './game';
@@ -129,7 +131,7 @@ export function SimControls({ stage, top }: { stage: Stage; top: number }) {
   const label = (text: string, on: boolean) => <Text style={{ color: on ? color.text : '#FFFFFF', fontWeight: '900', fontSize: 13 }}>{text}</Text>;
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', top, left: 0, right: 0, alignItems: 'center' }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: 'rgba(37,51,46,0.92)', padding: 4,
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: 'rgba(23,35,58,0.92)', padding: 4,
         borderRadius: radius.md, ...shadow.float }}>
         <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '800', paddingHorizontal: 8 }}>이동 미리보기</Text>
         {button('p', <Icon name={state.paused ? 'play' : 'pause'} size={18} color="#FFFFFF" filled={state.paused} />, false,
@@ -142,30 +144,45 @@ export function SimControls({ stage, top }: { stage: Stage; top: number }) {
   );
 }
 
-export function TabBar({ tab, onTab, bottom, badge }: { tab: Tab; onTab: (tab: Tab) => void; bottom: number; badge: number }) {
+/** The bottom menu: a floating bar whose one marker glides to the tab that was pressed. Names always show. */
+export function TabBar({ tab, onTab, bottom, badge, open }: { tab: Tab; onTab: (tab: Tab) => void; bottom: number; badge: number;
+  /** No sheet above it: the map shows around the bar. */ open: boolean }) {
+  const [width, setWidth] = useState(0);
+  const calm = useCalm(), cell = width / tabs.length, at = tabs.findIndex(t => t.id === tab);
+  const x = useSharedValue(0), placed = useRef(false);
+  useEffect(() => {
+    if (!cell) return;
+    x.set(calm || !placed.current ? at * cell : withSpring(at * cell, motion.spring));
+    placed.current = true;
+  }, [x, at, cell, calm]);
+  const marker = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   return (
-    <View accessibilityRole="tablist" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: bottom,
-      backgroundColor: color.surface, borderTopWidth: 1, borderTopColor: color.line, flexDirection: 'row',
-      paddingHorizontal: spacing.sm }}>
-      {tabs.map(t => {
-        const on = t.id === tab;
-        return (
-          <Pressable key={t.id} ref={anchor('tab-' + t.id)} testID={'menu-' + t.label} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: on }}
-            onPress={() => { if (!on) tick(); onTab(t.id); }}
-            style={{ flex: 1, height: TAB_HEIGHT, alignItems: 'center', justifyContent: 'center', gap: 2 }}>
-            <View style={{ width: 52, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center',
-              backgroundColor: on ? color.primarySoft : 'transparent' }}>
-              <Icon name={t.icon} size={22} color={on ? color.primaryInk : color.muted} active={on} />
-              {t.id === 'quests' && badge > 0 && <View style={{ position: 'absolute', top: -2, right: 4, minWidth: 18, height: 18,
-                borderRadius: 9, backgroundColor: color.secondary, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4,
-                borderWidth: 2, borderColor: color.surface }}>
-                <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '800' }}>{badge > 99 ? '99+' : badge}</Text>
-              </View>}
-            </View>
-            <Text style={{ fontSize: 12, fontWeight: on ? '800' : '600', color: on ? color.primaryInk : color.muted }}>{t.label}</Text>
-          </Pressable>
-        );
-      })}
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: bottom + 6, paddingHorizontal: 12,
+      backgroundColor: open ? 'transparent' : color.bg }}>
+      <View testID="tab-bar" accessibilityRole="tablist" style={{ height: TAB_HEIGHT - 6, width: '100%', maxWidth: 480, alignSelf: 'center', padding: 4, borderRadius: 22,
+        backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, ...shadow.float }}>
+        <View style={{ flex: 1, flexDirection: 'row' }} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
+          {cell > 0 && <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: cell, borderRadius: 17, backgroundColor: color.primarySoft }, marker]} />}
+          {tabs.map(t => {
+            const on = t.id === tab;
+            return (
+              <Pressable key={t.id} ref={anchor('tab-' + t.id)} testID={'menu-' + t.label} accessibilityRole="tab" accessibilityLabel={t.label} aria-selected={on}
+                onPress={() => { if (!on) tick(); onTab(t.id); }}
+                style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 1, transform: [{ scale: pressed && !calm ? 0.94 : 1 }] })}>
+                <View style={{ width: 40, height: 23, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name={t.icon} size={21} color={on ? color.primary : color.muted} active={on} />
+                  {t.id === 'quests' && badge > 0 && <View style={{ position: 'absolute', top: -4, right: -2, minWidth: 18, height: 18,
+                    borderRadius: 9, backgroundColor: color.secondaryInk, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4,
+                    borderWidth: 2, borderColor: color.surface }}>
+                    <Text style={{ color: '#FFFFFF', fontSize: 10, lineHeight: 13, fontWeight: '800' }}>{badge > 99 ? '99+' : badge}</Text>
+                  </View>}
+                </View>
+                <Text numberOfLines={1} style={{ fontSize: 11, lineHeight: 15, fontWeight: on ? '800' : '600', color: on ? color.primaryInk : color.muted }}>{t.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
     </View>
   );
 }

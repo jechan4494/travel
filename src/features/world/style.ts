@@ -1,4 +1,4 @@
-// Pastel "world map" style for MapLibre over OpenFreeMap (OpenMapTiles schema, OSM data).
+// Clear "world map" style for MapLibre over OpenFreeMap (OpenMapTiles schema, OSM data).
 // Icons named here are drawn at runtime by the missing-image resolver (see map-icons.ts).
 // To tweak colours in Maputnik, run copy(JSON.stringify(__tripquest.style())) in the dev
 // browser console and open the JSON there; icons will show as missing outside the app.
@@ -31,23 +31,23 @@ export function poiFilter(picking: Picking) {
 }
 export const poiSize = (picking: Picking) => ['interpolate', ['linear'], ['zoom'], 14, picking ? 0.7 : 0.6, 18, picking ? 1 : 0.9];
 
-/** Cream journal map: quiet ground, soft greens and pale roads so pins, routes and the characters stay the loudest things. */
+/** Clear day: cool quiet ground, fresh parks and bright water, so pins, routes and the characters stay the loudest things. */
 const day = {
-  bg: '#F6F0E2', residential: '#F3EBDB', busy: '#F7E8DC', wood: '#C9E5BD', grass: '#D7EDCB', park: '#CBE6BE',
-  water: '#B5DFD9', shore: '#97CFC5', waterway: '#A9D9D1', path: '#E2CFAE', casing: '#E6D9C5',
-  highway: '#FFE0A8', primary: '#FFF0D2', street: '#FFFFFF', rail: '#D4D0C8', flat: '#EFE4D3', flatEdge: '#E1D3BE',
-  blocks: ['#F1E4CF', '#F4E9D9', '#E5EEE3', '#EFE6DA', '#E9EBDD'], blockOpacity: 0.9,
-  waterText: '#3D8579', waterHalo: '#E6F4F1', roadText: '#7D7264', halo: '#FFFFFF', poiText: '#4E5A54',
-  placeText: '#4E5A54', placeHalo: '#FFFAF2', treeOpacity: 0.8,
+  bg: '#F1F4F7', residential: '#EDF1F5', busy: '#F4F0EE', wood: '#C4E6C6', grass: '#D3EFD0', park: '#C6E9C6',
+  water: '#A9D6F5', shore: '#84BFE8', waterway: '#9CCEF0', path: '#CFD6DF', casing: '#D5DDE7',
+  highway: '#FFDC94', primary: '#FFF0CC', street: '#FFFFFF', rail: '#C9D0DA', flat: '#E6EBF1', flatEdge: '#D3DBE5',
+  blocks: ['#E3E9F0', '#EAEEF3', '#E0EAEC', '#E7EAF1', '#EDEBEA'], blockOpacity: 0.9,
+  waterText: '#2A6A9E', waterHalo: '#E3F2FC', roadText: '#657287', halo: '#FFFFFF', poiText: '#47546A',
+  placeText: '#47546A', placeHalo: '#FFFFFF', treeOpacity: 0.8,
 };
-/** Evening: a deep forest dusk (no purple) with warm road light, so the cream cards and characters still pop. */
+/** Evening: a deep blue dusk with warm road light, so the white cards and characters still pop. */
 const night: typeof day = {
-  bg: '#3A4C46', residential: '#3F524B', busy: '#44554E', wood: '#3A6252', grass: '#3F6656', park: '#3D6454',
-  water: '#335B69', shore: '#4A7686', waterway: '#3E6878', path: '#6A7D71', casing: '#33443E',
-  highway: '#E9C27C', primary: '#D2BC92', street: '#5C7068', rail: '#6B7A74', flat: '#475A53', flatEdge: '#40524B',
-  blocks: ['#4C5F57', '#52615A', '#4A5D58', '#505C53', '#4E605A'], blockOpacity: 0.62,
-  waterText: '#CBE6EC', waterHalo: '#335B69', roadText: '#E3EAE5', halo: '#3A4C46', poiText: '#F4F1EA',
-  placeText: '#FFE3B0', placeHalo: '#3A4C46', treeOpacity: 0.4,
+  bg: '#26334A', residential: '#2B3950', busy: '#303E55', wood: '#2A4F4E', grass: '#2F5552', park: '#2C5351',
+  water: '#1D4E78', shore: '#2F6C9C', waterway: '#275D8B', path: '#5B6A83', casing: '#1F2B40',
+  highway: '#E9C27C', primary: '#CDBB98', street: '#4A5A75', rail: '#5F6E87', flat: '#33425B', flatEdge: '#2B3850',
+  blocks: ['#394963', '#3F4F69', '#374A62', '#3E4B62', '#3B4C5F'], blockOpacity: 0.62,
+  waterText: '#C4E2F8', waterHalo: '#1D4E78', roadText: '#DFE6F0', halo: '#26334A', poiText: '#F2F5FA',
+  placeText: '#FFE0A6', placeHalo: '#26334A', treeOpacity: 0.4,
 };
 export type WorldTime = 'day' | 'night';
 /** Evening runs 19:00 to 06:00 local time. */

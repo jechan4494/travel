@@ -7,9 +7,11 @@ import type { Category } from '@/types/adventure';
 import type { MapPlace } from './map-types';
 
 const RATIO = 2;
-const INK = '#25332E';
-const GREEN = '#397D67';
-const BUTTER = '#FFD978';
+const INK = '#17233A';
+/** Been there. */
+const GREEN = '#2B8453';
+const BLUE = '#1B66C9';
+const BUTTER = '#FFD15C';
 
 function canvas(w: number, h: number) {
   const c = document.createElement('canvas');
@@ -91,9 +93,9 @@ function questDone() {
 
 /** Quest state badges: a rounded tag with a tail, each state its own shape and colour (never colour alone). */
 const BADGE: Record<string, { fill: string; ink: string; glyph: string | null }> = {
-  tracked: { fill: '#FF9955', ink: '#FFFFFF', glyph: 'star' }, ready: { fill: BUTTER, ink: INK, glyph: null },
+  tracked: { fill: '#FF7F5C', ink: '#FFFFFF', glyph: 'star' }, ready: { fill: BUTTER, ink: INK, glyph: null },
   new: { fill: BUTTER, ink: INK, glyph: null }, photo: { fill: '#F28CA8', ink: '#FFFFFF', glyph: 'camera' },
-  food: { fill: '#E8A23A', ink: '#FFFFFF', glyph: 'food' }, goal: { fill: GREEN, ink: '#FFFFFF', glyph: 'flag' },
+  food: { fill: '#E8A23A', ink: '#FFFFFF', glyph: 'food' }, goal: { fill: BLUE, ink: '#FFFFFF', glyph: 'flag' },
   special: { fill: '#7A5CC2', ink: '#FFFFFF', glyph: 'sparkle' },
 };
 function questBadge(state: string) {
@@ -176,7 +178,7 @@ function stayMark() {
   ctx.fillStyle = '#7A5A3A'; ctx.fillRect(36, 8, 5, 12);
   ctx.fillStyle = '#D9694A';
   ctx.beginPath(); ctx.moveTo(5, 28); ctx.lineTo(28, 6); ctx.lineTo(51, 28); ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#FFD978'; ctx.strokeStyle = '#7A5A3A'; ctx.lineWidth = 1.8;
+  ctx.fillStyle = '#FFD15C'; ctx.strokeStyle = '#7A5A3A'; ctx.lineWidth = 1.8;
   ctx.beginPath(); ctx.roundRect(23, 38, 10, 16, [5, 5, 0, 0]); ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.roundRect(14.5, 32, 7, 7, 1.5); ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.roundRect(34.5, 32, 7, 7, 1.5); ctx.fill(); ctx.stroke();
@@ -185,9 +187,9 @@ function stayMark() {
 
 function searchPin() {
   const { c, ctx } = canvas(30, 30);
-  ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = GREEN; ctx.lineWidth = 3;
+  ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = BLUE; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(15, 15, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  glyph(ctx, 'search', 15, 15, 13, GREEN);
+  glyph(ctx, 'search', 15, 15, 13, BLUE);
   return c;
 }
 
@@ -196,7 +198,7 @@ function draftPin() {
   const { c, ctx } = canvas(40, 50);
   ctx.fillStyle = 'rgba(40,50,45,0.22)';
   ctx.beginPath(); ctx.ellipse(20, 47, 7, 2.2, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#FF9955'; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.5; ctx.lineJoin = 'round';
+  ctx.fillStyle = '#FF7F5C'; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.5; ctx.lineJoin = 'round';
   ctx.beginPath(); ctx.moveTo(9, 28); ctx.lineTo(20, 46); ctx.lineTo(31, 28); ctx.closePath(); ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.arc(20, 19, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   ctx.fillRect(12, 24, 16, 6);
@@ -280,7 +282,7 @@ async function drawPicturePin(id: string) {
   ctx.shadowColor = 'rgba(40,50,45,0.28)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
   ctx.beginPath(); ctx.roundRect(3, 3, 48, 46, 15); ctx.fillStyle = ring; ctx.fill();
   ctx.restore();
-  ctx.beginPath(); ctx.roundRect(6.5, 6.5, 41, 39, 12); ctx.fillStyle = done ? '#F1F3F1' : '#FFFDF8'; ctx.fill();
+  ctx.beginPath(); ctx.roundRect(6.5, 6.5, 41, 39, 12); ctx.fillStyle = done ? '#F1F3F1' : '#FBFCFE'; ctx.fill();
   ctx.save();
   ctx.beginPath(); ctx.roundRect(6.5, 6.5, 41, 39, 12); ctx.clip();
   if (done) ctx.filter = 'saturate(0.35) brightness(1.05)';

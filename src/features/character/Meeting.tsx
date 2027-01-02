@@ -102,8 +102,8 @@ function Scene({ story, fresh, onSeen, celebrating = false }: { story: Story; fr
       <Text accessibilityRole="header" style={{ color: color.text, fontFamily: 'Jua', fontSize: 26, lineHeight: 34, textAlign: 'center' }}>{step < 3 ? '누가 걸어오고 있어요' : story.title}</Text>
       <Text style={{ color: color.muted, textAlign: 'center', ...type.label }}>{step < 3 ? ' ' : story.under}</Text>
     </View>
-    <View style={{ flex: 1, minHeight: size + 24, backgroundColor: '#E6EFEA', borderRadius: radius.xl, overflow: 'hidden' }}>
-      <View style={{ position: 'absolute', bottom: -70, alignSelf: 'center', width: 620, height: 150, borderRadius: 310, backgroundColor: '#D5E4DC' }} />
+    <View style={{ flex: 1, minHeight: size + 24, backgroundColor: '#E6F0FB', borderRadius: radius.xl, overflow: 'hidden' }}>
+      <View style={{ position: 'absolute', bottom: -70, alignSelf: 'center', width: 620, height: 150, borderRadius: 310, backgroundColor: '#CFE1F5' }} />
       <View style={{ padding: spacing.md, gap: spacing.sm }}>
         {story.lines.slice(0, step).map(l => <Bubble key={l.who} name={names[l.who]} side={l.who === 'boy' ? 'left' : 'right'} text={l.text} />)}
       </View>

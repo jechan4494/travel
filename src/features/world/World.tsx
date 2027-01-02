@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { cloud } from '@/lib/cloud';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useJoinRequests } from '@/features/trips/joins';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -81,6 +82,8 @@ import { discover, markerOf, rowsOf, speedOf, todayProgress, trackerOrder, type 
 
 const SEOUL: LngLat = [126.978, 37.5665];
 const noResults: Picked[] = [];
+/** The door opened by itself already since the app started. */
+let greeted = false;
 const noProposals: Proposal[] = [];
 const hasOffer = (list: Proposal[] | undefined, me: string) => !!list?.some(p => p.status === 'pending' && p.to_user === me);
 /** Pin picture for a place with no quest yet. */
@@ -1402,6 +1405,9 @@ export default function World() {
     if (!root) game.back();
     else stopPick();
   });
+  // Nobody signed in: the door opens once by itself. Closing it leaves the map to look around.
+  const plain = !params.place && !params.tab;
+  useEffect(() => { if (!me && cloud && plain && focused && !greeted) { greeted = true; router.push('/login'); } }, [me, plain, focused]);
   const tabBar = TAB_HEIGHT + insets.bottom;
   const topBar = insets.top + 60;
   const cards = !!ready && snap === 'peek' && !picking && !teaching;
@@ -1456,7 +1462,7 @@ export default function World() {
           <Panels panel={shownPanel} sharing={sharing} setSharing={setSharing} gpsOn={gpsOn} setGpsOn={switchGps}
             partners={live.partners} />
         </Sheet>}
-        <TabBar tab={tab} onTab={setTab} bottom={insets.bottom}
+        <TabBar tab={tab} onTab={setTab} bottom={insets.bottom} open={!!picking && root}
           badge={data ? data.quests.filter(q => q.status === 'NOT_STARTED' || q.status === 'IN_PROGRESS').length + (required && !required.done ? 1 : 0) : 0} />
         <Toast place={shownPanel.type + shownSnap} bottom={tabBar + (shownSnap === 'peek' && !(picking && root) ? PEEK : 0)} sheet={shownSnap !== 'peek'}
           top={shownSnap === 'peek' && (invited || !!picking || teaching) ? topBar + 60 : null} />

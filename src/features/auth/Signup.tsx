@@ -1,34 +1,18 @@
-import { useEffect, useState } from 'react';
-import { router } from 'expo-router';
-import { Platform, View } from 'react-native';
-import { Text } from '@/components/Text';
-import { Action, Field } from '@/components/Controls';
-import { Screen } from '@/components/Screen';
-import { useColors } from '@/stores/appearance';
+import { useState } from 'react';
+import { Platform } from 'react-native';
+import { Action } from '@/components/Controls';
 import { cloud } from '@/lib/cloud';
+import { Entrance, EntryField, OtherDoor, Said, useGoIn } from './Entrance';
 import { authProblem } from './messages';
-import { needsOnboarding, useProfile } from '@/features/social/api';
-import { useUser } from './user';
 
 export function Signup() {
-  const c = useColors();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [complete, setComplete] = useState(false);
-  // Signed in at once (no e-mail confirmation): the new session remounts the app, which drops this screen's state.
-  // A signed-in person has nothing to do here, so go on: straight to where they belong, in one move. Going to the map
-  // first and being sent to onboarding from there changed screens twice while the navigator was still remounting.
-  const signedIn = !!useUser();
-  const profile = useProfile();
-  const next = profile.isPending ? null : needsOnboarding(profile) ? '/onboarding' as const : '/' as const;
-  useEffect(() => {
-    if (!signedIn) return;
-    // A sleeping server is not waited for: the onboarding gate takes over from the map.
-    const timer = setTimeout(() => router.replace(next ?? '/'), next ? 50 : 4000);
-    return () => clearTimeout(timer);
-  }, [signedIn, next]);
+  // Signed in at once when no e-mail confirmation is asked for.
+  useGoIn();
   const validEmail = /^\S+@\S+\.\S+$/.test(email.trim());
   const disabled = busy || !validEmail || password.length < 8;
 
@@ -73,22 +57,16 @@ export function Signup() {
     }
   }
 
-  return <Screen title="회원가입" modal>
-    <View style={{ gap: 14 }}>
-      <Text style={{ color: c.muted }}>여행 계정을 만듭니다. 비밀번호는 8자 이상이어야 합니다.</Text>
-      {!cloud ? <Text style={{ color: c.ink }}>Supabase 연결 설정을 확인하세요.</Text> : <>
-        <Field label="이메일" value={email} keyboardType="email-address" editable={!complete}
-          onChangeText={setEmail} />
-        <Field label="비밀번호" secureTextEntry value={password} editable={!complete}
-          onChangeText={setPassword} />
-        <Action title={busy ? '가입 요청 중…' : '회원가입'} disabled={disabled || complete}
-          onPress={() => void submit()} />
-        <Action title="확인 메일 다시 보내기" secondary disabled={busy || !validEmail}
-          onPress={() => void resendConfirmation()} />
-      </>}
-      {!!message && <Text accessibilityRole="alert" style={{ color: c.ink }}>{message}</Text>}
-      <Action title={complete ? '로그인 화면으로 돌아가기' : '취소'} secondary
-        onPress={() => router.canGoBack() ? router.back() : router.replace('/settings')} />
-    </View>
-  </Screen>;
+  return <Entrance title="여행을 시작해요" hint="이메일만 있으면 바로 만들 수 있어요.">
+    {!cloud ? <Said>서버 연결 설정이 필요해요. Supabase 주소와 공개 키를 확인해 주세요.</Said> : <>
+      <EntryField label="이메일" icon="mail" value={email} editable={!complete} onChangeText={setEmail} placeholder="name@example.com" keyboardType="email-address" autoComplete="email" textContentType="username"
+        returnKeyType="next" />
+      <EntryField label="비밀번호" icon="lock" secret value={password} editable={!complete} onChangeText={setPassword} autoComplete="new-password" textContentType="newPassword" returnKeyType="go"
+        onSubmitEditing={() => void submit()} hint={password && password.length < 8 ? `${8 - password.length}자 더 필요해요` : '8자 이상'} />
+      <Said>{message}</Said>
+      {!complete && <Action title={busy ? '만드는 중…' : '회원가입'} disabled={disabled} onPress={() => void submit()} />}
+      {(complete || !!message) && <Action title="확인 메일 다시 보내기" secondary disabled={busy || !validEmail} onPress={() => void resendConfirmation()} />}
+      <OtherDoor say="이미 계정이 있어요?" label="로그인" to="/login" />
+    </>}
+  </Entrance>;
 }

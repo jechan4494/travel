@@ -71,7 +71,7 @@ function TravelFigure({ look, action, facing, scale = 0.6, onPress, shadow = tru
   const size = CELL * scale, { fx } = clip('boy', action, facing);
   const body = <View style={{ width: size, height: size }}>
     {shadow && <View style={{ position: 'absolute', left: size * 0.3, width: size * 0.4, height: size * 0.07,
-      top: (BASELINE - 7) * scale, borderRadius: size, backgroundColor: 'rgba(37,51,46,0.16)' }} />}
+      top: (BASELINE - 7) * scale, borderRadius: size, backgroundColor: 'rgba(23,35,58,0.16)' }} />}
     <View style={{ position: 'absolute', left: (CELL - TRAVEL_CELL) / 2 * scale, top: (BASELINE - groundAnchor.y / frameSize * TRAVEL_CELL) * scale }}>
       <TravelSprite character={id} gender={gender} direction={directionFor(facing)} motion={motionFor(action)} size={TRAVEL_CELL * scale}
         pace={action === 'run' ? RUN_PACE : 1} replayKey={action} />
@@ -102,7 +102,7 @@ function PixelSprite({ who, action, facing, scale = 0.6, onPress, shadow = true,
   const body = (
     <View style={{ width: size, height: size }}>
       {shadow && <View style={{ position: 'absolute', left: size * 0.3, width: size * 0.4, height: size * 0.07,
-        top: (BASELINE - 4) * scale, borderRadius: size, backgroundColor: 'rgba(37,51,46,0.16)' }} />}
+        top: (BASELINE - 4) * scale, borderRadius: size, backgroundColor: 'rgba(23,35,58,0.16)' }} />}
       <Animated.View style={{ width: size, height: size, overflow: 'hidden', transform: [...transform, { scaleX: c.flip ? -1 : 1 }] }}>
         <Image source={sheets[who]} resizeMode="stretch" fadeDuration={0} tintColor={shade}
           style={{ position: 'absolute', width: width * scale, height: height * scale,
