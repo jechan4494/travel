@@ -2,7 +2,7 @@
   "name": "tripquest",
   "version": "0.1.0",
   "private": true,
-  "main": "expo-router/entry",
+  "main": "index.js",
   "scripts": {
     "start": "expo start",
     "web": "expo start --web --host lan",
@@ -43,6 +43,7 @@
     "expo-status-bar": "~58.0.6",
     "expo-system-ui": "~58.0.7",
     "expo-task-manager": "~58.0.17",
+    "expo-web-browser": "~58.1.0",
     "maplibre-gl": "6.20.0",
     "qrcode-generator": "^1.5.2",
     "react": "19.3.0",

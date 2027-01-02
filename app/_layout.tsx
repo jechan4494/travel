@@ -40,6 +40,8 @@ export default function Root() {
         <Stack.Screen name="settings/index" options={{ presentation: 'modal' }} />
         <Stack.Screen name="login" />
         <Stack.Screen name="account/signup" />
+        <Stack.Screen name="account/forgot" />
+        <Stack.Screen name="reset" />
         <Stack.Screen name="trip/index" options={{ presentation: 'modal' }} />
         <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
         <Stack.Screen name="notifications" options={{ presentation: 'modal' }} />

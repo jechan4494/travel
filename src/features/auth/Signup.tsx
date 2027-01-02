@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import { Action } from '@/components/Controls';
 import { cloud } from '@/lib/cloud';
 import { Entrance, EntryField, OtherDoor, Said, useGoIn } from './Entrance';
+import { KakaoButton } from './Kakao';
 import { authProblem } from './messages';
 
 export function Signup() {
@@ -66,6 +67,7 @@ export function Signup() {
       <Said>{message}</Said>
       {!complete && <Action title={busy ? '만드는 중…' : '회원가입'} disabled={disabled} onPress={() => void submit()} />}
       {(complete || !!message) && <Action title="확인 메일 다시 보내기" secondary disabled={busy || !validEmail} onPress={() => void resendConfirmation()} />}
+      {!complete && <KakaoButton disabled={busy} onProblem={setMessage} />}
       <OtherDoor say="이미 계정이 있어요?" label="로그인" to="/login" />
     </>}
   </Entrance>;
