@@ -118,6 +118,10 @@ npm.cmd run verify:server
 
 저장: `place_asks`, `place_ask_answers` (`supabase/migrations/202701050001_place_asks.sql`, 되돌리기 `supabase/rollback/202701050001_place_asks_down.sql`). 두 표는 함수로만 바꿀 수 있다. 시험: `supabase/tests/place_asks.sql`, `RUN=ask node tests/e2e/flow/pair.mjs`.
 
+## 장소 정보와 언어
+
+장소를 열면 이름 옆 지구본 버튼으로 10개 언어(한국어, English, 日本語, 简体中文, 繁體中文, Español, Français, Deutsch, ไทย, Tiếng Việt) 중 하나로 이름·소개·분류·영업시간·주소를 본다. 기본 언어는 설정 › 장소 정보 언어. 구조, 비용, AI 요약 켜는 법은 [docs/place-info.md](docs/place-info.md)를 본다.
+
 ## 멀티플레이어 (친구·그룹 여행·알림·실시간 위치)
 
 설치, Supabase 설정, 개발 빌드, 3계정 테스트 시나리오는 [docs/multiplayer.md](docs/multiplayer.md)를 보세요.

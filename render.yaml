@@ -30,3 +30,11 @@ services:
         value: "1"
       - key: EXPO_ACCESS_TOKEN
         sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: PLACE_AI_MODEL
+        sync: false
+      - key: PLACE_AI_USER_DAILY_LIMIT
+        value: "30"
+      - key: PLACE_AI_GLOBAL_DAILY_LIMIT
+        value: "300"

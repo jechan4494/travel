@@ -1,5 +1,5 @@
 // Two people on one trip, each on a phone of their own: what one does has to show on the other's screen by itself.
-// RUN: ask ("여기 어때?") | guard (someone not on the trip) | queue (changes made offline) | sync (quests, places, stays...) | gps (live location) | net (offline, background, relaunch, other trip).
+// RUN: lang (place information in another language, from the real open data services) | ask ("여기 어때?") | guard (someone not on the trip) | queue (changes made offline) | sync (quests, places, stays...) | gps (live location) | net (offline, background, relaunch, other trip).
 import { readFileSync } from 'node:fs';
 import * as t from './lib.mjs';
 const { check, tap, sees, shot, api } = t;
@@ -86,6 +86,47 @@ try {
     await act(b, 'spot', spot('지울 장소', 135.5061)); const gone = (await snap(a)).places.find(x => x.name === '지울 장소'); await act(a, 'spot_delete', { id: gone.id }); live(await stored(b, d => !placed(d).includes('지울 장소')), 'A 장소 삭제 → B');
     const ren = await api(a, `/trips/${trip.id}?revision=${(await api(a, '/trips')).body[0].revision}`, 'PUT', { name: '두 사람 새이름', country: '일본', city: '오사카', start_date: day(0), end_date: day(1), timezone: 'Asia/Tokyo', relation: 'couple' }); if (ren.status < 300) live(await shows(b, '두 사람 새이름'), 'A 여행 이름 → B'); else console.log('  rename', JSON.stringify(ren));
     check((await api(b, `/trips/${trip.id}/membership`, 'DELETE')).status < 300, 'B 나가기'); live(await stored(a, d => (d.value ?? d).members.length === 1), 'B 탈퇴 → A'); await t.sleep(1500); check((await api(b, `/trips/${trip.id}/snapshot`)).status === 403, '탈퇴한 사람은 읽을 수 없음'); check(!(await t.text(b)).includes('두 사람'), '탈퇴한 사람 화면에서 여행이 사라짐');
+  }
+  if (run === 'lang') {
+    const real = { castle: ['大阪城', 'sight', 34.6873735, 135.5258555, 'osm:W:34619038'], ramen: ['金龍ラーメン', 'food', 34.6686481, 135.5030383, 'osm:W:222964062'],
+      palace: ['경복궁', 'sight', 37.579754, 126.9766818, 'osm:R:5501517'], market: ['黒門市場', 'sight', 34.6666987, 135.5070511, 'osm:W:172887225'] }, id = {};
+    for (const [k, [name, category, lat, lng, osm_ref]] of Object.entries(real)) id[k] = (await act(a, 'spot', { name, category, lat, lng, osm_ref })).body.id;
+    const calls = []; for (const p of [a, b]) p.page.on('request', r => { const u = new URL(r.url()); if (/nominatim|mymemory|wikipedia|wikidata/.test(u.host)) calls.push({ p: p.name, host: u.host, url: r.url(), at: Date.now() }); });
+    const open = async (p, k) => { await p.page.goto('about:blank'); await p.page.goto(t.BASE + '/?place=' + id[k]); await sees(p, '어떤 곳인가요?', 30000); };
+    const ready = async p => { const ok = await p.page.waitForFunction(() => document.body.innerText.includes('출처: ') && !document.querySelector('[aria-label="장소 정보를 불러오는 중"]'), null, { timeout: 30000, polling: 200 }).then(() => true, () => false); await t.sleep(500); return ok; };
+    const to = async (p, from, name) => { await tap(p, '장소 정보 언어: ' + from, { after: 500 }); await tap(p, name, { after: 200 }); return ready(p); };
+    const body = p => t.text(p), down = async (p, words) => { await p.page.evaluate(w => [...document.querySelectorAll('[role=heading],h1,h2,h3')].find(e => e.innerText === w)?.scrollIntoView({ block: 'start' }), words); await t.sleep(500); };
+    const card = p => p.page.evaluate(() => [...document.querySelectorAll('[role=heading],h1,h2,h3')].find(e => e.innerText === '어떤 곳인가요?')?.closest('div')?.parentElement?.parentElement?.innerText ?? document.body.innerText);
+
+    // ja -> ko: the official Korean name, the sign below it, a Korean introduction, hours and address.
+    await open(a, 'castle'); check(await ready(a), '오사카성 정보가 뜬다'); let x = await body(a); await shot(a, '1-오사카성-이름');
+    check(x.includes('오사카성') && x.includes('大阪城'), '일본어 → 한국어: 한국어 이름과 현지 원문 함께', x.slice(0, 400)); check(/도요토미|오사카부|오사카시/.test(x), '한국어 소개', x); check(x.includes('09:00-17:00'), '영업시간'); check(/지금 영업 중|지금은 영업 종료/.test(x), '지금 영업 중인지');
+    await down(a, '어떤 곳인가요?'); await shot(a, '1-오사카성-소개');
+    await tap(a, '현지어 주소 보기'); check(await sees(a, '大阪市', 15000), '현지어 주소'); await shot(a, '1-현지주소');
+    for (const [name, want] of [['English', /Osaka Castle/], ['日本語', /大阪城/], ['简体中文', /大阪城/], ['繁體中文', /大阪城/], ['Español', /[Cc]astillo/], ['ไทย', /[\u0e00-\u0e7f]{6}/], ['Tiếng Việt', /[Ll]âu đài|[Tt]hành/]]) {
+      const from = await a.page.evaluate(() => document.querySelector('[aria-label^="장소 정보 언어: "]').getAttribute('aria-label').slice(10));
+      const ok = await to(a, from, name); x = await body(a); check(ok && want.test(x) && x.includes('大阪城'), `오사카성 ${name}: 시트를 떠나지 않고 바뀌고 원문이 남는다`, x.slice(0, 700)); if (name !== '日本語') { await a.page.evaluate(() => document.querySelector('[aria-label^="장소 정보 언어: "]')?.scrollIntoView({ block: 'center' })); await t.sleep(300); } if (/English|ไทย/.test(name)) { await shot(a, '2-' + name); await down(a, '어떤 곳인가요?'); await shot(a, '2-소개-' + name); }
+    }
+    const before = calls.length; await to(a, 'Tiếng Việt', 'English'); check(calls.length === before, '이미 본 언어로 돌아가면 다시 묻지 않는다', calls.slice(before).map(c => c.url).join('\n'));
+    // A restaurant: kind of food and what is not known, no invented menu. No Korean name exists, so the sign stays.
+    await open(a, 'ramen'); await ready(a); x = await body(a); check(x.includes('金龍ラーメン') && x.includes('Kinryu Ramen'), '공식 한국어 이름이 없으면 원문과 영어', x.slice(0, 400)); check(/음식점이에요/.test(x) && /면 요리/.test(x) && /상세 메뉴 정보는 아직 확인되지 않았어요/.test(x), '음식점 소개: 확인된 것만', x); await down(a, '어떤 곳인가요?'); await shot(a, '3-라멘-소개');
+    // An article only in other languages is translated and says so.
+    await open(a, 'market'); await ready(a); await to(a, '한국어', 'Deutsch'); x = await body(a); check(x.includes('자동 번역') && / (der|die|das|ist|in) /.test(x), '독일어 문서가 없으면 번역하고 표시한다', x); await down(a, '어떤 곳인가요?'); await shot(a, '4-시장-번역');
+    await tap(a, '원문 보기', { after: 400 }); check(/[ぁ-ん]/.test(await body(a)), '원문 보기'); await shot(a, '4-시장-원문');
+    // ko -> en, ja on the other phone: each person reads their own language, and the trip's place is the same one.
+    await b.page.goto(t.BASE + '/settings'); await tap(b, 'English', { timeout: 20000, after: 500 }); await shot(b, '5-설정');
+    await open(b, 'palace'); await ready(b); x = await body(b); check(/Gyeongbokgung/.test(x) && x.includes('경복궁') && /palace|Joseon/i.test(x), '한국어 → 영어', x); await shot(b, '5-경복궁-en'); await to(b, 'English', '日本語'); x = await body(b); check(x.includes('景福宮') && x.includes('경복궁'), '한국어 → 일본어', x.slice(0, 500)); await shot(b, '5-경복궁-ja');
+    await home(b); await tap(b, '장소 검색 열기', { after: 900 }); await t.type(b, '장소 이름', '大阪城'); await tap(b, '검색', { after: 500 }); check(await sees(b, 'Osaka Castle', 30000) && (await body(b)).includes('大阪城'), '검색 결과도 고른 언어 이름과 원문'); await shot(b, '5-검색');
+    await b.page.goto(t.BASE + '/itinerary'); await sees(b, 'Osaka Castle', 20000); check((await body(b)).includes('Osaka Castle'), 'B 일정 화면은 영어 이름'); await a.page.goto(t.BASE + '/itinerary'); check(await sees(a, '오사카성', 20000), 'A 일정 화면은 한국어 이름'); await shot(a, '6-일정A'); await shot(b, '6-일정B');
+    const places = (await snap(a)).places; check(places.length === 4 && places.find(q => q.id === id.castle).name === '大阪城' && places.find(q => q.id === id.castle).osm_ref === real.castle[4], '서버의 장소 이름과 ID는 그대로');
+    // Translation down: the original is shown, everything else still works, and it can be tried again.
+    await a.page.route(/mymemory/, r => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"responseStatus":429,"quotaFinished":true,"responseData":{"translatedText":"MYMEMORY WARNING"}}' }));
+    await a.page.evaluate(() => localStorage.removeItem('tripquest:offline:place-intros')); await open(a, 'market'); await ready(a); await to(a, '한국어', 'Deutsch'); x = await body(a);
+    check(x.includes('지금은 번역하지 못해 원문을 보여드려요') && /[ぁ-ん]/.test(x), '번역 실패: 원문과 다시 시도', x); await down(a, '어떤 곳인가요?'); await shot(a, '7-번역실패'); await a.page.unroute(/mymemory/); await tap(a, '번역 다시 시도', { after: 300 }); await ready(a); check((await body(a)).includes('자동 번역'), '다시 시도하면 번역된다');
+    await a.page.route(/nominatim|wikidata|wikipedia/, r => r.abort()); await open(a, 'palace'); check(await sees(a, '장소 정보를 불러오지 못했어요', 30000), '정보 서버가 죽으면 이유와 다시 시도'); check((await body(a)).includes('경복궁'), '이름은 남는다'); await shot(a, '8-정보실패');
+    await tap(a, '일정에 추가', { after: 1200 }); check(await sees(a, '오사카성', 200) || /일정/.test(await body(a)), '정보가 없어도 일정 추가가 열린다'); await a.page.unroute(/nominatim|wikidata|wikipedia/);
+    const mine = calls.filter(c => c.p === 'A' && c.host.startsWith('nominatim')), urls = mine.map(c => c.url); check(mine.every((c, i) => !i || c.at - mine[i - 1].at > 900 || i && c.url === mine[i - 1].url), '지도 서버에는 1초에 한 번만', mine.map(c => c.at - mine[0].at).join());
+    check(!calls.some(c => c.url.includes('135.503') || c.url.includes('135.496')), '내 위치는 보내지 않는다'); console.log('  calls', JSON.stringify(calls.reduce((o, c) => ({ ...o, [c.p + ' ' + c.host]: (o[c.p + ' ' + c.host] ?? 0) + 1 }), {})));
   }
   if (run === 'ask') {
     const spot = async (p, name, lat, lng) => (await act(p, 'spot', { name, category: 'sight', lat, lng })).body.id;

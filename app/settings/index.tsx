@@ -6,6 +6,7 @@ import { Screen } from '@/components/Screen';
 import { Account } from '@/features/auth/Account';
 import { TutorialAgain } from '@/features/tutorial/Again';
 import { EffectSettings } from '@/features/events/EffectSettings';
+import { LangSettings } from '@/features/places/LangSettings';
 import { Icon } from '@/components/Icon';
 import { useAppearance, useColors } from '@/stores/appearance';
 import { modes } from '@/theme/tokens';
@@ -28,6 +29,7 @@ export default function Settings() {
         </Pressable>
       ))}
       <Text style={{ color: c.muted }}>앱을 다시 시작하면 기기 설정을 따릅니다.</Text>
+      <LangSettings />
       <EffectSettings />
       <TutorialAgain />
       {__DEV__ && <Action secondary title="진단 (개발용)" onPress={() => router.push('/dev/status')} />}

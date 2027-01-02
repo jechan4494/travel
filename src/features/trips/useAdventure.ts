@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import { useMemo } from 'react';
+import { nameFrom, usePlaceNames } from '@/features/places/usePlace';
 import { notify } from '@/lib/dialog';
 import { ApiError, api, configured } from '@/services/api';
 import { enqueue, pending, read, remember } from '@/services/offline';
@@ -79,7 +80,11 @@ export function useAdventure(explicit?: string) {
     },
   });
   /** The server's trip plus what still waits on this phone. */
-  const data = useMemo(() => query.data && queue.data?.length ? withWaiting(query.data, queue.data, id ?? '') : query.data, [query.data, queue.data, id]);
+  const whole = useMemo(() => query.data && queue.data?.length ? withWaiting(query.data, queue.data, id ?? '') : query.data, [query.data, queue.data, id]);
+  // Everyone reads the same saved places in their own language. Names we gave them ourselves (label) stay as they are.
+  const names = usePlaceNames(whole?.places.map(p => p.osm_ref) ?? []);
+  const data = useMemo(() => whole && names ? { ...whole, places: whole.places.map(p => {
+    const name = nameFrom(names, p.osm_ref, p.name); return name === p.name ? p : { ...p, name }; }) } : whole, [whole, names]);
   async function act(operation: Operation, payload: Record<string, unknown> = {}) {
     if (payload.id != null && pending(key).some(c => c.request_id === payload.id)) {
       notify('아직 저장을 기다리는 중이에요', '자동으로 다시 보내고 있어요. 저장된 다음에 바꿀 수 있어요.');
