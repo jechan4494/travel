@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Animated, Easing, Image, Pressable, View } from 'react-native';
-import { ChibiView } from '@/features/character/ChibiView';
 import type { Look } from '@/features/character/look';
 import { TravelSprite } from '@/features/character/travel/TravelSprite';
 import { appearanceOf } from '@/features/character/travel/appearance';
@@ -8,9 +7,6 @@ import { RUN_PACE, TRAVEL_CELL, directionFor, frameSize, groundAnchor, motionFor
 import { clip, rowOf, type Action, type Facing } from './character-anim';
 import { sheets, extras } from './sprite-assets';
 import { BASELINE, CELL, atlas, type Who } from './sprite-frames';
-
-/** How the soft character is drawn for a direction; left is right mirrored. */
-export const viewOf = (facing: Facing) => facing === 'back' ? 'back' as const : facing === 'front' ? 'front' as const : 'side' as const;
 
 const fxIcon = { hearts: extras.heart, zzz: extras.zzz, sparkles: extras.sparkle } as const;
 
@@ -59,15 +55,10 @@ function Floater({ icon, delay, scale }: { icon: number; delay: number; scale: n
  */
 export function CharacterSprite({ look, ...props }: {
   who: Who; action: Action; facing: Facing; scale?: number; onPress?: () => void; shadow?: boolean;
-  /** An account character: a ready-drawn traveller, a chibi drawn from parts, or boy/girl from the pixel sheets. */
+  /** An account character: a ready-drawn traveller, or boy/girl from the pixel sheets. */
   look?: Look | null;
 }) {
-  if (look?.base === 'travel') return <TravelFigure {...props} look={look} />;
-  if (look?.base === 'chibi') {
-    const body = <ChibiView look={look} action={props.action} size={CELL * (props.scale ?? 0.6)} flip={props.facing === 'left'} view={viewOf(props.facing)}
-      shadow={props.shadow ?? true} />;
-    return props.onPress ? <Pressable accessibilityRole="button" accessibilityLabel="캐릭터" onPress={props.onPress}>{body}</Pressable> : body;
-  }
+  if (look && look.base !== 'boy' && look.base !== 'girl') return <TravelFigure {...props} look={look} />;
   return <PixelSprite {...props} who={look?.base === 'boy' || look?.base === 'girl' ? look.base : props.who} />;
 }
 

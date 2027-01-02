@@ -1,11 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { catalog, parts, slots } from '../src/features/character/catalog.ts';
-import { blank, clean, complete, defaultLook, lookOf, presets, randomLook, savable } from '../src/features/character/look.ts';
+import { catalog } from '../src/features/character/catalog.ts';
+import { blank, clean, lookOf, savable } from '../src/features/character/look.ts';
 import { directionFor, motionFor, motions } from '../src/features/character/travel/motions.ts';
-import { stride } from '../src/features/character/move.ts';
-import { characterLayers, characterSvg } from '../src/features/character/svg.ts';
 import { distance, plausible, shouldSend } from '../src/features/world/gps-policy.ts';
 import { phaseOf } from '../src/features/trips/model.ts';
 import { qrSvg } from '../src/features/social/qr.ts';
@@ -14,64 +12,12 @@ const sql = ['202612240001_social', '202701030001_character_variety', '202701040
 
 test('캐릭터 카탈로그는 DB(character_items)와 같다: 앱에서 고를 수 있는 것만 저장된다', () => {
   const rows = [...sql.matchAll(/\('([a-zA-Z]+)','([a-z0-9-]+)','([^']+)',(null|'#[0-9A-F]{6}'),\d+\)/g)]
-    .map(m => ({ slot: m[1], id: m[2], label: m[3], value: m[4] === 'null' ? undefined : m[4].slice(1, -1) }));
+    .map(m => ({ slot: m[1], id: m[2], label: m[3] }));
   assert.ok(rows.length > 60);
-  for (const slot of slots) {
-    const db = rows.filter(r => r.slot === slot).map(r => r.id + '|' + r.label + '|' + !!r.value);
-    const app = catalog[slot].map(p => p.id + '|' + p.label + '|' + !!p.value);
-    // The shade itself is the app's: the database keeps the ids, and nothing reads its copy of the colour.
-    assert.deepEqual(app, db, slot);
-    for (const p of catalog[slot]) if (p.value) assert.match(p.value, /^#[0-9A-F]{6}$/);
+  for (const [slot, items] of Object.entries(catalog)) {
+    // The dress-up character is gone from the app; the database keeps it for looks saved then.
+    assert.deepEqual(items, rows.filter(r => r.slot === slot && r.id !== 'chibi').map(({ id, label }) => ({ id, label })), slot);
   }
-});
-
-test('캐릭터 룩: 모르는 값은 버리고, 랜덤 코디도 항상 카탈로그 안에서 고른다', () => {
-  assert.deepEqual(clean({ base: 'chibi', hair: 'rainbow', top: 'hoodie', accent: 'red', evil: '<script>' }),
-    { base: 'chibi', top: 'hoodie' });
-  assert.equal(lookOf({ base: 'dragon' }), null);
-  assert.equal(lookOf('chibi'), null);
-  assert.equal(complete(null).hair, defaultLook.hair);
-  let seed = 1;
-  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 50; i++) {
-    const look = randomLook({ base: 'boy', skin: 'deep' }, random, i % 2 === 0);
-    for (const slot of parts) assert.ok(catalog[slot].some(p => p.id === look[slot]), slot + ' ' + look[slot]);
-    assert.equal(look.base, 'chibi');
-    if (i % 2) assert.equal(look.skin, 'deep', '옷만 바꾸는 랜덤은 피부를 유지');
-  }
-});
-
-test('레이어 캐릭터 SVG: 모든 부위·포즈 조합이 그려지고, 애니메이션용 클래스가 붙는다', () => {
-  for (const slot of slots.filter(s => s !== 'base')) {
-    for (const part of catalog[slot]) {
-      for (const pose of ['stand', 'stepA', 'stepB', 'jump', 'cheer']) {
-        const svg = characterSvg({ base: 'chibi', [slot]: part.id }, { pose });
-        assert.match(svg, /^<svg [^>]+viewBox="0 0 128 128"[^>]*>.*<\/svg>$/s);
-        assert.ok(!svg.includes('undefined') && !svg.includes('NaN'), slot + ' ' + part.id + ' ' + pose);
-      }
-    }
-  }
-  for (const kind of catalog.kind) for (const view of ['front', 'side', 'back']) for (const pose of ['stand', 'jump']) {
-    const svg = characterSvg({ base: 'chibi', kind: kind.id, hat: 'cap', bag: 'backpack' }, { pose, view });
-    assert.ok(!svg.includes('undefined') && !svg.includes('NaN'), kind.id + ' ' + view);
-    assert.ok(!svg.includes('url('), '정의를 나눠 쓰지 않아 한 화면의 캐릭터끼리 색이 섞이지 않는다');
-  }
-  for (const view of ['front', 'side', 'back']) {
-    const joints = characterLayers(defaultLook, view).map(layer => layer.joint);
-    for (const joint of ['body', 'legL', 'legR', 'armL', 'armR', 'head']) assert.ok(joints.includes(joint), view + ' ' + joint);
-    for (const run of [false, true]) for (const joint of ['all', 'head', 'legL', 'legR', 'armL', 'armR']) {
-      const [start, end] = [stride(joint, view, 0, run), stride(joint, view, 1, run)];
-      for (const k of ['turn', 'y', 'long']) assert.ok(Math.abs(start[k] - end[k]) < 1e-9, '걸음은 이음매 없이 반복된다');
-    }
-  }
-  assert.notEqual(characterSvg(defaultLook, { pose: 'stepA' }), characterSvg(defaultLook, { pose: 'stepB' }), '걷기 프레임은 서로 다르다');
-});
-
-test('동물 캐릭터: 털색은 종류를 따르고, 준비된 캐릭터는 모두 저장할 수 있는 값이다', () => {
-  assert.equal(complete({ base: 'chibi', kind: 'fox' }).fur, 'orange');
-  assert.equal(complete({ base: 'chibi', kind: 'fox', fur: 'sky' }).fur, 'sky');
-  assert.equal(complete({ base: 'chibi' }).kind, 'human', '예전에 저장한 캐릭터는 사람 그대로');
-  for (const p of presets) assert.deepEqual(clean(p.look), p.look, p.label);
 });
 
 test('여행 캐릭터 20종: 카탈로그, 그림 파일, 등록표가 모두 남녀 한 벌씩 맞는다', () => {
@@ -97,21 +43,21 @@ test('여행 캐릭터 모션: 앱의 재생표는 에셋 팩 640개를 검사�
   assert.deepEqual(['front', 'right', 'back', 'left'].map(directionFor), ['down', 'right', 'up', 'left']);
 });
 
-test('여행 캐릭터 선택: 종류와 외형을 따로 저장하고, 꾸며 둔 옷도 그대로 남는다', () => {
-  const look = { base: 'travel', characterId: 'popo', appearanceGender: 'female', hair: 'bob', top: 'hoodie', accent: '#FF8FAB' };
-  assert.deepEqual(lookOf(look), { ...look });
-  assert.deepEqual(clean({ base: 'travel', characterId: 'unicorn', appearanceGender: 'x', level: 99, xp: 5 }), { base: 'travel' });
-  assert.equal(randomLook(look).characterId, 'popo');
-  assert.equal(complete(look).hair, 'bob');
+test('캐릭터 선택: 종류와 외형을 따로 저장하고, 모르는 값은 버린다', () => {
+  const look = { base: 'travel', characterId: 'popo', appearanceGender: 'female', accent: '#FF8FAB' };
+  assert.deepEqual(lookOf(look), look);
+  assert.deepEqual(clean({ base: 'travel', characterId: 'unicorn', appearanceGender: 'x', level: 99, accent: 'red' }), { base: 'travel', characterId: 'luka' });
+  assert.deepEqual(lookOf({ base: 'boy' }), { base: 'boy' });
+  assert.equal(lookOf({ base: 'dragon' }), null);
+  assert.equal(lookOf('boy'), null);
   assert.equal(blank.base, 'travel');
   // A database that does not know the travellers yet still saves something it accepts.
-  assert.deepEqual(savable(look, { base: ['chibi', 'boy', 'girl'], hair: ['bob'] }), { base: 'chibi', hair: 'bob', accent: '#FF8FAB' });
+  assert.deepEqual(savable(look, { base: ['boy', 'girl'] }), { base: 'boy', accent: '#FF8FAB' });
+  assert.deepEqual(savable(look, null), look);
 });
 
-test('아직 DB에 없는 항목은 빼고 저장한다', () => {
-  const look = { base: 'chibi', kind: 'bear', fur: 'honey', top: 'hanbok', hair: 'bob', accent: '#7FB3D5' };
-  assert.deepEqual(savable(look, { hair: ['bob'], top: ['tee'] }), { base: 'chibi', hair: 'bob', accent: '#7FB3D5' });
-  assert.deepEqual(savable(look, null), look);
+test('없어진 꾸미기 캐릭터로 저장한 사람은 첫 여행 캐릭터로 보이고, 이름표 색은 남는다', () => {
+  assert.deepEqual(lookOf({ base: 'chibi', hair: 'bob', top: 'hoodie', accent: '#FF8FAB' }), { base: 'travel', characterId: 'luka', accent: '#FF8FAB' });
 });
 
 test('GPS 공유 정책: 움직일 때 5초·8m, 멈춰 있으면 30초마다, 튀는 값은 버린다', () => {

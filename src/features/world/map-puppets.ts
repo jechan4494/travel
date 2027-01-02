@@ -3,32 +3,15 @@
 // itself never re-renders for animation. Only changed properties touch the DOM.
 import { Asset } from 'expo-asset';
 import { Marker, type Map as MapLibre } from 'maplibre-gl';
-import { RUN_MS, WALK_MS, raised, stride, type Joint } from '@/features/character/move';
-import { characterLayers, layerSvg, type View } from '@/features/character/svg';
 import { appearanceOf, getAppearance } from '@/features/character/travel/appearance';
 import { RUN_PACE, TRAVEL_CELL, directionFor, directions, frameSize, groundAnchor, motionFor, motions, poseCount, type Motion } from '@/features/character/travel/motions';
 import { clip, facingFor, rowOf, type Clip, type Facing } from './character-anim';
 import { extras, sheets } from './sprite-assets';
 import { BASELINE, CELL, atlas } from './sprite-frames';
-import type { Look } from '@/features/character/look';
 import type { Actor } from './stage';
 
 const url = (module: number) => Asset.fromModule(module).uri;
 const fxIcon = { hearts: extras.heart, zzz: extras.zzz, sparkles: extras.sparkle } as const;
-
-/** Walking and running as keyframes: 16 moments of a stride, joined evenly, are as good as a curve and cost no script. */
-function gait() {
-  const views: View[] = ['front', 'side'], joints: Joint[] = ['all', 'head', 'legL', 'legR', 'armL', 'armR'];
-  return views.flatMap(view => [false, true].flatMap(run => joints.map(joint => {
-    const name = `tqx-${run ? 'run' : 'walk'}-${view}-${joint}`;
-    const frames = Array.from({ length: 17 }, (_, i) => {
-      const m = stride(joint, view, i / 16, run);
-      return `${i * 6.25}%{transform:translateY(${m.y.toFixed(2)}px) rotate(${m.turn.toFixed(2)}deg) scaleY(${m.long.toFixed(3)})}`;
-    }).join('');
-    const where = view === 'side' ? '.v-side' : ':is(.v-front,.v-back)';
-    return `${where}.act-${run ? 'run' : 'walk'} .tqx-${joint}{animation:${name} ${run ? RUN_MS : WALK_MS}ms linear infinite both}@keyframes ${name}{${frames}}`;
-  }))).join('\n');
-}
 
 /** The travellers' frames as keyframes. They only move across the atlas, so turning (another row) never breaks the step. */
 const travelFrames = (Object.keys(motions) as Motion[]).map(name => {
@@ -41,9 +24,6 @@ function travelPlay(motion: Motion, pace: number) {
   const run = (name: Motion, delay = 0) => `tqt-${name} ${Math.round(motions[name].frames.length * motions[name].frameMs * (name === 'walk' ? pace : 1))}ms step-end ${delay}ms ${motions[name].loop ? 'infinite' : '1 both'}`;
   return motions[motion].loop ? run(motion) : `${run(motion)}, ${run('idle', motions[motion].frames.length * motions[motion].frameMs)}`;
 }
-
-/** One change of movement melts into the next over this time. */
-const BLEND = 180;
 
 const CSS = `
 .tqc{position:absolute;width:${CELL}px;height:${BASELINE}px;pointer-events:none}
@@ -94,30 +74,7 @@ const CSS = `
 .tq-twinkle img{position:absolute;width:16px;height:16px;animation:tq-twinkle 2.4s ease-in-out infinite;animation-delay:var(--d)}
 @keyframes tq-twinkle{0%,100%{opacity:.15;transform:scale(.5)}50%{opacity:1;transform:scale(1.1)}}
 .tq-still *{animation:none!important}.tq-still.tq-spark img{opacity:0}
-.tqc-sprite.chibi{background:none!important;animation:none!important}
 .tqc-shift{position:absolute;inset:0;transition:transform .32s cubic-bezier(.3,.7,.3,1)}
-.tqc-sprite.chibi *{pointer-events:none}
-.tqx,.tqx div{position:absolute;left:0;top:0;width:${CELL}px;height:${CELL}px}
-.tqx,.tqx-all{transform-origin:${CELL / 2}px ${BASELINE}px}
-.tqx svg{display:block;width:${CELL}px;height:${CELL}px;overflow:visible}
-.tqx[class*=" "] *{animation-delay:var(--tqx-in,0s)!important}
-.v-front.act-jump .arm,.v-front.act-celebrate .arm{z-index:2}
-.act-idle .tqx-all{animation:tqx-breathe 3.2s ease-in-out infinite both}
-.act-idle .tqx-head{animation:tqx-tilt 7s ease-in-out infinite both}
-.act-jump .tqx-all{animation:tqx-hop .62s infinite both}
-.act-celebrate .tqx-all{animation:tqx-hop .72s infinite both}
-.act-jump .tqx-legL{transform:rotate(9deg)}.act-jump .tqx-legR{transform:rotate(-9deg)}
-${(['front', 'side'] as const).map(view => (['armL', 'armR'] as const).map(arm => {
-    const turn = raised(arm, view), v = view === 'side' ? '.v-side' : ':is(.v-front,.v-back)';
-    return `${v}:is(.act-jump,.act-celebrate) .tqx-${arm}{transform:rotate(${turn}deg)}${v}.act-celebrate .tqx-${arm}{animation:tqx-wave-${view}-${arm} .72s ease-in-out infinite both}
-@keyframes tqx-wave-${view}-${arm}{0%,100%{transform:rotate(${turn}deg)}50%{transform:rotate(${turn * 0.84}deg)}}`;
-  }).join('\n')).join('\n')}
-${gait()}
-.tqx-eyes{animation:tqx-blink 4.8s infinite both}
-@keyframes tqx-blink{0%,95%,100%{transform:scaleY(1)}97%{transform:scaleY(.08)}}
-@keyframes tqx-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.006,.985)}}
-@keyframes tqx-tilt{0%,100%{transform:rotate(0)}30%{transform:rotate(-1.8deg)}65%{transform:rotate(1.4deg)}}
-@keyframes tqx-hop{0%,100%{transform:scale(1.03,.95);animation-timing-function:cubic-bezier(.2,.7,.4,1)}45%{transform:translateY(-11px) scale(.985,1.02);animation-timing-function:cubic-bezier(.6,0,.8,.4)}}
 ${travelFrames}
 .tqc-sprite.travel{left:${(CELL - TRAVEL_CELL) / 2}px;top:${(BASELINE - groundAnchor.y / frameSize * TRAVEL_CELL).toFixed(2)}px;width:${TRAVEL_CELL}px;height:${TRAVEL_CELL}px;pointer-events:none}
 /* Only the body is touched: the empty corners of its cell lie over places people tap. */
@@ -126,7 +83,7 @@ ${travelFrames}
  color:#fff;background:#397D67;border:2px solid #fff;border-radius:9px;padding:3px 7px;white-space:nowrap;
  box-shadow:0 2px 5px rgba(0,0,0,.2)}
 .tqc-me:after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-4px;border:4px solid transparent;border-top-color:#397D67}
-@media (prefers-reduced-motion: reduce){.tqx *,.tqc-sprite.travel{animation:none!important}.tqc-shift{transition:none}}
+@media (prefers-reduced-motion: reduce){.tqc-sprite.travel{animation:none!important}.tqc-shift{transition:none}}
 @media (prefers-reduced-motion: reduce){.aux-bob,.aux-bob-fast,.aux-float,.aux-breathe,.tq-glow i,.tqc-fx,.tqc-say.mark,.tq-spark img,.tq-twinkle img{animation:none!important}}
 ${[1, 2, 3, 4, 5, 6, 8].map(n => `@keyframes tqc-steps-${n}{from{background-position-x:0}to{background-position-x:-${n * CELL}px}}`).join('\n')}
 `;
@@ -154,10 +111,9 @@ export class Puppet {
   private tail: HTMLDivElement | null = null;
   private float: HTMLDivElement | null = null;
   private key = '';
-  /** How it is drawn: 'travel', 'chibi', or '' for the pixel sheets. */
+  /** How it is drawn: 'travel', or '' for the pixel sheets. */
   private style = '';
-  /** The layered character: its figure, what is drawn on it, what it is doing and which way it looks. */
-  private figure: HTMLDivElement | null = null;
+  /** The traveller drawn now and what it is doing. */
   private drawn = '';
   private act = '';
   private facing: Facing | undefined;
@@ -196,9 +152,9 @@ export class Puppet {
   update(actor: Actor, mapBearing: number) {
     const facing = this.facing = facingFor(actor.heading, mapBearing, this.facing);
     const c: Clip = clip(actor.who, actor.action, facing);
-    const worn = actor.avatar.look, look = worn?.base === 'chibi' ? worn : null;
+    const worn = actor.avatar.look;
     // Leaving one way of drawing for another starts from an empty figure.
-    const style = worn?.base === 'travel' ? 'travel' : look ? 'chibi' : '';
+    const style = worn && worn.base !== 'boy' && worn.base !== 'girl' ? 'travel' : '';
     if (style !== this.style) {
       this.style = style;
       this.sprite.className = 'tqc-sprite' + (style && ' ' + style);
@@ -206,7 +162,7 @@ export class Puppet {
       this.sprite.removeAttribute('style');
       this.flip.className = 'tqc-flip';
       this.aux.className = 'tqc-aux';
-      this.figure = null; this.drawn = this.act = this.key = '';
+      this.drawn = this.act = this.key = '';
     }
     if (worn && style === 'travel') {
       const { id, gender } = appearanceOf(worn), motion = motionFor(actor.action);
@@ -225,13 +181,6 @@ export class Puppet {
         s.animation = 'none';
         void this.sprite.offsetWidth;
         s.animation = travelPlay(motion, actor.action === 'run' ? RUN_PACE : 1);
-        this.effect(c.fx);
-      }
-    } else if (look) {
-      const key = 'chibi' + JSON.stringify(look) + actor.action + c.fx + facing;
-      if (key !== this.key) {
-        this.key = key;
-        this.wear(look, actor.action, facing);
         this.effect(c.fx);
       }
     }
@@ -282,53 +231,6 @@ export class Puppet {
     if (beside === this.beside) return;
     this.beside = beside;
     this.shift.style.transform = beside ? `translateX(${beside}px)` : '';
-  }
-
-  /**
-   * The layered character. Every limb is its own small picture turned by the browser's compositor, so a step never
-   * redraws anything; a change of movement melts from wherever the limbs are, and a turn keeps the stride going.
-   */
-  private wear(look: Look, action: Actor['action'], facing: Facing) {
-    const act = action === 'walk' || action === 'run' || action === 'jump' || action === 'celebrate' ? action : action === 'love' ? 'celebrate' : 'idle';
-    const view: View = facing === 'back' ? 'back' : facing === 'front' ? 'front' : 'side';
-    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const parts = () => this.figure ? [...this.figure.querySelectorAll<HTMLElement>('[data-j]')] : [];
-    const pose = () => parts().map(el => getComputedStyle(el).transform);
-    const drawn = JSON.stringify(look) + facing, turned = drawn !== this.drawn;
-    const before = this.figure && !turned && act !== this.act && !calm ? pose() : null;
-    const at = this.figure && turned && act === this.act ? this.figure.getAnimations({ subtree: true }).find(a => a.playState === 'running')?.currentTime ?? null : null;
-    if (!this.figure) {
-      this.sprite.style.backgroundImage = 'none';
-      this.sprite.innerHTML = '<div class="tqx"><div class="tqx-all" data-j></div></div>';
-      this.figure = this.sprite.firstElementChild as HTMLDivElement;
-    }
-    const all = this.figure.firstElementChild as HTMLDivElement;
-    const layers = characterLayers(look, view, { cheer: act === 'celebrate' });
-    if (turned) {
-      const from = this.drawn;
-      this.drawn = drawn;
-      all.innerHTML = layers.map(layer => {
-        const limb = layer.joint !== 'body', origin = `style="transform-origin:${layer.pivot[0]}px ${layer.pivot[1]}px"`;
-        if (layer.part === 'eyes') return `<div class="tqx-head" data-j style="transform-origin:${layer.neck[0]}px ${layer.neck[1]}px"><div class="tqx-eyes" ${origin}>${layerSvg(layer)}</div></div>`;
-        return `<div class="${limb ? 'tqx-' + layer.joint : 'tqx-trunk'}${layer.joint.startsWith('arm') ? ' arm' : ''}"${limb ? ' data-j' : ''} ${origin}>${layerSvg(layer)}</div>`;
-      }).join('');
-      // A quick turn on the spot, like a paper figure.
-      if (from && !calm) this.aux.animate([{ transform: 'scaleX(.72)' }, { transform: 'none' }], { duration: 150, easing: 'ease-out' });
-    } else if ((act === 'celebrate') !== (this.act === 'celebrate')) {
-      const face = layers.findIndex(layer => layer.part === 'head' && layer.pivot && layer.face);
-      if (face >= 0) all.children[face]!.innerHTML = layerSvg(layers[face]!);
-    }
-    this.act = act;
-    this.figure.style.setProperty('--tqx-in', before ? BLEND + 'ms' : '0s');
-    this.sprite.className = 'tqc-sprite chibi';
-    this.figure.className = `tqx v-${view} act-${act}`;
-    this.flip.className = 'tqc-flip' + (facing === 'left' ? ' flip' : '');
-    this.aux.className = 'tqc-aux';
-    if (at != null) for (const a of this.figure.getAnimations({ subtree: true })) a.currentTime = at;
-    if (before) {
-      const after = pose();
-      parts().forEach((el, i) => { if (before[i] !== after[i]) el.animate([{ transform: before[i] }, { transform: after[i] }], { duration: BLEND, easing: 'ease-out' }); });
-    }
   }
 
   /** "나" over my own character, so I always find myself among several travellers. */

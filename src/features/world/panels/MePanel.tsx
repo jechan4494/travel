@@ -48,7 +48,7 @@ export function MePanel() {
   return <>
     <View ref={anchor('sheet:character')} collapsable={false}><Card>
       <Preview look={p.look ?? blank} name={p.nickname ?? '나'} size={1.1} />
-      <Btn tone="pink" icon="shirt" label="캐릭터 꾸미기" onPress={() => router.push('/character')} />
+      <Btn tone="pink" icon="shirt" label="캐릭터 바꾸기" onPress={() => router.push('/character')} />
       <P soft>내 캐릭터는 모든 여행과 친구들의 지도에서 똑같이 보여요.</P>
     </Card></View>
 

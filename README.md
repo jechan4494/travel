@@ -12,7 +12,7 @@
 | `WorldMap.web.tsx` | 웹(Safari): MapLibre GL JS + OpenFreeMap(OSM) 벡터 타일, 파스텔 스타일(`style.ts`), 캐릭터는 CSS 스프라이트 마커 |
 | `WorldMap.native.tsx` | iOS·Android: react-native-maps. iOS는 Apple 지도(키 불필요, Expo Go 가능), Android는 Google Maps 키 필요 |
 | `stage.ts`, `motion.ts` | 캐릭터 위치를 프레임마다 보간. 목적지 연출 이동(걷기·달리기→도착→기쁨)과 실시간 GPS 추적을 분리 |
-| `characters.ts` | 직접 그린 2D 캐릭터 SVG 스프라이트(대기·걷기·달리기·도착·기쁨, 색과 모자 꾸미기) |
+| `characters.ts` | 사람마다 고른 캐릭터(여행 캐릭터 20종 × 남녀, 기본 캐릭터 A·B). 자세한 내용은 `docs/characters.md` |
 | `live.ts` | 동의한 경우에만 Supabase Realtime 비공개 채널로 위치 공유. 위치는 DB에 저장하지 않음 |
 | `panels/` | 홈 트래커, 검색 결과, 장소, 퀘스트 목록·편집, 기록, 추억(타임라인·앨범·장소·다시보기), 우리(레벨·도전 과제·스탬프·파티), 도감 |
 | `ui.tsx`, `theme/tokens.ts`, `components/Icon.tsx` | 디자인 토큰(코랄 #FF766D·민트 #58BCA9·크림 #FFF9F1)과 공용 컴포넌트, RNGH+Reanimated 하단 시트, SVG 아이콘 세트 |

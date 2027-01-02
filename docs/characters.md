@@ -1,17 +1,8 @@
-# 꾸미기 캐릭터
-
-옷과 머리를 직접 고르는 캐릭터다. 이미지 파일 없이 `src/features/character/svg.ts`가 부위별로 그린다. 외부 그림이나 모델은 쓰지 않는다. 윤곽선 없는 단순한 면과 2.6등신 비율은 DiceBear(https://github.com/dicebear/dicebear)의 Personas, Toon Head 같은 공개 아바타 세트의 방향을 참고했다.
-
-- 면마다 그림자 한 단계만 쓴다. 그라데이션, 필터, 마스크는 쓰지 않는다.
-- 색의 `value`는 앱이 정한다. DB는 id만 검사하므로 색조를 바꿀 때 마이그레이션이 필요 없다.
-- 방향: `front`, `side`(오른쪽. 왼쪽은 반전), `back`
-- `characterLayers()`는 팔, 다리, 몸, 머리, 눈을 관절 위치와 함께 따로 돌려준다. `characterSvg()`는 정지 그림 한 장이다.
-
-## 여행 캐릭터 20종 × 남녀 (에셋 팩)
+# 여행 캐릭터 20종 × 남녀 (에셋 팩)
 
 처음 고르는 기본 캐릭터다. 그림은 사용자가 준 `Travel_RPG_40_Character_Asset_Pack` v2.0에서 왔다.
 
-- 저장: 계정의 캐릭터(`user_characters.look`)에 `base: 'travel'`, `characterId`, `appearanceGender`(`male`/`female`)를 따로 둔다. 프로필의 성별, 레벨, XP, 업적과는 관계없다. 꾸며 둔 옷도 같은 값 안에 남아 있어 다른 그림체로 돌아가면 그대로다. 외형이 없으면 팩의 `defaultGender`를 쓴다.
+- 저장: 계정의 캐릭터(`user_characters.look`)에 `base: 'travel'`, `characterId`, `appearanceGender`(`male`/`female`)를 따로 둔다. 프로필의 성별, 레벨, XP, 업적과는 관계없다. 외형이 없으면 팩의 `defaultGender`를 쓴다.
 - 파일: `assets/characters/travel/<id>-<gender>.webp`(자세 아틀라스 960×768, 행 정면/오른쪽/뒤/왼쪽, 열 idle/walk_a/walk_b/jump/cheer)와 `-portrait.webp`. 원본 팩은 저장소에 넣지 않는다.
 - 팩의 모션 스트립 640개는 자세 20개를 정해진 순서로 놓고 몇 픽셀 올린 것과 픽셀까지 같다. 그래서 스트립(54MB) 대신 아틀라스 한 장을 쓰고 `travel/motions.ts`의 표로 재생한다. 색은 255단계 중 최대 4만큼 다르고 투명도는 같다.
 - 다시 가져오기: `python scripts/characters/import_pack.py <압축을 푼 폴더>`. 640개를 모두 비교하고 `travel/assets.ts`를 새로 쓴다.
@@ -19,24 +10,15 @@
 
 시험: `RUN=lab|pair|old node tests/e2e/flow/travel.mjs` (`lab`은 40종 × 4방향 × 4모션을 모두 재생해 비교)
 
+## 저장과 DB
+
+- DB는 `public.character_items`에 있는 값만 저장한다. 앱은 DB에 있는 항목만 고를 수 있게 보여 준다(`useCharacterItems`).
+- 예전의 직접 꾸미기 캐릭터(`base: 'chibi'`)는 앱에서 없앴다. 그렇게 저장한 사람은 다시 고를 때까지 루카로 보인다. DB의 부위 항목은 예전 값이 계속 유효하도록 남겨 둔다.
+
 ## 움직임
 
-- 걸음은 `move.ts`의 `stride()` 한 곳에서 정한다. 웹 지도는 이것을 CSS 키프레임으로(`map-puppets.ts`), 그 밖의 화면은 `Animated`로(`ChibiView.tsx`) 바꿔 쓴다. 다리 그림은 다시 그리지 않고 돌리기만 한다.
-- 동작이 바뀌면 지금 자세에서 이어서 바뀐다(0.2초 안팎).
 - 실제 위치를 따라갈 때는 `motion.ts`의 `glide()`가 속도를 이어 간다. 이동 여부는 한 프레임의 이동 거리가 아니라 속도로 판단한다.
 - 재는 법: `tests/e2e/flow/walk.mjs`(배포용 빌드). `still`은 걷는 동안 멈춰 있던 프레임의 비율, `uneven`은 프레임 사이 속도 차이다.
-
-## 종류
-
-- 종류(`kind`)는 사람과 동물 11종. 동물은 피부와 머리 대신 털 색(`fur`)을 쓰고, 옷과 소품은 똑같이 입는다.
-
-## 부위 추가하기
-
-1. `catalog.ts`의 해당 칸 맨 뒤에 추가하고 `svg.ts`에 그림을 넣는다.
-2. 새 마이그레이션으로 `public.character_items`에 같은 행을 넣는다. `tests/social.test.mjs`가 둘을 비교한다.
-3. 앱은 DB에 있는 항목만 고를 수 있게 보여 준다(`useCharacterItems`). 그래서 앱이 DB보다 먼저 배포돼도 저장이 실패하지 않는다.
-
-시험: `RUN=new|old node tests/e2e/flow/character.mjs`
 
 # 커플 캐릭터 스프라이트
 

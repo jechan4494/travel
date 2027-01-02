@@ -8,11 +8,11 @@ const day = n => new Date(Date.now() + 9 * 3600e3 + n * 864e5).toISOString().sli
 const a = await t.phone('A', { permissions: ['geolocation'] }); await a.context.setGeolocation(geo(from));
 try {
   await t.signup(a, `wk.${Date.now().toString(36)}@example.test`, '찬이', '남성');
-  await api(a, '/me', 'PUT', { look: { base: 'chibi', hair: 'bob', top: 'hoodie', topColor: 'sky', bag: 'backpack' } });
+  await api(a, '/me', 'PUT', { look: { base: 'travel', characterId: 'luka', appearanceGender: 'male' } });
   await api(a, '/trips', 'POST', { name: '걷기', country: '일본', city: '오사카', start_date: day(0), end_date: day(1), timezone: 'Asia/Tokyo', relation: 'solo' });
   await a.page.evaluate(() => { const me = Object.keys(localStorage).filter(k => k.endsWith('-auth-token')).map(k => JSON.parse(localStorage.getItem(k))?.user?.id).find(Boolean), k = 'tripquest:offline:tutorial-' + me, v = JSON.parse(localStorage.getItem(k) ?? '{"runs":{}}');
     for (const id of ['basics', 'arriving']) v.runs[id] = { trip: '', status: 'done', step: 'end', page: 0, reached: 'end' }; localStorage.setItem(k, JSON.stringify(v)); });
-  await a.page.goto(t.BASE + '/'); await a.page.waitForSelector('.tqc-sprite.chibi svg', { timeout: 40000 }); await t.sleep(2500);
+  await a.page.goto(t.BASE + '/'); await a.page.waitForSelector('.tqc-sprite.travel', { timeout: 40000 }); await t.sleep(2500);
   for (const l of ['나중에', '나중에 정하기', '지도 둘러보기']) if (await t.find(a, l, { timeout: 400 })) await tap(a, l, { after: 400 });
   await tap(a, '현재 위치 켜기 (실제 여행 모드)', { after: 3500 });
   // A hand on the map stops the camera following, so what moves on the screen is the character.
@@ -25,11 +25,11 @@ try {
   const busy = await metric('TaskDuration'), began = Date.now();
   const seen = a.page.evaluate(ms => new Promise(done => {
     // Only notes what is there: asking for a computed style would make the browser work for the measurement.
-    const out = [], el = document.querySelector('.tqc'), start = performance.now(), body = el.querySelector('.tqx') ?? el.querySelector('.tqc-sprite');
+    const out = [], el = document.querySelector('.tqc'), start = performance.now(), body = el.querySelector('.tqc-sprite');
     (function frame() {
       const now = performance.now();
-      out.push([now, el.style.transform, body.className]);
-      if (now - start < ms) requestAnimationFrame(frame); else done(out.map(([at, move, act]) => { const m = [...move.matchAll(/translate\((-?[\d.]+)px, ?(-?[\d.]+)px\)/g)].at(-1) ?? [0, 0, 0]; return [at, +m[1], +m[2], /act-(walk|run)/.test(act)]; }));
+      out.push([now, el.style.transform, body.style.animationName]);
+      if (now - start < ms) requestAnimationFrame(frame); else done(out.map(([at, move, act]) => { const m = [...move.matchAll(/translate\((-?[\d.]+)px, ?(-?[\d.]+)px\)/g)].at(-1) ?? [0, 0, 0]; return [at, +m[1], +m[2], /tqt-walk/.test(act)]; }));
     })();
   }), 15000);
   for (let i = 0; i < 5; i++) { await move(); await t.sleep(3000); }
