@@ -51,10 +51,18 @@ test('연출 이동은 걷기 → 도착 → 기쁨 → 대기 순서로 끝난�
 });
 
 test('실시간 GPS는 순간이동 없이 부드럽게 따라가고, 먼 점프는 즉시 반영한다', () => {
-  const step = glide([0, 0], [0.001, 0], 100);
-  assert.ok(step[0] > 0 && step[0] < 0.001);
-  assert.deepEqual(glide([0, 0], [0.001, 0], 0), [0, 0]);
-  assert.deepEqual(glide([0, 0], [1, 1], 16), [1, 1]);
+  const { point } = glide([0, 0], [0.001, 0], 100);
+  assert.ok(point[0] > 0 && point[0] < 0.001);
+  assert.deepEqual(glide([0, 0], [0.001, 0], 0).point, [0, 0]);
+  assert.deepEqual(glide([0, 0], [1, 1], 16).point, [1, 1]);
+  // The same walk on any screen: 60 Hz and 120 Hz end up in the same place.
+  const walk = ms => { let at = { point: [0, 0], velocity: [0, 0] }; for (let t = 0; t < 960; t += ms) at = glide(at.point, [0.001, 0], ms, 900, at.velocity); return at.point[0]; };
+  assert.ok(Math.abs(walk(16) - walk(8)) < 1e-9);
+  // A new fix on the way does not make the character start again from standing.
+  let at = { point: [0, 0], velocity: [0, 0] };
+  for (let i = 0; i < 30; i++) at = glide(at.point, [0.0001, 0], 16, 900, at.velocity);
+  const before = at.velocity[0], after = glide(at.point, [0.0002, 0], 16, 900, at.velocity).velocity[0];
+  assert.ok(after > before * 0.9, '속도가 이어진다');
 });
 
 test('두 캐릭터는 진행 방향의 양옆으로 나란히 선다', () => {

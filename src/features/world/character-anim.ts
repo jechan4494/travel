@@ -71,8 +71,13 @@ export function clip(who: Who, action: Action, facing: Facing): Clip {
  * Screen facing from a compass heading and the map's rotation. Moving up the screen
  * shows the back, down shows the front.
  */
-export function facingFor(heading: number, mapBearing = 0): Facing {
+export function facingFor(heading: number, mapBearing = 0, was?: Facing): Facing {
   const h = (((heading - mapBearing) % 360) + 360) % 360;
+  // On a diagonal street the heading wavers around the border of two pictures: keep the one shown until it is clearly the other.
+  if (was) {
+    const middle = { back: 0, right: 90, front: 180, left: 270 }[was], off = Math.abs(((h - middle + 540) % 360) - 180);
+    if (off < 57) return was;
+  }
   if (h >= 315 || h < 45) return 'back';
   if (h < 135) return 'right';
   if (h < 225) return 'front';

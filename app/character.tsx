@@ -1,16 +1,16 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@/components/Text';
-import { Paper } from '@/components/Paper';
-import { Screen } from '@/components/Screen';
+import { Icon } from '@/components/Icon';
 import { useUser } from '@/features/auth/user';
 import { Builder } from '@/features/character/Builder';
 import { savable, type Look } from '@/features/character/look';
 import { saveProfile, socialProblem, useCharacterItems, useProfile } from '@/features/social/api';
-import { notify } from '@/lib/dialog';
-import { color, radius, type } from '@/theme/tokens';
+import { confirmAction, notify } from '@/lib/dialog';
+import { color, radius, spacing, type } from '@/theme/tokens';
 
 /** 마이페이지 › 캐릭터 꾸미기. The saved look shows the same on every trip and every friend's map. */
 export default function Character() {
@@ -35,17 +35,27 @@ export default function Character() {
     } catch (error) { notify('저장하지 못했어요', socialProblem(error)); }
     finally { setBusy(false); }
   }
+  function close() {
+    const leave = () => { if (router.canGoBack()) router.back(); else router.replace('/'); };
+    if (look && user) confirmAction('저장하지 않고 나갈까요?', '바꾼 모습은 저장되지 않아요.', leave, '나가기'); else leave();
+  }
+  const off = busy || !look || !user;
   return (
-    <Screen modal title="캐릭터 꾸미기">
-<Paper>
-      {!user && <Text style={{ color: color.muted, ...type.body }}>둘러보기만 할 수 있어요. 로그인하면 저장돼요.</Text>}
+    <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }}>
+      <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.sm }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={close} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="close" color={color.text} /></Pressable>
+        <Text accessibilityRole="header" style={{ flex: 1, textAlign: 'center', color: color.text, ...type.title }}>캐릭터 꾸미기</Text>
+        <View style={{ width: 48 }} />
+      </View>
       <Builder look={current} onChange={setLook} name={profile.data?.nickname ?? '나'} cheer={cheer} known={known} />
-      <Pressable accessibilityRole="button" disabled={busy || !look || !user} onPress={() => void save()}
-        style={{ height: 54, borderRadius: radius.md, backgroundColor: color.primary, borderBottomWidth: 3, borderBottomColor: color.primaryInk, alignItems: 'center', justifyContent: 'center',
-          opacity: busy || !look || !user ? 0.45 : 1 }}>
-        <Text style={{ color: color.onPrimary, ...type.heading }}>{busy ? '저장 중…' : '저장'}</Text>
-      </Pressable>
-</Paper>
-    </Screen>
+      <View style={{ width: '100%', maxWidth: 600, alignSelf: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.xs, borderTopWidth: 1, borderColor: color.line }}>
+        {!user && <Text style={{ color: color.muted, textAlign: 'center', ...type.caption }}>둘러보기만 할 수 있어요. 로그인하면 저장돼요.</Text>}
+        <Pressable accessibilityRole="button" accessibilityState={{ disabled: off }} disabled={off} onPress={() => void save()}
+          style={{ height: 52, borderRadius: radius.md, backgroundColor: off && !busy ? color.sunken : color.primary, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: off && !busy ? color.muted : color.onPrimary, ...type.heading }}>{busy ? '저장 중…' : '저장'}</Text>
+        </Pressable>
+      </View>
+    </SafeAreaView>
   );
 }

@@ -107,7 +107,9 @@ export default function Onboarding() {
             backgroundColor: i <= step ? color.primary : color.line }} />)}
         </View>
       </View>
-      <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg, paddingBottom: 140, maxWidth: 560, width: '100%',
+      {step === 2 ? <View style={{ flex: 1, paddingTop: spacing.md, paddingBottom: insets.bottom + 52 + spacing.lg + spacing.md }}>
+        <Builder look={chosenLook} onChange={setLook} name={name || '나'} known={known} /></View>
+      : <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg, paddingBottom: 140, maxWidth: 560, width: '100%',
         alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
         {step === 0 && <>
           <Text style={{ color: color.muted, ...type.body }}>지도에서 친구들이 보게 될 이름이에요. 나중에 마이페이지에서 바꿀 수 있어요.</Text>
@@ -135,7 +137,6 @@ export default function Onboarding() {
             {styles.map(s => <Choice key={s.id} label={s.label} hint={s.hint} on={chosenStyle === s.id} onPress={() => setStyle(s.id)} />)}
           </View>
         </>}
-        {step === 2 && <Builder look={chosenLook} onChange={setLook} name={name || '나'} known={known} />}
         {step === 3 && (traveler?.home ? <>
           <Text style={{ color: color.text, ...type.title }}>{`${traveler.home.country} ${traveler.home.name}에서 출발해요`}</Text>
           <Text style={{ color: color.muted, ...type.body }}>나에게만 보여요. 여기에서 먼 곳으로 떠날수록 거리 보상이 커져요.</Text>
@@ -165,7 +166,7 @@ export default function Onboarding() {
           <AddFriend />
           </View></Fold>
         </>}
-      </ScrollView>
+      </ScrollView>}
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: spacing.lg, paddingBottom: insets.bottom + spacing.md,
         backgroundColor: color.bg, borderTopWidth: 1, borderTopColor: color.line, flexDirection: 'row', gap: spacing.sm }}>
         {step === 4 && !invited && <Pressable accessibilityRole="button" onPress={() => void finish()} disabled={busy}

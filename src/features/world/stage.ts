@@ -19,6 +19,8 @@ export type Actor = {
   override?: { action: Action; until: number };
   speech?: { text: string; until: number };
   float?: { text: string; until: number };
+  /** How a live character is moving now (degrees per ms), and the fix it is walking to. */
+  velocity?: LngLat; aimed?: LngLat; aimedAt?: number; pace?: number;
 };
 export type Frame = {
   actors: Actor[]; route: LngLat[] | null; done: LngLat[] | null; leader: LngLat | null;
@@ -247,7 +249,7 @@ export class Stage {
     let changed = false;
     for (const a of this.actors.values()) {
       if (a.me || a.stale || a.mode === 'gps' || a.mode === 'follow' || this.travellers.includes(a.id)) continue;
-      Object.assign(a, { mode: 'follow', target: undefined });
+      Object.assign(a, { mode: 'follow', target: undefined, velocity: undefined, aimed: undefined });
       changed = true;
     }
     if (changed) this.start();
@@ -263,7 +265,7 @@ export class Stage {
   lost(id: string) {
     const a = this.actors.get(id);
     if (!a || a.me || (a.stale && a.mode === 'still')) return;
-    Object.assign(a, { mode: 'still', target: undefined, action: 'idle', stale: true });
+    Object.assign(a, { mode: 'still', target: undefined, velocity: undefined, aimed: undefined, action: 'idle', stale: true });
     this.emit();
   }
 
@@ -278,7 +280,7 @@ export class Stage {
   /** Stop following GPS for an actor; they stay where they are. */
   release(id: string) {
     const a = this.actors.get(id);
-    if (a && a.mode === 'gps') Object.assign(a, { mode: 'still', target: undefined, action: 'idle' });
+    if (a && a.mode === 'gps') Object.assign(a, { mode: 'still', target: undefined, velocity: undefined, aimed: undefined, action: 'idle' });
     this.emit();
   }
 
@@ -348,7 +350,7 @@ export class Stage {
         // Trail by a moment, but at most PARTNER_GAP metres per place in the line.
         const distance = Math.max(s.travelled, lead.travelled - PARTNER_GAP * i);
         const spot = i === 0 ? lead : { ...s, ...along(journey.path, journey.cumulative, distance) };
-        a.point = spot.point;
+        a.point = spot.point; a.velocity = undefined;
         if (s.progress < 1 && s.progress > 0) a.heading = spot.heading;
         a.action = toAction[s.pose];
         finished &&= s.done;
@@ -371,15 +373,22 @@ export class Stage {
           me.point[1] + Math.cos(back) * FOLLOW_GAP / 111320];
       }
       if ((a.mode === 'gps' || a.mode === 'follow') && a.target) {
-        const next = glide(a.point, a.target, dt, a.mode === 'follow' ? 750 : 600);
-        const step = metres(a.point, next);
-        if (step > 0.05) {
-          a.heading = bearing(a.point, a.target);
-          a.point = next;
-          a.action = metres(a.point, a.target) > 60 ? 'run' : 'walk';
+        // Fixes that come slowly are walked slowly, so the character is still on its way when the next one arrives.
+        if (!a.aimed || a.mode === 'gps' && metres(a.aimed, a.target) > 0.5) {
+          a.pace = Math.min(2000, Math.max(500, a.aimed && a.aimedAt ? (t - a.aimedAt) * 0.6 : 600));
+          a.aimed = a.target; a.aimedAt = t;
+        }
+        const next = glide(a.point, a.target, dt, a.mode === 'follow' ? 750 : a.pace, a.velocity);
+        const left = metres(a.point, a.target), pace = dt > 0 ? metres(a.point, next.point) / dt * 1000 : 0;
+        // Judged by speed, never by the length of one step: on a fast screen every step is tiny.
+        if (left > 0.4 || (pace > 0.3 && left > 0.1)) {
+          if (pace > 0.2) a.heading = bearing(a.point, next.point);
+          a.point = next.point; a.velocity = next.velocity;
+          a.action = left > 60 ? 'run' : 'walk';
           if (a.me) this.leadHeading = a.heading;
           active = true;
         } else if (a.action === 'walk' || a.action === 'run') {
+          a.velocity = undefined;
           a.action = 'idle';
           a.heading = 180;
         }

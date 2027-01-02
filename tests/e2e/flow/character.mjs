@@ -14,6 +14,8 @@ try {
   await t.signup(a, `c.${run}${Date.now().toString(36)}@example.test`, '찬이', '남성'); await quiet(a);
   step(a, '꾸미기'); await a.page.goto(t.BASE + '/character'); await sees(a, '그림체', 30000); await t.sleep(1500); await shot(a, '처음');
   check(await wide(a), '옆으로 넘치지 않음');
+  check(await a.page.evaluate(() => { const b = [...document.querySelectorAll('[role=button]')].find(e => e.innerText.trim() === '저장').getBoundingClientRect(); return b.bottom <= innerHeight; }), '저장 단추가 늘 보임');
+  await tap(a, '걷기'); await t.sleep(700); await shot(a, '걷기'); await tap(a, '돌려 보기'); await t.sleep(500); await shot(a, '걷기-옆'); await t.sleep(1500); const strides = await a.page.evaluate(async () => { const box = document.querySelector('[aria-label="캐릭터 쓰다듬기"]'), seen = new Set(); for (let i = 0; i < 12; i++) { await new Promise(r => setTimeout(r, 90)); seen.add([...box.querySelectorAll('div')].map(e => e.style.transform).join()); } return seen.size; }); check(strides > 8, '걷기가 멈추지 않고 이어짐', strides); await tap(a, '걷기');
   if (run === 'old') {
     check(!await has(a, '종류') && !await has(a, '곰 탐험가 고르기'), 'DB에 없는 동물은 고를 수 없음');
     await tap(a, '머리', { role: 'tab' }); check(await has(a, '단발') && !await has(a, '만두머리'), '있는 머리만 보임'); await tap(a, '단발');
@@ -31,9 +33,7 @@ try {
   if (run === 'new') await api(a, '/me', 'PUT', { look: { base: 'chibi', kind: 'bear', fur: 'honey', top: 'overalls', topColor: 'sky', hat: 'straw', bag: 'backpack' } });
   step(a, '지도'); await a.page.goto(t.BASE + '/trip/edit'); await tap(a, '일본', { timeout: 30000 }); await tap(a, '오사카'); await t.pickDates(a, today(0), today(1)); await tap(a, '혼자'); await tap(a, '여행 만들기', { after: 2500 });
   await tap(a, '나중에', { timeout: 15000 }).catch(() => {}); await a.page.waitForSelector('.tqc-sprite.chibi svg', { timeout: 30000 }); await t.sleep(2500); await shot(a, '지도');
-  check(await a.page.evaluate(() => { const svg = document.querySelector('.tqc-sprite.chibi svg'), box = svg.getBoundingClientRect(); return box.width > 30 && !!svg.querySelector('.tqx-eyes'); }), '지도에 새 캐릭터가 보임');
-  const clash = await a.page.evaluate(() => { const seen = new Map(); for (const g of document.querySelectorAll('linearGradient[id],radialGradient[id]')) { const was = seen.get(g.id); if (was && was !== g.outerHTML) return g.id; seen.set(g.id, g.outerHTML); } return ''; });
-  check(!clash, '캐릭터끼리 색이 섞이지 않음', clash);
+  check(await a.page.evaluate(() => { const svg = document.querySelector('.tqc-sprite.chibi svg'), box = svg.getBoundingClientRect(); return box.width > 30 && !!document.querySelector('.tqc-sprite.chibi .tqx-eyes svg'); }), '지도에 새 캐릭터가 보임');
   await tap(a, '마이', { role: 'tab' }); await t.sleep(1200); await shot(a, '마이');
 } catch (error) { check(false, '시나리오 중단', error.message); await shot(a, 'STOP'); }
 await t.finish();

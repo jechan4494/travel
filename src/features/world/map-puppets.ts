@@ -3,14 +3,33 @@
 // itself never re-renders for animation. Only changed properties touch the DOM.
 import { Asset } from 'expo-asset';
 import { Marker, type Map as MapLibre } from 'maplibre-gl';
-import { characterSvg, type Pose, type View } from '@/features/character/svg';
-import { clip, facingFor, rowOf, type Clip } from './character-anim';
+import { RUN_MS, WALK_MS, raised, stride, type Joint } from '@/features/character/move';
+import { characterLayers, layerSvg, type View } from '@/features/character/svg';
+import { clip, facingFor, rowOf, type Clip, type Facing } from './character-anim';
 import { extras, sheets } from './sprite-assets';
 import { BASELINE, CELL, atlas } from './sprite-frames';
+import type { Look } from '@/features/character/look';
 import type { Actor } from './stage';
 
 const url = (module: number) => Asset.fromModule(module).uri;
 const fxIcon = { hearts: extras.heart, zzz: extras.zzz, sparkles: extras.sparkle } as const;
+
+/** Walking and running as keyframes: 16 moments of a stride, joined evenly, are as good as a curve and cost no script. */
+function gait() {
+  const views: View[] = ['front', 'side'], joints: Joint[] = ['all', 'head', 'legL', 'legR', 'armL', 'armR'];
+  return views.flatMap(view => [false, true].flatMap(run => joints.map(joint => {
+    const name = `tqx-${run ? 'run' : 'walk'}-${view}-${joint}`;
+    const frames = Array.from({ length: 17 }, (_, i) => {
+      const m = stride(joint, view, i / 16, run);
+      return `${i * 6.25}%{transform:translateY(${m.y.toFixed(2)}px) rotate(${m.turn.toFixed(2)}deg) scaleY(${m.long.toFixed(3)})}`;
+    }).join('');
+    const where = view === 'side' ? '.v-side' : ':is(.v-front,.v-back)';
+    return `${where}.act-${run ? 'run' : 'walk'} .tqx-${joint}{animation:${name} ${run ? RUN_MS : WALK_MS}ms linear infinite both}@keyframes ${name}{${frames}}`;
+  }))).join('\n');
+}
+
+/** One change of movement melts into the next over this time. */
+const BLEND = 180;
 
 const CSS = `
 .tqc{position:absolute;width:${CELL}px;height:${BASELINE}px;pointer-events:none}
@@ -34,14 +53,14 @@ const CSS = `
  border-radius:8px;padding:2px 8px 2px 18px;box-shadow:0 2px 6px rgba(40,50,45,.18);letter-spacing:-.01em}
 .tqc-name:before{content:'';position:absolute;left:7px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;
  background:var(--tq-accent,#FF9955)}
-.tqc-say{position:absolute;left:50%;bottom:calc(var(--tq-s,.55) * 98px + 6px);transform:translateX(-50%);
+.tqc-say{position:absolute;left:50%;bottom:calc(var(--tq-s,.55) * 108px + 6px);transform:translateX(-50%);
  font:600 13px/1.4 Pretendard,-apple-system,system-ui,sans-serif;color:#25332E;background:#FFFFFF;padding:7px 12px;
  max-width:190px;width:max-content;text-align:center;border-radius:14px;box-shadow:0 4px 14px rgba(40,50,45,.2);
  transform-origin:50% 100%;animation:tqc-pop .26s cubic-bezier(.3,1.4,.6,1)}
-.tqc-tail{position:absolute;left:50%;bottom:calc(var(--tq-s,.55) * 98px);width:12px;height:8px;margin-left:-6px;
+.tqc-tail{position:absolute;left:50%;bottom:calc(var(--tq-s,.55) * 108px);width:12px;height:8px;margin-left:-6px;
  background:#FFFFFF;clip-path:polygon(0 0,100% 0,50% 100%)}
 @keyframes tqc-pop{from{transform:translateX(-50%) scale(.5);opacity:0}to{transform:translateX(-50%) scale(1);opacity:1}}
-.tqc-float{position:absolute;left:50%;bottom:calc(var(--tq-s,.55) * 98px);transform:translateX(-50%);
+.tqc-float{position:absolute;left:50%;bottom:calc(var(--tq-s,.55) * 108px);transform:translateX(-50%);
  font:19px Jua,-apple-system,sans-serif;color:#FF9955;-webkit-text-stroke:1px #fff;text-shadow:0 2px 0 #25332E;
  white-space:nowrap;animation:tqc-up 1.6s ease-out forwards}
 @keyframes tqc-up{0%{opacity:0;margin-bottom:0}15%{opacity:1}100%{opacity:0;margin-bottom:46px}}
@@ -62,38 +81,34 @@ const CSS = `
 @keyframes tq-twinkle{0%,100%{opacity:.15;transform:scale(.5)}50%{opacity:1;transform:scale(1.1)}}
 .tq-still *{animation:none!important}.tq-still.tq-spark img{opacity:0}
 .tqc-sprite.chibi{background:none!important;animation:none!important}
-.tqc-sprite.chibi svg{width:${CELL}px;height:${CELL}px;overflow:visible}
-.tqc-sprite.chibi .tqx-legL,.tqc-sprite.chibi .tqx-legR,.tqc-sprite.chibi .tqx-armL,.tqc-sprite.chibi .tqx-armR{transform-box:fill-box;transform-origin:50% 8%}
-.tqc-sprite.chibi .tqx-body{transform-box:fill-box;transform-origin:50% 100%}
-.chibi.act-walk{--tqx-t:.56s}.chibi.act-run{--tqx-t:.36s}
-.chibi.act-walk .tqx-legL,.chibi.act-run .tqx-legL{animation:tqx-step var(--tqx-t) ease-in-out infinite}
-.chibi.act-walk .tqx-legR,.chibi.act-run .tqx-legR{animation:tqx-step var(--tqx-t) ease-in-out calc(var(--tqx-t) / -2) infinite}
-.chibi.act-walk .tqx-body,.chibi.act-run .tqx-body{animation:tqx-waddle var(--tqx-t) ease-in-out infinite}
-.chibi.act-walk .tqx-armL,.chibi.act-walk .tqx-armR,.chibi.act-run .tqx-armL,.chibi.act-run .tqx-armR{animation:tqx-swing var(--tqx-t) ease-in-out infinite}
-.tqc-sprite.chibi.act-jump .tqx-armL,.tqc-sprite.chibi.act-celebrate .tqx-armL{transform-origin:85% 85%}
-.tqc-sprite.chibi.act-jump .tqx-armR,.tqc-sprite.chibi.act-celebrate .tqx-armR{transform-origin:15% 85%}
-.chibi.act-celebrate .tqx-armL{animation:tqx-wave .34s ease-in-out infinite alternate-reverse}
-.chibi.act-walk .tqx-head,.chibi.act-run .tqx-head{animation:tqx-nod .26s ease-in-out infinite alternate}
-.chibi.act-idle .tqx-body{animation:tqx-breathe 2.4s ease-in-out infinite}
-.tqc-sprite.chibi .tqx-eyes{transform-box:fill-box;transform-origin:50% 55%;animation:tqx-blink 4.6s infinite}
-.tqc-sprite.chibi .tqx-head{transform-box:fill-box;transform-origin:50% 90%}
-.chibi.act-idle .tqx-head{animation:tqx-tilt 6s ease-in-out infinite}
-.chibi.act-celebrate .tqx-armR{animation:tqx-wave .34s ease-in-out infinite alternate}
-@keyframes tqx-blink{0%,93%,100%{transform:scaleY(1)}95.5%{transform:scaleY(.1)}}
-@keyframes tqx-tilt{0%,100%{transform:rotate(0)}30%{transform:rotate(-3deg)}60%{transform:rotate(2deg)}}
-@keyframes tqx-wave{from{transform:rotate(-14deg)}to{transform:rotate(18deg)}}
-.chibi.act-jump .tqx-body,.chibi.act-celebrate .tqx-body{animation:tqx-hop .5s ease-in-out infinite alternate}
-@keyframes tqx-swing{0%,100%{transform:rotate(14deg)}50%{transform:rotate(-14deg)}}
-@keyframes tqx-step{0%,50%,100%{transform:none}25%{transform:translateY(-6px) rotate(6deg)}}
-@keyframes tqx-waddle{0%,50%,100%{transform:none}25%{transform:translateY(-2px) rotate(3.5deg)}75%{transform:translateY(-2px) rotate(-3.5deg)}}
-@keyframes tqx-nod{to{transform:translateY(-2px)}}
-@keyframes tqx-breathe{50%{transform:scale(1.012,.975)}}
-@keyframes tqx-hop{0%{transform:scale(1.07,.9)}35%{transform:translateY(-4px) scale(.96,1.06)}100%{transform:translateY(-11px)}}
+.tqc-shift{position:absolute;inset:0;transition:transform .32s cubic-bezier(.3,.7,.3,1)}
+.tqc-sprite.chibi *{pointer-events:none}
+.tqx,.tqx div{position:absolute;left:0;top:0;width:${CELL}px;height:${CELL}px}
+.tqx,.tqx-all{transform-origin:${CELL / 2}px ${BASELINE}px}
+.tqx svg{display:block;width:${CELL}px;height:${CELL}px;overflow:visible}
+.tqx[class*=" "] *{animation-delay:var(--tqx-in,0s)!important}
+.v-front.act-jump .arm,.v-front.act-celebrate .arm{z-index:2}
+.act-idle .tqx-all{animation:tqx-breathe 3.2s ease-in-out infinite both}
+.act-idle .tqx-head{animation:tqx-tilt 7s ease-in-out infinite both}
+.act-jump .tqx-all{animation:tqx-hop .62s infinite both}
+.act-celebrate .tqx-all{animation:tqx-hop .72s infinite both}
+.act-jump .tqx-legL{transform:rotate(9deg)}.act-jump .tqx-legR{transform:rotate(-9deg)}
+${(['front', 'side'] as const).map(view => (['armL', 'armR'] as const).map(arm => {
+    const turn = raised(arm, view), v = view === 'side' ? '.v-side' : ':is(.v-front,.v-back)';
+    return `${v}:is(.act-jump,.act-celebrate) .tqx-${arm}{transform:rotate(${turn}deg)}${v}.act-celebrate .tqx-${arm}{animation:tqx-wave-${view}-${arm} .72s ease-in-out infinite both}
+@keyframes tqx-wave-${view}-${arm}{0%,100%{transform:rotate(${turn}deg)}50%{transform:rotate(${turn * 0.84}deg)}}`;
+  }).join('\n')).join('\n')}
+${gait()}
+.tqx-eyes{animation:tqx-blink 4.8s infinite both}
+@keyframes tqx-blink{0%,95%,100%{transform:scaleY(1)}97%{transform:scaleY(.08)}}
+@keyframes tqx-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.006,.985)}}
+@keyframes tqx-tilt{0%,100%{transform:rotate(0)}30%{transform:rotate(-1.8deg)}65%{transform:rotate(1.4deg)}}
+@keyframes tqx-hop{0%,100%{transform:scale(1.03,.95);animation-timing-function:cubic-bezier(.2,.7,.4,1)}45%{transform:translateY(-11px) scale(.985,1.02);animation-timing-function:cubic-bezier(.6,0,.8,.4)}}
 .tqc-me{position:absolute;left:50%;top:-12px;transform:translateX(-50%);font:800 11px/1 Pretendard,-apple-system,system-ui,sans-serif;
  color:#fff;background:#397D67;border:2px solid #fff;border-radius:9px;padding:3px 7px;white-space:nowrap;
  box-shadow:0 2px 5px rgba(0,0,0,.2)}
 .tqc-me:after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-4px;border:4px solid transparent;border-top-color:#397D67}
-@media (prefers-reduced-motion: reduce){.chibi .tqx-legL,.chibi .tqx-legR,.chibi .tqx-armL,.chibi .tqx-armR,.chibi .tqx-head,.chibi .tqx-body,.chibi .tqx-eyes{animation:none!important}}
+@media (prefers-reduced-motion: reduce){.tqx *{animation:none!important}.tqc-shift{transition:none}}
 @media (prefers-reduced-motion: reduce){.aux-bob,.aux-bob-fast,.aux-float,.aux-breathe,.tq-glow i,.tqc-fx,.tqc-say.mark,.tq-spark img,.tq-twinkle img{animation:none!important}}
 ${[1, 2, 3, 4, 5, 6, 8].map(n => `@keyframes tqc-steps-${n}{from{background-position-x:0}to{background-position-x:-${n * CELL}px}}`).join('\n')}
 `;
@@ -107,13 +122,9 @@ export function injectPuppetCss() {
 }
 
 /** Character size: gentle with zoom so the pair stays readable but never dwarfs the city. */
-export const puppetScale = (zoom: number) => Math.max(0.42, Math.min(0.66, 0.46 + (zoom - 14) * 0.06));
-
-let pictures = 0;
+export const puppetScale = (zoom: number) => Math.max(0.46, Math.min(0.72, 0.5 + (zoom - 14) * 0.065));
 
 export class Puppet {
-  /** Starts the gradient ids in this character's picture. */
-  private picture = 'm' + (++pictures);
   readonly marker: Marker;
   private root: HTMLDivElement;
   private aux: HTMLDivElement;
@@ -125,6 +136,13 @@ export class Puppet {
   private tail: HTMLDivElement | null = null;
   private float: HTMLDivElement | null = null;
   private key = '';
+  /** The layered character: its figure, what is drawn on it, what it is doing and which way it looks. */
+  private figure: HTMLDivElement | null = null;
+  private drawn = '';
+  private act = '';
+  private facing: Facing | undefined;
+  private shift: HTMLDivElement;
+  private beside = 0;
   private label = '';
   private spoken = '';
   private popped = '';
@@ -133,8 +151,9 @@ export class Puppet {
   constructor(map: MapLibre, actor: Actor, onTap: (id: string) => void) {
     this.root = document.createElement('div');
     this.root.className = 'tqc';
-    this.root.innerHTML = '<div class="tqc-scale"><div class="tqc-shadow"></div><div class="tqc-aux"><div class="tqc-flip">' +
-      '<div class="tqc-sprite"></div></div><img class="tqc-fx" alt=""><img class="tqc-fx b" alt=""></div></div><div class="tqc-name"></div>';
+    this.root.innerHTML = '<div class="tqc-shift"><div class="tqc-scale"><div class="tqc-shadow"></div><div class="tqc-aux"><div class="tqc-flip">' +
+      '<div class="tqc-sprite"></div></div><img class="tqc-fx" alt=""><img class="tqc-fx b" alt=""></div></div><div class="tqc-name"></div></div>';
+    this.shift = this.root.querySelector('.tqc-shift')!;
     this.aux = this.root.querySelector('.tqc-aux')!;
     this.flip = this.root.querySelector('.tqc-flip')!;
     this.sprite = this.root.querySelector('.tqc-sprite')!;
@@ -149,28 +168,20 @@ export class Puppet {
     this.sprite.setAttribute('aria-label', `${actor.me ? '나' : actor.name} 캐릭터`);
     this.sprite.addEventListener('keydown', event => { if ((event as KeyboardEvent).key === 'Enter') tap(event); });
     this.sprite.addEventListener('pointerdown', event => event.stopPropagation());
-    this.marker = new Marker({ element: this.root, anchor: 'bottom', pitchAlignment: 'viewport' }).setLngLat(actor.point).addTo(map);
+    this.marker = new Marker({ element: this.root, anchor: 'bottom', pitchAlignment: 'viewport',
+      // Whole-pixel steps are what makes a slow walk look jerky.
+      subpixelPositioning: true }).setLngLat(actor.point).addTo(map);
   }
 
   update(actor: Actor, mapBearing: number) {
-    const facing = facingFor(actor.heading, mapBearing);
+    const facing = this.facing = facingFor(actor.heading, mapBearing, this.facing);
     const c: Clip = clip(actor.who, actor.action, facing);
     const look = actor.avatar.look?.base === 'chibi' ? actor.avatar.look : null;
     if (look) {
-      // Layered character: one SVG per pose; limbs and breathing are CSS animations on its groups.
-      const pose: Pose = actor.action === 'jump' ? 'jump' : actor.action === 'celebrate' || actor.action === 'love' ? 'cheer' : 'stand';
-      const act = actor.action === 'walk' || actor.action === 'run' || actor.action === 'jump' || actor.action === 'celebrate' ? actor.action : 'idle';
-      const view: View = facing === 'back' ? 'back' : facing === 'front' ? 'front' : 'side';
-      const key = 'chibi' + JSON.stringify(look) + pose + act + c.fx + facing;
+      const key = 'chibi' + JSON.stringify(look) + actor.action + c.fx + facing;
       if (key !== this.key) {
         this.key = key;
-        const s = this.sprite.style;
-        s.backgroundImage = 'none';
-        s.animation = 'none';
-        this.sprite.className = 'tqc-sprite chibi act-' + act;
-        this.sprite.innerHTML = characterSvg(look, { pose, view, classes: true, shadow: false, id: this.picture });
-        this.flip.className = 'tqc-flip' + (facing === 'left' ? ' flip' : '');
-        this.aux.className = 'tqc-aux';
+        this.wear(look, actor.action, facing);
         this.fx.forEach(img => {
           img.style.display = c.fx === 'none' ? 'none' : '';
           if (c.fx !== 'none') img.src = url(fxIcon[c.fx]);
@@ -179,6 +190,7 @@ export class Puppet {
     } else if (this.sprite.classList.contains('chibi')) {
       this.sprite.className = 'tqc-sprite';
       this.sprite.innerHTML = '';
+      this.figure = null; this.drawn = this.act = '';
       this.key = '';
     }
     this.mark(actor.me);
@@ -217,6 +229,61 @@ export class Puppet {
     this.pop(actor.float?.text ?? '');
   }
 
+  /** Stands this many pixels to the side, sliding there when someone joins or leaves. */
+  place(point: [number, number], beside: number) {
+    this.marker.setLngLat(point);
+    if (beside === this.beside) return;
+    this.beside = beside;
+    this.shift.style.transform = beside ? `translateX(${beside}px)` : '';
+  }
+
+  /**
+   * The layered character. Every limb is its own small picture turned by the browser's compositor, so a step never
+   * redraws anything; a change of movement melts from wherever the limbs are, and a turn keeps the stride going.
+   */
+  private wear(look: Look, action: Actor['action'], facing: Facing) {
+    const act = action === 'walk' || action === 'run' || action === 'jump' || action === 'celebrate' ? action : action === 'love' ? 'celebrate' : 'idle';
+    const view: View = facing === 'back' ? 'back' : facing === 'front' ? 'front' : 'side';
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const parts = () => this.figure ? [...this.figure.querySelectorAll<HTMLElement>('[data-j]')] : [];
+    const pose = () => parts().map(el => getComputedStyle(el).transform);
+    const drawn = JSON.stringify(look) + facing, turned = drawn !== this.drawn;
+    const before = this.figure && !turned && act !== this.act && !calm ? pose() : null;
+    const at = this.figure && turned && act === this.act ? this.figure.getAnimations({ subtree: true }).find(a => a.playState === 'running')?.currentTime ?? null : null;
+    if (!this.figure) {
+      this.sprite.style.backgroundImage = 'none';
+      this.sprite.innerHTML = '<div class="tqx"><div class="tqx-all" data-j></div></div>';
+      this.figure = this.sprite.firstElementChild as HTMLDivElement;
+    }
+    const all = this.figure.firstElementChild as HTMLDivElement;
+    const layers = characterLayers(look, view, { cheer: act === 'celebrate' });
+    if (turned) {
+      const from = this.drawn;
+      this.drawn = drawn;
+      all.innerHTML = layers.map(layer => {
+        const limb = layer.joint !== 'body', origin = `style="transform-origin:${layer.pivot[0]}px ${layer.pivot[1]}px"`;
+        if (layer.part === 'eyes') return `<div class="tqx-head" data-j style="transform-origin:${layer.neck[0]}px ${layer.neck[1]}px"><div class="tqx-eyes" ${origin}>${layerSvg(layer)}</div></div>`;
+        return `<div class="${limb ? 'tqx-' + layer.joint : 'tqx-trunk'}${layer.joint.startsWith('arm') ? ' arm' : ''}"${limb ? ' data-j' : ''} ${origin}>${layerSvg(layer)}</div>`;
+      }).join('');
+      // A quick turn on the spot, like a paper figure.
+      if (from && !calm) this.aux.animate([{ transform: 'scaleX(.72)' }, { transform: 'none' }], { duration: 150, easing: 'ease-out' });
+    } else if ((act === 'celebrate') !== (this.act === 'celebrate')) {
+      const face = layers.findIndex(layer => layer.part === 'head' && layer.pivot && layer.face);
+      if (face >= 0) all.children[face]!.innerHTML = layerSvg(layers[face]!);
+    }
+    this.act = act;
+    this.figure.style.setProperty('--tqx-in', before ? BLEND + 'ms' : '0s');
+    this.sprite.className = 'tqc-sprite chibi';
+    this.figure.className = `tqx v-${view} act-${act}`;
+    this.flip.className = 'tqc-flip' + (facing === 'left' ? ' flip' : '');
+    this.aux.className = 'tqc-aux';
+    if (at != null) for (const a of this.figure.getAnimations({ subtree: true })) a.currentTime = at;
+    if (before) {
+      const after = pose();
+      parts().forEach((el, i) => { if (before[i] !== after[i]) el.animate([{ transform: before[i] }, { transform: after[i] }], { duration: BLEND, easing: 'ease-out' }); });
+    }
+  }
+
   /** "나" over my own character, so I always find myself among several travellers. */
   private mark(me: boolean) {
     if (me === !!this.meTag) return;
@@ -239,7 +306,7 @@ export class Puppet {
     this.say.textContent = text;
     this.tail = document.createElement('div');
     this.tail.className = 'tqc-tail';
-    this.root.append(this.say, this.tail);
+    this.shift.append(this.say, this.tail);
   }
 
   private pop(text: string) {
@@ -251,7 +318,7 @@ export class Puppet {
     this.float = document.createElement('div');
     this.float.className = 'tqc-float';
     this.float.textContent = text;
-    this.root.append(this.float);
+    this.shift.append(this.float);
   }
 
   remove() { this.marker.remove(); }
