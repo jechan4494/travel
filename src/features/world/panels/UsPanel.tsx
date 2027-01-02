@@ -16,6 +16,7 @@ import { useGame } from '../game';
 import { categories } from '../places';
 import { Btn, Fold, Meter, P, Pill, Row, Section } from '../ui';
 import { InviteCard, JoinRequests, LocationCard, Members, NicknameCard, PrepList, TripHeader, TripManage, WhereCard } from './PartyPanel';
+import { wishesOf } from './WishPanel';
 
 /** 여행 일정 tab: the trip, who is in it, location, invites, plans and the shared level and challenges. */
 export function UsPanel(props: Parameters<typeof LocationCard>[0]) {
@@ -34,7 +35,7 @@ export function UsPanel(props: Parameters<typeof LocationCard>[0]) {
   const byCategory = (Object.keys(categories) as Category[]).map(c => ({ c,
     saved: data.places.filter(p => p.category === c).length, visited: visited.filter(s => s.place.category === c).length }))
     .filter(x => x.saved > 0);
-  const wishes = data.places.filter(p => (p.status ?? 'wish') === 'wish' || p.favorite).length;
+  const wishes = wishesOf(data.places).length;
 
   return <>
     <TripHeader />

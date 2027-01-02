@@ -64,10 +64,11 @@ export function changes(seen: Seen | null, data: Snapshot, { me, phase, today, n
   for (const p of data.places) {
     const isNew = !seen.places.includes(p.id), wished = p.favorite && !seen.wishes.includes(p.id);
     // Who marked an older place is only known from what mates just did.
-    if (!isMate(p.created_by) || !(isNew || wished && byMates.some(a => ['place', 'place_plan', 'spot'].includes(a.action)))) continue;
+    const by = isNew ? p.created_by : p.updated_by ?? p.created_by;
+    if (!isMate(by) || !(isNew || wished && byMates.some(a => ['place', 'place_plan', 'spot'].includes(a.action)))) continue;
     told.add('spot').add('place_plan');
-    out.push({ key: (isNew ? 'place:' : 'wish:') + p.id, kind: 'discover', at: when('spot'), scope: 'mate', who: [p.created_by], ...spot(p.id),
-      title: p.category === 'stay' ? `${name(p.created_by)}님이 묵을곳을 골랐어요` : p.favorite ? `${name(p.created_by)}님이 가고 싶은 곳을 찾았어요` : `${name(p.created_by)}님이 새로운 장소를 발견했어요`,
+    out.push({ key: (isNew ? 'place:' : 'wish:') + p.id, kind: 'discover', at: when('spot'), scope: 'mate', who: [by], ...spot(p.id),
+      title: p.category === 'stay' ? `${name(by)}님이 묵을곳을 골랐어요` : p.favorite ? `${name(by)}님이 가고 싶은 곳을 골랐어요` : `${name(by)}님이 새로운 장소를 발견했어요`,
       body: label(p.id), target: { type: 'place', id: p.id } });
   }
 
