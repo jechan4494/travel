@@ -11,7 +11,7 @@ import { stopBackground } from '@/features/world/background';
 import { KakaoLink } from './Kakao';
 import { authProblem } from './messages';
 
-/** Signed in: how to leave. Signed out: the way to the two doors. */
+/** Signed in: how to leave. Signed out: the way to the door. */
 export function Account() {
   const c = useColors();
   const user = useUser();
@@ -31,10 +31,7 @@ export function Account() {
     finally { setBusy(false); }
   }
   if (!cloud) return <Text style={{ color: c.muted }}>Supabase 연결 설정이 필요합니다. 프로젝트 URL과 공개 키를 확인하세요.</Text>;
-  if (!user) return <View style={{ gap: 10 }}>
-    <Action title="로그인" onPress={() => router.push('/login')} />
-    <Action title="회원가입" secondary onPress={() => router.push('/account/signup')} />
-  </View>;
+  if (!user) return <Action title="로그인하고 시작하기" onPress={() => router.push('/login')} />;
   return <View style={{ gap: 14 }}>
     <Text style={{ fontWeight: '800', fontSize: 20, color: c.ink }}>여행 계정</Text>
     <Text style={{ color: c.muted }}>{Platform.OS === 'web'

@@ -38,7 +38,7 @@ function AskMail({ start = '' }: { start?: string }) {
     <EntryField label="이메일" icon="mail" value={email} onChangeText={setEmail} placeholder="name@example.com" keyboardType="email-address" autoComplete="email" textContentType="username" returnKeyType="send" onSubmitEditing={() => void send()} />
     <Said>{message}</Said>
     <Action title={busy ? '보내는 중…' : wait ? `${wait}초 뒤 다시 보내기` : '메일 받기'} disabled={disabled} onPress={() => void send()} />
-    <OtherDoor say="기억났어요?" label="로그인" to="/login" />
+    <OtherDoor say="기억났어요?" label="로그인" onPress={() => router.replace('/login')} />
   </>;
 }
 

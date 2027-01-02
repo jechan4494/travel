@@ -17,16 +17,16 @@ import { useUser } from './user';
  * here, so go on: straight to where they belong, in one move. Going to the map first and being sent to onboarding from
  * there changed screens twice while the navigator was still remounting.
  */
-export function useGoIn() {
+export function useGoIn(wait = false) {
   const signedIn = !!useUser();
   const profile = useProfile();
   const next = profile.isPending ? null : needsOnboarding(profile) ? '/onboarding' as const : '/' as const;
   useEffect(() => {
-    if (!signedIn) return;
+    if (!signedIn || wait) return;
     // A sleeping server is not waited for: the onboarding gate takes over from the map.
     const timer = setTimeout(() => router.replace(next ?? '/'), next ? 50 : 4000);
     return () => clearTimeout(timer);
-  }, [signedIn, next]);
+  }, [signedIn, next, wait]);
 }
 
 /** The door to the app: a view of the trip above, one short form below. */
@@ -74,12 +74,12 @@ export function EntryField({ label, icon, hint, secret, ...props }: TextInputPro
   </View>;
 }
 
-/** "처음이에요? 회원가입": the way to the other door. */
-export function OtherDoor({ say, label, to }: { say: string; label: string; to: '/login' | '/account/signup' | '/account/forgot' }) {
+/** "기억났어요? 로그인": the way to the other door. */
+export function OtherDoor({ say, label, onPress }: { say: string; label: string; onPress: () => void }) {
   const c = useColors();
   return <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 }}>
     <Text style={{ color: c.muted, ...type.body }}>{say}</Text>
-    <Pressable accessibilityRole="link" accessibilityLabel={label} onPress={() => router.replace(to)} style={{ minHeight: 44, paddingHorizontal: 8, justifyContent: 'center' }}>
+    <Pressable accessibilityRole="link" accessibilityLabel={label} onPress={onPress} style={{ minHeight: 44, paddingHorizontal: 8, justifyContent: 'center' }}>
       <Text style={{ color: c.accent, ...type.body, fontWeight: '800' }}>{label}</Text></Pressable>
   </View>;
 }

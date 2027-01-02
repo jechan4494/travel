@@ -23,12 +23,16 @@ export async function until(fn, ms = 20000, step = 1000) {
   for (;;) { const v = await fn(); if (v || Date.now() > end) return v; await new Promise(r => setTimeout(r, step)); }
 }
 export const PASS = 'travel-pass-1';
+/** The account is made at the stand-in server (the app itself only makes them with Kakao), then signed in by e-mail. */
 export async function signup(d, who) {
   const p = await d.user(who);
-  await d.go(p, '/account/signup');
+  const r = await fetch('http://127.0.0.1:54400/auth/v1/signup', { method: 'POST', body: JSON.stringify({ email: people[who].email, password: PASS }) });
+  if (!r.ok) throw new Error('signup ' + r.status);
+  await d.go(p, '/login');
+  await d.click(p, '기존 이메일 계정으로 로그인', { exact: true });
   await d.type(p, '이메일', people[who].email);
   await d.type(p, '비밀번호', PASS);
-  await d.click(p, '회원가입', { exact: true });
+  await d.click(p, '로그인', { exact: true });
   await p.waitForFunction(() => location.pathname === "/onboarding", { timeout: 20000 });
   return p;
 }
