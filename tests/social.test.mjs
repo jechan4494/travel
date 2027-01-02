@@ -1,15 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { catalog, slots } from '../src/features/character/catalog.ts';
-import { clean, complete, defaultLook, lookOf, presets, randomLook, savable } from '../src/features/character/look.ts';
+import { existsSync, readFileSync } from 'node:fs';
+import { catalog, parts, slots } from '../src/features/character/catalog.ts';
+import { blank, clean, complete, defaultLook, lookOf, presets, randomLook, savable } from '../src/features/character/look.ts';
+import { directionFor, motionFor, motions } from '../src/features/character/travel/motions.ts';
 import { stride } from '../src/features/character/move.ts';
 import { characterLayers, characterSvg } from '../src/features/character/svg.ts';
 import { distance, plausible, shouldSend } from '../src/features/world/gps-policy.ts';
 import { phaseOf } from '../src/features/trips/model.ts';
 import { qrSvg } from '../src/features/social/qr.ts';
 
-const sql = ['202612240001_social', '202701030001_character_variety'].map(f => readFileSync(`supabase/migrations/${f}.sql`, 'utf8')).join('\n');
+const sql = ['202612240001_social', '202701030001_character_variety', '202701040001_travel_characters'].map(f => readFileSync(`supabase/migrations/${f}.sql`, 'utf8')).join('\n');
 
 test('캐릭터 카탈로그는 DB(character_items)와 같다: 앱에서 고를 수 있는 것만 저장된다', () => {
   const rows = [...sql.matchAll(/\('([a-zA-Z]+)','([a-z0-9-]+)','([^']+)',(null|'#[0-9A-F]{6}'),\d+\)/g)]
@@ -34,7 +35,7 @@ test('캐릭터 룩: 모르는 값은 버리고, 랜덤 코디도 항상 카탈�
   const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 50; i++) {
     const look = randomLook({ base: 'boy', skin: 'deep' }, random, i % 2 === 0);
-    for (const slot of slots.filter(s => s !== 'base')) assert.ok(catalog[slot].some(p => p.id === look[slot]), slot + ' ' + look[slot]);
+    for (const slot of parts) assert.ok(catalog[slot].some(p => p.id === look[slot]), slot + ' ' + look[slot]);
     assert.equal(look.base, 'chibi');
     if (i % 2) assert.equal(look.skin, 'deep', '옷만 바꾸는 랜덤은 피부를 유지');
   }
@@ -71,6 +72,40 @@ test('동물 캐릭터: 털색은 종류를 따르고, 준비된 캐릭터는 �
   assert.equal(complete({ base: 'chibi', kind: 'fox', fur: 'sky' }).fur, 'sky');
   assert.equal(complete({ base: 'chibi' }).kind, 'human', '예전에 저장한 캐릭터는 사람 그대로');
   for (const p of presets) assert.deepEqual(clean(p.look), p.look, p.label);
+});
+
+test('여행 캐릭터 20종: 카탈로그, 그림 파일, 등록표가 모두 남녀 한 벌씩 맞는다', () => {
+  const registry = readFileSync('src/features/character/travel/assets.ts', 'utf8');
+  assert.equal(catalog.characterId.length, 20);
+  for (const { id, label } of catalog.characterId) {
+    assert.ok(registry.includes(`  ${id}: { name: '${label}'`), id);
+    for (const { id: gender } of catalog.appearanceGender) for (const file of [`${id}-${gender}.webp`, `${id}-${gender}-portrait.webp`]) {
+      assert.ok(registry.includes(`travel/${file}'`), file);
+      assert.ok(existsSync('assets/characters/travel/' + file), file);
+    }
+  }
+  assert.equal([...registry.matchAll(/require\(/g)].length, 80);
+});
+
+test('여행 캐릭터 모션: 앱의 재생표는 에셋 팩 640개를 검사한 표와 같다', () => {
+  const script = readFileSync('scripts/characters/import_pack.py', 'utf8');
+  for (const [name, { frames, loop }] of Object.entries(motions)) {
+    assert.deepEqual(frames, JSON.parse(script.match(new RegExp(`'${name}': (\\[\\[.*\\]\\]),`))[1]), name);
+    assert.equal(loop, name === 'idle' || name === 'walk');
+  }
+  assert.deepEqual(['idle', 'walk', 'run', 'jump', 'celebrate', 'love', 'eat'].map(motionFor), ['idle', 'walk', 'walk', 'jump', 'cheer', 'cheer', 'idle']);
+  assert.deepEqual(['front', 'right', 'back', 'left'].map(directionFor), ['down', 'right', 'up', 'left']);
+});
+
+test('여행 캐릭터 선택: 종류와 외형을 따로 저장하고, 꾸며 둔 옷도 그대로 남는다', () => {
+  const look = { base: 'travel', characterId: 'popo', appearanceGender: 'female', hair: 'bob', top: 'hoodie', accent: '#FF8FAB' };
+  assert.deepEqual(lookOf(look), { ...look });
+  assert.deepEqual(clean({ base: 'travel', characterId: 'unicorn', appearanceGender: 'x', level: 99, xp: 5 }), { base: 'travel' });
+  assert.equal(randomLook(look).characterId, 'popo');
+  assert.equal(complete(look).hair, 'bob');
+  assert.equal(blank.base, 'travel');
+  // A database that does not know the travellers yet still saves something it accepts.
+  assert.deepEqual(savable(look, { base: ['chibi', 'boy', 'girl'], hair: ['bob'] }), { base: 'chibi', hair: 'bob', accent: '#FF8FAB' });
 });
 
 test('아직 DB에 없는 항목은 빼고 저장한다', () => {

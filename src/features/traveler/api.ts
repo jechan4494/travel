@@ -76,10 +76,10 @@ export function useTravelerNews(data: Snapshot | undefined, quiet: boolean, expe
     const memory = expedition?.open ? expedition.quests.find(q => q.slot === 'memory' && !q.done) : undefined;
     const diary = memory && !settled && !now.news.rows.some(r => r.label === memory.name);
     const unlocked = grown && !!now.news.unlocks?.length && !diary;
-    show({ ...(unlocked ? { action: { label: '보상 확인하기', run: () => router.push({ pathname: '/collection', params: { tab: 'looks' } }) }, show: 5000 } : {}), ...(diary ? { action: { label: `일기도 남기기 +${memory.xp} XP`, run: () => router.push({ pathname: '/journal', params: { section: '일기' } }) }, show: 5000 } : {}), title, lines, xp: now.news.xp, unit: 'XP', kind: 'level', icon: 'trophy', levelUp: grown, confetti: grown || settled, ...(settled ? { show: 12_000 } : {}) });
+    show({ ...(unlocked ? { action: { label: '보상 확인하기', run: () => router.push({ pathname: '/collection', params: { tab: 'looks' } }) }, show: 5000 } : {}), ...(diary ? { action: { label: `일기도 남기기 +${memory.xp} XP`, run: () => router.push({ pathname: '/journal', params: { section: '일기' } }) }, show: 5000 } : {}), title, lines, xp: now.news.xp, unit: 'XP', kind: 'level', icon: 'trophy', levelUp: grown, ...(user ? { who: [user] } : {}), confetti: grown || settled, ...(settled ? { show: 12_000 } : {}) });
     // Not reached: it is told once more next time, never lost.
     void saw(now.news.entry);
-  }, [now, quiet, show, expedition]);
+  }, [now, quiet, show, expedition, user]);
 }
 
 /** A hidden quest I came upon: told once, when nothing else is on the screen. */

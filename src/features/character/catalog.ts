@@ -1,9 +1,10 @@
-// Character parts. Kept in step with public.character_items (202612240001_social.sql, 202701030001_character_variety.sql),
+// Character parts. Kept in step with public.character_items (202612240001_social.sql, 202701030001_character_variety.sql,
+// 202701040001_travel_characters.sql),
 // which the database uses to validate every saved look; new items go last in their slot.
 // A colour's `value` is the app's own: the database only checks ids, so a shade can change here without a migration. tests/social.test.mjs compares the two. No imports, so Node tests load it.
 
 export type Slot = 'base' | 'hair' | 'hairColor' | 'skin' | 'face' | 'top' | 'topColor' | 'bottom' | 'bottomColor'
-  | 'shoes' | 'hat' | 'accessory' | 'bag' | 'kind' | 'fur';
+  | 'shoes' | 'hat' | 'accessory' | 'bag' | 'kind' | 'fur' | 'characterId' | 'appearanceGender';
 export type Part = { id: string; label: string; value?: string };
 
 const palette: Part[] = [
@@ -17,7 +18,8 @@ const palette: Part[] = [
 ];
 
 export const catalog: Record<Slot, Part[]> = {
-  base: [{ id: 'chibi', label: '꾸미기 캐릭터' }, { id: 'boy', label: '기본 캐릭터 A' }, { id: 'girl', label: '기본 캐릭터 B' }],
+  base: [{ id: 'chibi', label: '꾸미기 캐릭터' }, { id: 'boy', label: '기본 캐릭터 A' }, { id: 'girl', label: '기본 캐릭터 B' },
+    { id: 'travel', label: '여행 캐릭터' }],
   hair: [
     { id: 'short', label: '짧은 머리' }, { id: 'bob', label: '단발' }, { id: 'long', label: '긴 머리' },
     { id: 'ponytail', label: '포니테일' }, { id: 'curly', label: '곱슬' }, { id: 'buzz', label: '삭발' },
@@ -79,9 +81,20 @@ export const catalog: Record<Slot, Part[]> = {
     { id: 'orange', label: '주황', value: '#DB7F45' }, { id: 'lemon', label: '노랑', value: '#F0C850' }, { id: 'leaf', label: '초록', value: '#7FB069' },
     { id: 'rose', label: '분홍', value: '#E3A5B0' }, { id: 'sky', label: '하늘', value: '#86B3D1' },
   ],
+  // The ready-drawn travellers (travel/assets.ts), and which of the two appearances of each.
+  characterId: [
+    { id: 'luka', label: '루카' }, { id: 'momo', label: '모모' }, { id: 'noa', label: '노아' }, { id: 'rat', label: '토리' },
+    { id: 'ox', label: '우디' }, { id: 'tiger', label: '호야' }, { id: 'coco', label: '코코' }, { id: 'draco', label: '드라코' },
+    { id: 'snake', label: '미로' }, { id: 'horse', label: '마루' }, { id: 'sheep', label: '몽실' }, { id: 'monkey', label: '몽키' },
+    { id: 'rooster', label: '꼬꼬' }, { id: 'dog', label: '뭉치' }, { id: 'pig', label: '피코' }, { id: 'popo', label: '포포' },
+    { id: 'pin', label: '핀' }, { id: 'bami', label: '밤이' }, { id: 'lulu', label: '루루' }, { id: 'moru', label: '모루' },
+  ],
+  appearanceGender: [{ id: 'male', label: '남자' }, { id: 'female', label: '여자' }],
 };
 
 export const slots = Object.keys(catalog) as Slot[];
+/** What the layered character is dressed with. */
+export const parts = slots.filter(s => s !== 'base' && s !== 'characterId' && s !== 'appearanceGender');
 /** Name-tag colours a person can pick. */
 export const accents = ['#7FB3D5', '#FF8FAB', '#F4A261', '#6CC4A1', '#9D8DF1', '#E76F51'];
 

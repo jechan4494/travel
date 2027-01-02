@@ -13,6 +13,7 @@ import { useUser } from '@/features/auth/user';
 import { read, remember } from '@/services/offline';
 import { color } from '@/theme/tokens';
 import { member, type Quest } from '@/types/adventure';
+import { blank } from '@/features/character/look';
 import { avatarOf } from './characters';
 import { backgroundUntil, type BackgroundState } from './background-policy';
 import { backgroundConfig, backgroundState, foregroundSent, startBackground, stopBackground, updateBackground } from './background';
@@ -954,7 +955,7 @@ export default function World() {
       if (!result) return;
       if (quest.together && result.completed === false) {
         pop([myId], result.delta);
-        showReward({ title: '내 몫 완료!', lines: [quest.name, '모두 완료하면 퀘스트가 끝나요'], xp: result.delta, kind: 'quest' });
+        showReward({ who: [myId], title: '내 몫 완료!', lines: [quest.name, '모두 완료하면 퀘스트가 끝나요'], xp: result.delta, kind: 'quest' });
         buzz();
         return;
       }
@@ -967,7 +968,7 @@ export default function World() {
       celebrated.current.add(quest.id);
       const after = todayProgress(now.quests.map(q => q.id === quest.id ? { ...q, status: 'COMPLETED' as const } : q), today);
       const nextRow = order.find(r => r.quest.id !== quest.id);
-      showReward({ title: '퀘스트 완료!', lines: [quest.name], xp: result.delta, kind: 'quest',
+      showReward({ who: ids, title: '퀘스트 완료!', lines: [quest.name], xp: result.delta, kind: 'quest',
         together: ids.length > 1,
         progress: { done: after.done, total: after.total }, next: nextRow ? { id: nextRow.quest.id, name: nextRow.quest.name } : undefined });
       if (nextRow) setTrackChoice(nextRow.quest.id);
@@ -1184,7 +1185,7 @@ export default function World() {
     return { id: m.user_id, name: member(data, m.user_id), model: look.model, look: look.look, accent: look.accent,
       me: m.user_id === me, live: live.partners.includes(m.user_id) };
   }).sort((a, b) => Number(b.me) - Number(a.me))
-    : [{ id: 'guest', name: profile.data?.nickname || '나', model: 'boy', look: profile.data?.look ?? { base: 'chibi' },
+    : [{ id: 'guest', name: profile.data?.nickname || '나', model: 'boy', look: profile.data?.look ?? blank,
       accent: profile.data?.look?.accent ?? '#7FB3D5', me: true, live: false }];
   const root = shownPanel.type === rootOf[tab].type;
   const onMap = tab === 'map' && root;

@@ -37,7 +37,8 @@ class Social(TestCase):
         path, sent = self.rpc()
         self.assertEqual(path, "rpc/save_profile")
         self.assertEqual(sent["changes"]["look"], body["look"])
-        for bad in ({}, {"nickname": ""}, {"gender": "x"}, {"look": {"base": "dragon"}},
+        for bad in ({}, {"nickname": ""}, {"gender": "x"}, {"look": {"base": "dragon"}}, {"look": {"base": "travel", "appearanceGender": "none"}},
+                    {"look": {"base": "travel", "characterId": "../popo"}}, {"look": {"base": "travel", "level": "99"}},
                     {"look": {"base": "chibi", "hair": "../x"}}, {"user_id": USER},
                     {"photo_path": "someone/else.jpg"}, {"onboarded": "yes"}):
             self.assertEqual(self.client.put("/v1/me", json=bad).status_code, 422, bad)

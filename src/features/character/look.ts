@@ -1,17 +1,23 @@
 // A person's character: one look per account, shown the same on everyone's map. No value imports outside
 // this folder, so Node tests load it.
-import { accents, catalog, coats, slots, type Slot } from './catalog';
+import { accents, catalog, coats, parts, slots, type Slot } from './catalog';
 
-/** base 'boy' / 'girl' are the two pixel-art presets; 'chibi' is the layered character built from parts. */
-export type Look = { base: 'chibi' | 'boy' | 'girl'; accent?: string } & Partial<Record<Exclude<Slot, 'base'>, string>>;
-export type Chibi = Required<Omit<Look, 'base'>> & { base: 'chibi' };
+/**
+ * base 'travel' is one of the ready-drawn travellers (characterId, appearanceGender); 'boy' / 'girl' are the two pixel-art
+ * presets; 'chibi' is the layered character built from parts. The other bases' choices stay in the look, so going back
+ * to one finds it as it was. Nothing here is the person's own gender, level or XP.
+ */
+export type Look = { base: 'travel' | 'chibi' | 'boy' | 'girl'; accent?: string } & Partial<Record<Exclude<Slot, 'base'>, string>>;
+export type Chibi = Required<Omit<Look, 'base' | 'characterId' | 'appearanceGender'>> & { base: 'chibi' };
+const bases = ['travel', 'chibi', 'boy', 'girl'] as const;
+const baseOf = (value: unknown) => bases.find(b => b === value);
 
 export const defaultLook: Chibi = {
   base: 'chibi', hair: 'short', hairColor: 'brown', skin: 'light', face: 'smile', top: 'tee', topColor: 'mint',
   bottom: 'pants', bottomColor: 'navy', shoes: 'sneakers', hat: 'none', accessory: 'none', bag: 'none', kind: 'human', fur: coats.human!, accent: accents[0]!,
 };
 /** Neutral starting point for someone with no saved look yet. Not tied to gender. */
-export const blank: Look = { base: 'chibi' };
+export const blank: Look = { base: 'travel', characterId: 'luka' };
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 
@@ -19,9 +25,8 @@ const HEX = /^#[0-9A-Fa-f]{6}$/;
 export function complete(look: Look | null | undefined): Chibi {
   const out: Record<string, string> = { ...defaultLook };
   if (!look) return out as Chibi;
-  for (const slot of slots) {
-    if (slot === 'base') continue;
-    const id = look[slot];
+  for (const slot of parts) {
+    const id = look[slot as keyof Look];
     if (id && catalog[slot].some(p => p.id === id)) out[slot] = id;
   }
   if (!look.fur) out.fur = coats[out.kind!] ?? defaultLook.fur;
@@ -31,7 +36,7 @@ export function complete(look: Look | null | undefined): Chibi {
 
 /** Only known keys and ids, ready to save. */
 export function clean(look: Look): Look {
-  const out: Record<string, string> = { base: look.base === 'boy' || look.base === 'girl' ? look.base : 'chibi' };
+  const out: Record<string, string> = { base: baseOf(look.base) ?? blank.base };
   for (const slot of slots) {
     if (slot === 'base') continue;
     const id = look[slot];
@@ -45,10 +50,10 @@ export function clean(look: Look): Look {
 export function randomLook(current: Look, random: () => number = Math.random, all = false): Look {
   const pick = (slot: Slot) => catalog[slot][Math.floor(random() * catalog[slot].length)]!.id;
   const keep = complete(current);
-  const next: Record<string, string> = { ...keep };
+  const next: Record<string, string> = { ...current, ...keep };
   // Half the new characters are people, the rest one of the animals in any coat.
   const outfit: Slot[] = ['face', 'top', 'topColor', 'bottom', 'bottomColor', 'shoes', 'hat', 'accessory', 'bag'];
-  for (const slot of all ? slots.filter(s => s !== 'base') : outfit) next[slot] = pick(slot);
+  for (const slot of all ? parts : outfit) next[slot] = pick(slot);
   if (all && random() < 0.5) next.kind = 'human';
   // Hats are fun but not on everyone: half the time none.
   if (random() < 0.5) next.hat = 'none';
@@ -60,8 +65,7 @@ export function randomLook(current: Look, random: () => number = Math.random, al
 /** Reads a stored look (jsonb) defensively. */
 export function lookOf(value: unknown): Look | null {
   if (!value || typeof value !== 'object') return null;
-  const base = (value as { base?: unknown }).base;
-  if (base !== 'chibi' && base !== 'boy' && base !== 'girl') return null;
+  if (!baseOf((value as { base?: unknown }).base)) return null;
   return clean(value as Look);
 }
 
@@ -75,6 +79,7 @@ export type Known = Partial<Record<string, readonly string[]>> | null;
 export function savable(look: Look, known: Known): Look {
   const kept = clean(look);
   if (!known) return kept;
+  if (known.base && !known.base.includes(kept.base)) kept.base = 'chibi';
   for (const slot of slots) if (slot !== 'base' && kept[slot] && !known[slot]?.includes(kept[slot]!)) delete kept[slot];
   return kept;
 }

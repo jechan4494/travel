@@ -7,7 +7,7 @@ import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { useUser } from '@/features/auth/user';
 import { Builder } from '@/features/character/Builder';
-import { savable, type Look } from '@/features/character/look';
+import { blank, savable, type Look } from '@/features/character/look';
 import { saveProfile, socialProblem, useCharacterItems, useProfile } from '@/features/social/api';
 import { confirmAction, notify } from '@/lib/dialog';
 import { color, radius, spacing, type } from '@/theme/tokens';
@@ -21,7 +21,7 @@ export default function Character() {
   const [look, setLook] = useState<Look | null>(null);
   const [busy, setBusy] = useState(false);
   const [cheer, setCheer] = useState(false);
-  const current = look ?? profile.data?.look ?? { base: 'chibi' as const };
+  const current = look ?? profile.data?.look ?? blank;
   async function save() {
     setBusy(true);
     try {
