@@ -4,6 +4,7 @@ import { useJoinRequests } from '@/features/trips/joins';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Linking, Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useCoupleNews } from '@/features/character/couple';
 import { useExpedition, useHiddenQuest, useTraveler, useTravelerNews } from '@/features/traveler/api';
 import { pendingInvite } from '@/features/trips/invite';
 import { numberedDay, stopNumbers } from '@/features/itinerary/order';
@@ -1135,6 +1136,7 @@ export default function World() {
     introduced.current = trip.id;
     router.push({ pathname: '/expedition', params: { trip: trip.id } });
   }, [introduce, trip, focused, teaching, reward, picking]);
+  useCoupleNews(data, teaching || !focused || !!reward || !!picking || introduce);
   const [front, setFront] = useState(true);
   useEffect(() => { const sub = AppState.addEventListener('change', next => setFront(next === 'active')); return () => sub.remove(); }, []);
   const typing = useTyping();

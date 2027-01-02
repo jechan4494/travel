@@ -48,6 +48,7 @@ export default function Root() {
         <Stack.Screen name="guide" options={{ presentation: 'modal' }} />
         <Stack.Screen name="collection" options={{ presentation: 'modal' }} />
         <Stack.Screen name="character" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="couple" options={{ presentation: 'modal' }} />
       </Stack>
       <DialogHost />
       </DataProvider>

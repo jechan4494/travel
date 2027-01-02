@@ -8,6 +8,7 @@ import { Paper } from '@/components/Paper';
 import { titleOf } from '@/constants/navigation';
 import { useAdventure, type Ready } from '@/features/trips/useAdventure';
 import { tripToday, validDate } from '@/features/trips/model';
+import { ahead, halfHours, tripClock } from '@/features/trips/picks';
 import { progress } from '@/features/gamification/rules';
 import { categories } from '@/features/world/places';
 import { distanceLabel } from '@/features/world/quests';
@@ -72,8 +73,9 @@ function Plan({ state: { data, trip, busy, act } }: { state: Ready }) {
   const unplaced = data.places.filter(p => !planned.has(p.id) && p.category !== 'stay');
   // What was agreed on ("여기 어때?") comes before what is only saved.
   const stops = unplaced.filter(p => p.status === 'planned'), loose = unplaced.filter(p => !stops.includes(p)), rest = data.places.filter(p => !unplaced.includes(p));
-  const valid = validDate(day) && day >= trip.start_date && day <= trip.end_date &&
-    /^([01]\d|2[0-3]):[0-5]\d$/.test(starts) && !!place && Number.isInteger(+minutes) && +minutes > 0 && +minutes <= 1440;
+  const from = day === today ? tripClock(trip.timezone) : undefined;
+  const valid = validDate(day) && ahead(day, today) && halfHours(from).includes(starts) && day >= trip.start_date && day <= trip.end_date &&
+    !!place && Number.isInteger(+minutes) && +minutes > 0 && +minutes <= 1440;
   return <>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm, paddingVertical: 4 }}>
       {days.map((d, n) => {
@@ -104,19 +106,20 @@ function Plan({ state: { data, trip, busy, act } }: { state: Ready }) {
         options={[{ id: 'order', label: '우리 순서' }, { id: 'time', label: '시간순' }]} />
     </View>
 
-    {!items.length && <Empty icon="itinerary" title="이날 등록한 일정이 없어요" hint="아래에서 저장한 장소를 골라 시간을 정해요." />}
+    {!items.length && <Empty icon="itinerary" title="이날 등록한 일정이 없어요" hint={ahead(day, today) ? '아래에서 저장한 장소를 골라 시간을 정해요.' : undefined} />}
     {shorter && <View style={{ backgroundColor: color.accentSoft, borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm }}>
       <Text style={{ color: color.text, ...type.body, fontWeight: '700' }}>직선거리로 {distanceLabel(shorter.before)} → {distanceLabel(shorter.after)}로 줄일 수 있어요</Text>
       <Text style={{ color: color.muted, ...type.caption }}>첫 장소와 예약, 끝낸 일정은 그대로 둬요. 실제 길과 이동 시간은 다를 수 있어요.</Text>
       <Btn small tone="mint" icon="route" label="이 순서로 바꾸기" disabled={busy} onPress={() => order(shorter.ids)} />
     </View>}
-    <Stops key={day} items={items} data={data} days={days} day={day} timeline={timeline} busy={busy} onOrder={order} onMap={map}
+    <Stops key={day} items={items} data={data} days={days} today={today} from={from} day={day} timeline={timeline} busy={busy} onOrder={order} onMap={map}
       onDone={item => { if (!busy) void act('item_done', { id: item.id, done: !item.done }); }}
       onRemove={item => void act('item_delete', { id: item.id })}
       onTime={async (item, at, stayed) => !!await act('item_edit', { id: item.id, revision: item.revision ?? 1, starts: at, minutes: stayed })}
       onPlan={canPlan ? (item, change) => void planItem(client, trip.id, item, change) : undefined} />
 
-    {!data.places.length ? <Btn icon="map" label="지도에서 장소 저장" onPress={() => map()} />
+    {!ahead(day, today) ? <Text style={{ color: color.muted, textAlign: 'center', ...type.caption }}>지난 날에는 일정을 추가할 수 없어요. 다녀온 곳은 기록으로 남겨 주세요.</Text>
+      : !data.places.length ? <Btn icon="map" label="지도에서 장소 저장" onPress={() => map()} />
       : <View style={{ backgroundColor: color.surface, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.md, ...shadow.card }}>
         <Text style={{ color: color.text, fontSize: 17, fontWeight: '800' }}>일정 추가</Text>
         {[{ title: '들르기로 한 곳', places: stops }, { title: '아직 일정에 없는 곳', places: loose }, { title: unplaced.length ? '다른 저장한 곳' : '저장한 곳', places: rest }].map(({ title, places }) => places.length > 0 && <View key={title} style={{ gap: 6 }}>
@@ -125,9 +128,10 @@ function Plan({ state: { data, trip, busy, act } }: { state: Ready }) {
             icon={categories[p.category].icon} active={p.id === place} onPress={() => select(p.id)} />)}</View>
         </View>)}
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          <View style={{ flex: 1 }}><Clock label="방문 시간" value={starts} onChange={time} /></View>
+          <View style={{ flex: 1 }}><Clock label="방문 시간" value={starts} onChange={time} from={from} /></View>
           <View style={{ flex: 1 }}><Input label="머무는 시간 (분)" keyboardType="number-pad" value={minutes} onChangeText={stay} /></View>
         </View>
+        {!!starts && !halfHours(from).includes(starts) && <Text style={{ color: color.accentInk, ...type.caption }}>이미 지난 시간이에요. 다시 골라 주세요.</Text>}
         <Input label="메모" maxLength={2000} value={memo} onChangeText={note} />
         <Btn label="추가" icon="plus" disabled={!valid || busy} onPress={async () => {
           if (await act('schedule', { day, starts, minutes: +minutes, memo, saved_id: place })) {

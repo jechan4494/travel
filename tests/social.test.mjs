@@ -8,11 +8,13 @@ import { distance, plausible, shouldSend } from '../src/features/world/gps-polic
 import { phaseOf } from '../src/features/trips/model.ts';
 import { qrSvg } from '../src/features/social/qr.ts';
 
-const sql = ['202612240001_social', '202701030001_character_variety', '202701040001_travel_characters'].map(f => readFileSync(`supabase/migrations/${f}.sql`, 'utf8')).join('\n');
+const sql = ['202612240001_social', '202701030001_character_variety', '202701040001_travel_characters', '202701070001_hidden_couple'].map(f => readFileSync(`supabase/migrations/${f}.sql`, 'utf8')).join('\n');
 
 test('캐릭터 카탈로그는 DB(character_items)와 같다: 앱에서 고를 수 있는 것만 저장된다', () => {
   const rows = [...sql.matchAll(/\('([a-zA-Z]+)','([a-z0-9-]+)','([^']+)',(null|'#[0-9A-F]{6}'),\d+\)/g)]
-    .map(m => ({ slot: m[1], id: m[2], label: m[3] }));
+    .map(m => ({ slot: m[1], id: m[2], label: m[3] }))
+    // A later migration may rename one in place.
+    .reduce((all, r) => { const i = all.findIndex(x => x.slot === r.slot && x.id === r.id); if (i < 0) all.push(r); else all[i] = r; return all; }, []);
   assert.ok(rows.length > 60);
   for (const [slot, items] of Object.entries(catalog)) {
     // The dress-up character is gone from the app; the database keeps it for looks saved then.

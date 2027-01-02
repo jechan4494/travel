@@ -13,7 +13,7 @@ import { placeName, type Item, type Snapshot } from '@/types/adventure';
 import { early } from './order';
 
 type Props = {
-  items: Item[]; data: Snapshot; days: string[]; day: string; timeline: boolean; busy: boolean;
+  items: Item[]; data: Snapshot; days: string[]; /** Where the trip is. */ today: string; /** Today's hours that are over. */ from?: string; day: string; timeline: boolean; busy: boolean;
   onOrder: (ids: string[]) => void; onMap: (saved: string) => void; onDone: (item: Item) => void; onRemove: (item: Item) => void;
   onTime: (item: Item, starts: string, minutes: number) => Promise<boolean>;
   /** Only once the database can keep them (202612290001). */
@@ -41,7 +41,7 @@ export function Stops(props: Props) {
     onDragEnd={({ fromIndex, toIndex, indexToKey }) => { if (fromIndex !== toIndex) onOrder(indexToKey); }} />;
 }
 
-function Stop({ item, index, items, data, days, day, timeline, busy, warn, open, onOpen, onStep, onMap, onDone, onRemove, onTime, onPlan }: Props & {
+function Stop({ item, index, items, data, days, today, from, day, timeline, busy, warn, open, onOpen, onStep, onMap, onDone, onRemove, onTime, onPlan }: Props & {
   item: Item; index: number; warn: boolean; open: boolean; onOpen: () => void; onStep: (by: number) => void }) {
   const saved = data.places.find(p => p.id === item.saved_id), before = index ? data.places.find(p => p.id === items[index - 1]?.saved_id) : undefined;
   const gap = saved?.lat != null && saved.lng != null && before?.lat != null && before.lng != null
@@ -84,11 +84,11 @@ function Stop({ item, index, items, data, days, day, timeline, busy, warn, open,
     </View>}
     {open && <View style={{ gap: spacing.md, borderTopWidth: 1, borderTopColor: color.line, paddingTop: spacing.md }}>
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-        <View style={{ flex: 1 }}><Clock label="방문 시간" value={starts} onChange={setStarts} /></View>
+        <View style={{ flex: 1 }}><Clock label="방문 시간" value={starts} onChange={setStarts} from={from} /></View>
         <View style={{ flex: 1 }}><Input label="머무는 시간 (분)" keyboardType="number-pad" value={minutes} onChangeText={setMinutes} maxLength={4} /></View>
       </View>
       {changed && <Btn small label="시간 저장" icon="check" disabled={busy || !valid} onPress={() => void onTime(item, starts, +minutes).then(ok => { if (ok) onOpen(); })} />}
-      {onPlan && days.length > 1 && <Row>{days.map((d, i) => d === day ? null
+      {onPlan && days.length > 1 && <Row>{days.map((d, i) => d === day || d < today ? null
         : <Chip key={d} label={`DAY ${i + 1}로 옮기기`} onPress={() => { if (!busy) onPlan(item, { day: d }); }} />)}</Row>}
       <Row>
         <Chip icon="check" label={item.done ? '완료 취소' : '완료'} active={item.done} onPress={() => onDone(item)} />

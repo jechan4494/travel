@@ -4,21 +4,25 @@ import { View } from 'react-native';
 import { color, radius, spacing } from '@/theme/tokens';
 import { placeName } from '@/types/adventure';
 import { useGame } from '../game';
+import { tripToday } from '@/features/trips/model';
+import { ahead, halfHours, isTime, tripClock } from '@/features/trips/picks';
 import { tripDays } from '../stays';
-import { Btn, Chip, Clock, Footer, Input, P, Row, Section } from '../ui';
+import { Btn, Clock, DayChips, Footer, Input, P, Section } from '../ui';
 
-const times = ['09:00', '11:00', '13:00', '15:00', '18:00', '20:00'];
 export function SchedulePanel({ saved }: { saved: string }) {
   const game = useGame();
   const ready = game.ready;
   const days = ready ? tripDays(ready.trip.start_date, ready.trip.end_date) : [];
-  const [day, setDay] = useState(days[0] ?? '');
+  const today = ready ? tripToday(ready.trip) : '';
+  const [day, setDay] = useState(days.find(d => ahead(d, today)) ?? '');
   const [starts, setStarts] = useState('');
   const [memo, setMemo] = useState('');
   if (!ready || !game.savedPlace(saved)) return <P soft>장소를 찾을 수 없어요.</P>;
   const { data, act, busy } = ready;
   const taken = data.items.filter(i => i.day === day).map(i => i.starts.slice(0, 5));
-  const valid = /^([01]\d|2[0-3]):[0-5]\d$/.test(starts);
+  const from = day === today ? tripClock(ready.trip.timezone) : undefined;
+  // A time picked for another day may be over today.
+  const valid = isTime(starts) && halfHours(from).includes(starts);
   const add = async () => {
     if (!await act('schedule', { day, starts, minutes: 60, memo: memo.trim(), saved_id: saved })) return;
     game.toast(`Day ${days.indexOf(day) + 1} ${starts} 일정에 추가했어요`);
@@ -27,11 +31,13 @@ export function SchedulePanel({ saved }: { saved: string }) {
   return <>
     <View style={{ backgroundColor: color.surface, borderRadius: radius.lg, padding: spacing.md }}><P bold>{placeName(data, saved)}</P></View>
     <Section title="며칠째에 갈까요?">
-      <Row>{days.map((d, i) => <Chip key={d} label={`Day ${i + 1} · ${d.slice(5).replace('-', '/')}`} active={day === d} onPress={() => setDay(d)} />)}</Row>
+      <DayChips days={days} today={today} value={day} onPick={setDay} />
+      {!day && <P soft>여행이 끝나서 고를 수 있는 날이 없어요.</P>}
     </Section>
     <Section title="몇 시쯤?">
-      <Row>{times.map(t => <Chip key={t} label={t + (taken.includes(t) ? ' · 일정 있음' : '')} active={starts === t} onPress={() => setStarts(t)} />)}</Row>
-      <Clock label="직접 입력" value={starts} onChange={setStarts} />
+      <Clock label="시간" value={starts} onChange={setStarts} from={from} />
+      {!!starts && !valid && <P soft>이미 지난 시간이에요. 다시 골라 주세요.</P>}
+      {taken.includes(starts) && <P soft>이 시간에 다른 일정이 있어요.</P>}
     </Section>
     <Input label="메모 (선택)" value={memo} maxLength={300} onChangeText={setMemo} placeholder="예: 오픈 시간 맞춰 가기" />
     <Footer>

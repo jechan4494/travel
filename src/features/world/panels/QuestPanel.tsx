@@ -19,7 +19,7 @@ import { useGame, type Game } from '../game';
 import { categories } from '../places';
 import { metres } from '../motion';
 import { byDay, crewOf, duplicateOf, isOpen, needOf, phaseOf, phases, progressOf, proofLabel, proofs, questTypeOrder, questTypes, swapped, typeOf, type Phase } from '../quests';
-import { Btn, Card, Chip, Empty, Footer, Input, P, Pill, Press, Row, Rows, Section, Segments, Xp } from '../ui';
+import { Btn, Card, Chip, DayChips, Empty, Footer, Input, P, Pill, Press, Row, Rows, Section, Segments, Xp } from '../ui';
 import { Portrait } from './AvatarView';
 import { bookOrder, rowsOf } from '../quest-flow';
 import { distanceLabel } from '../quests';
@@ -364,10 +364,7 @@ export function QuestEditor({ quest, saved }: { quest?: Quest; saved?: string | 
     </Section>
 
     <Section title="언제?">
-      <Row>
-        <Chip label="언제든" active={!day} onPress={() => setDay('')} />
-        {days.map((d, i) => <Chip key={d} label={`Day ${i + 1} · ${d.slice(5).replace('-', '/')}`} active={day === d} onPress={() => setDay(d)} />)}
-      </Row>
+      <DayChips days={days} today={tripToday(trip)} value={day} none="언제든" onPick={setDay} />
     </Section>
 
     {shared && data.members.length > 1 && <Section title="누가 할까요?">

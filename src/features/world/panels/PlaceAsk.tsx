@@ -12,8 +12,9 @@ import { chat, namesOf, waitingFor } from '../asks';
 import { avatarOf } from '../characters';
 import { clearDrafts, useDraft } from '../drafts';
 import { useGame } from '../game';
+import { tripToday } from '@/features/trips/model';
 import { tripDays } from '../stays';
-import { Btn, Chip, Footer, Input, P, Press, Row } from '../ui';
+import { Btn, Chip, DayChips, Footer, Input, P, Press, Row } from '../ui';
 import { Portrait } from './AvatarView';
 
 const openers = ['잠깐 들르자!', '여기서 밥 먹자!', '구경하고 가자!', '같이 사진 찍자!'];
@@ -32,20 +33,19 @@ export function AskSheet({ saved }: { saved: string }) {
   const mates = useMates();
   const key = 'ask:' + saved + ':';
   const [note, setNote] = useDraft(key + 'note', '');
-  const [day, setDay] = useDraft(key + 'day', '');
+  const [picked, setDay] = useDraft(key + 'day', '');
   const [busy, setBusy] = useState(false);
   if (!game.ready) return null;
   const { data, trip } = game.ready;
-  const days = tripDays(trip.start_date, trip.end_date);
+  const days = tripDays(trip.start_date, trip.end_date), today = tripToday(trip);
+  // A day chosen in a draft may be over by now.
+  const day = picked >= today ? picked : '';
   return <>
     <Text style={{ color: color.text, ...type.title }}>「{placeName(data, saved)}」 들르는 거 어때?</Text>
     <P soft>{mates}에게 알림이 가요. 좋다고 하면 들를 곳에 추가돼요.</P>
     <Row>{openers.map(o => <Chip key={o} label={o} active={note === o} onPress={() => setNote(note === o ? '' : o)} />)}</Row>
     <Input label="한마디 (선택)" value={note} maxLength={200} onChangeText={setNote} placeholder="예: 숙소 가는 길에 있어!" />
-    {days.length > 1 && <Row>
-      <Chip label="날짜는 나중에" active={!day} onPress={() => setDay('')} />
-      {days.map(d => <Chip key={d} label={dayLabel(d, days)} active={day === d} onPress={() => setDay(d)} />)}
-    </Row>}
+    {days.length > 1 && <DayChips days={days} today={today} value={day} none="날짜는 나중에" onPick={setDay} />}
     <Footer><Btn icon="users" label={`${mates}에게 물어보기`} disabled={busy} onPress={async () => {
       setBusy(true);
       try { if (await game.askPlace(saved, note.trim(), day || null)) { clearDrafts(key); game.open({ type: 'place', saved }); } }
