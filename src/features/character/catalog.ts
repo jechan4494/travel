@@ -1,12 +1,12 @@
 // What a character can be. Kept in step with public.character_items, which the database uses to validate every saved look
-// (202612240001_social.sql, 202701040001_travel_characters.sql); tests/social.test.mjs compares the two. The database also
+// (202612240001_social.sql, 202701040001_travel_characters.sql, 202701070001_hidden_couple.sql); tests/social.test.mjs compares the two. The database also
 // still knows the parts of the former dress-up character, so looks saved then stay valid. No imports, so Node tests load it.
 
 export type Slot = 'base' | 'characterId' | 'appearanceGender';
 export type Part = { id: string; label: string };
 
 export const catalog: Record<Slot, Part[]> = {
-  base: [{ id: 'boy', label: '기본 캐릭터 A' }, { id: 'girl', label: '기본 캐릭터 B' }, { id: 'travel', label: '여행 캐릭터' }],
+  base: [{ id: 'boy', label: '찬' }, { id: 'girl', label: '찌스' }, { id: 'travel', label: '여행 캐릭터' }],
   // The ready-drawn travellers (travel/assets.ts), and which of the two appearances of each.
   characterId: [
     { id: 'luka', label: '루카' }, { id: 'momo', label: '모모' }, { id: 'noa', label: '노아' }, { id: 'rat', label: '토리' },

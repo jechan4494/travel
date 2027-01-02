@@ -4,8 +4,8 @@ import { accentOf, blank, lookOf, type Look } from '../character/look';
 import type { Avatar, Member } from '../../types/adventure';
 
 export type Model = 'boy' | 'girl';
-/** The two pixel-art presets kept from the first version. Not tied to who anyone is. */
-export const models: { id: Model; label: string }[] = [{ id: 'boy', label: '기본 캐릭터 A' }, { id: 'girl', label: '기본 캐릭터 B' }];
+/** 찬 and 찌스, the two pixel-art characters. Met on the way, not picked from the start (character/couple.ts). */
+export const models: { id: Model; label: string }[] = [{ id: 'boy', label: '찬' }, { id: 'girl', label: '찌스' }];
 export { accents } from '../character/catalog';
 
 /**

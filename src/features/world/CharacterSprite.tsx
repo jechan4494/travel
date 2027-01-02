@@ -57,8 +57,9 @@ export function CharacterSprite({ look, ...props }: {
   who: Who; action: Action; facing: Facing; scale?: number; onPress?: () => void; shadow?: boolean;
   /** An account character: a ready-drawn traveller, or boy/girl from the pixel sheets. */
   look?: Look | null;
+  /** Only its shape, in this colour: someone not met yet. 찬 and 찌스 only. */ shade?: string;
 }) {
-  if (look && look.base !== 'boy' && look.base !== 'girl') return <TravelFigure {...props} look={look} />;
+  if (look && look.base !== 'boy' && look.base !== 'girl') return <TravelFigure action={props.action} facing={props.facing} scale={props.scale} onPress={props.onPress} shadow={props.shadow} look={look} />;
   return <PixelSprite {...props} who={look?.base === 'boy' || look?.base === 'girl' ? look.base : props.who} />;
 }
 
@@ -83,8 +84,8 @@ function TravelFigure({ look, action, facing, scale = 0.6, onPress, shadow = tru
   return onPress ? <Pressable accessibilityRole="button" accessibilityLabel="캐릭터" onPress={onPress}>{body}</Pressable> : body;
 }
 
-function PixelSprite({ who, action, facing, scale = 0.6, onPress, shadow = true }: {
-  who: Who; action: Action; facing: Facing; scale?: number; onPress?: () => void; shadow?: boolean;
+function PixelSprite({ who, action, facing, scale = 0.6, onPress, shadow = true, shade }: {
+  who: Who; action: Action; facing: Facing; scale?: number; onPress?: () => void; shadow?: boolean; shade?: string;
 }) {
   const c = useMemo(() => clip(who, action, facing), [who, action, facing]);
   const [frame, setFrame] = useState(0);
@@ -103,7 +104,7 @@ function PixelSprite({ who, action, facing, scale = 0.6, onPress, shadow = true 
       {shadow && <View style={{ position: 'absolute', left: size * 0.3, width: size * 0.4, height: size * 0.07,
         top: (BASELINE - 4) * scale, borderRadius: size, backgroundColor: 'rgba(37,51,46,0.16)' }} />}
       <Animated.View style={{ width: size, height: size, overflow: 'hidden', transform: [...transform, { scaleX: c.flip ? -1 : 1 }] }}>
-        <Image source={sheets[who]} resizeMode="stretch" fadeDuration={0}
+        <Image source={sheets[who]} resizeMode="stretch" fadeDuration={0} tintColor={shade}
           style={{ position: 'absolute', width: width * scale, height: height * scale,
             left: -frame * CELL * scale, top: -row * CELL * scale }} />
       </Animated.View>

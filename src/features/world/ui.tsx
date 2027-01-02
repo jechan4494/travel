@@ -7,6 +7,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withSpring, withTiming }
   from 'react-native-reanimated';
 import { Icon } from '@/components/Icon';
+import { TimeWheel } from '@/components/TimeWheel';
 import { anchor, sheetScroll } from '@/features/tutorial/anchors';
 import { useCalm } from '@/lib/calm';
 import { feel } from '@/lib/haptics';
@@ -97,13 +98,13 @@ export function MapButton({ icon, label, onPress, active, badge }: {
   );
 }
 
-export function Chip({ label, active, onPress, icon, tone }: { label: string; active?: boolean; onPress: () => void;
-  icon?: string; tone?: Tone }) {
+export function Chip({ label, active, onPress, icon, tone, disabled }: { label: string; active?: boolean; onPress: () => void;
+  icon?: string; tone?: Tone; disabled?: boolean }) {
   const on = tone === 'butter' ? color.accent : color.text;
   const fg = active && tone !== 'butter' ? '#FFFFFF' : active ? color.text : color.muted;
   return (
-    <Press label={label} selected={!!active} onPress={onPress} hitSlop={4} scaleTo={0.94}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: touch - 2,
+    <Press label={label} selected={!!active} disabled={disabled} onPress={onPress} hitSlop={4} scaleTo={0.94}
+      style={{ opacity: disabled ? 0.38 : 1, flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: touch - 2,
         backgroundColor: active ? on : color.sunken, borderRadius: radius.sm + 2, paddingHorizontal: spacing.md }}>
       {icon && <Icon name={icon} size={15} color={active ? fg : color.text} />}
       <Text numberOfLines={1} style={{ color: active ? fg : color.text, fontSize: 14, fontWeight: active ? '700' : '600' }}>
@@ -301,14 +302,38 @@ export function Fold({ title, hint, open: initial = false, children }: { title: 
   </View>;
 }
 
-/** A time typed as digits: the number pad has no colon, so it is put in ("930" is 09:30). */
-export function Clock({ label, value, onChange }: { label: string; value: string; onChange: (time: string) => void }) {
-  return <Input label={label} value={value} keyboardType="number-pad" maxLength={5} placeholder="18:30" onChangeText={text => {
-    let digits = text.replace(/\D/g, '').slice(0, 4);
-    if (digits && digits[0]! > '2') digits = ('0' + digits).slice(0, 4);
-    // Deleting the colon deletes the digit before it, instead of putting the colon back for ever.
-    onChange(digits.length > 2 ? digits.slice(0, 2) + ':' + digits.slice(2) : digits);
-  }} />;
+/** A time, picked on a wheel in half-hour steps. Looks like the other fields and takes no more room than they do. */
+export function Clock({ label, value, onChange, from, optional }: { label: string; value: string; onChange: (time: string) => void;
+  /** Nothing before this, HH:MM: today's hours that are over. */ from?: string; optional?: boolean }) {
+  const [open, setOpen] = useState(false);
+  return <View style={{ gap: 6 }}>
+    <Text style={{ color: color.muted, ...type.label }}>{label}</Text>
+    <Pressable testID={'field-' + label} accessibilityRole="button" accessibilityLabel={`${label}, ${value || '고르지 않음'}`} onPress={() => { tick(); Keyboard.dismiss(); setOpen(true); }}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: color.surface, borderColor: open ? color.primary : color.line, borderWidth: 1.5, borderRadius: radius.md,
+        paddingHorizontal: spacing.md + 2, minHeight: touch + 4 }}>
+      <Text numberOfLines={1} style={{ flex: 1, color: value ? color.text : color.faint, fontSize: 16 }}>{value || '시간 고르기'}</Text>
+      <Icon name="down" size={16} color={color.muted} />
+    </Pressable>
+    {open && <TimeWheel title={label.replace(' (선택)', '')} value={value} from={from} onPick={onChange} onClear={optional ? () => onChange('') : undefined} onClose={() => setOpen(false)} />}
+  </View>;
+}
+
+/** The trip's days to plan for. Days that are over stay in the row, greyed, and cannot be picked; one that was picked before stays as it is. */
+export function DayChips(props: Parameters<typeof DayRow>[0]) {
+  return <View style={{ gap: spacing.sm }}>
+    {!!props.none && <Row><Chip label={props.none} active={!props.value} onPress={() => props.onPick('')} /></Row>}
+    <DayRow {...props} />
+  </View>;
+}
+function DayRow({ days, today, value, onPick, name = (i, d) => `Day ${i + 1} · ${d.slice(5).replace('-', '/')}` }: {
+  days: string[]; /** Where the trip is. */ today: string; value: string; none?: string; onPick: (day: string) => void; name?: (index: number, day: string) => string }) {
+  const row = useRef<ScrollViewInstance>(null);
+  // One line that starts at the picked day, or at the first one left: days that are over lie to the left.
+  const [start] = useState(() => value || days.find(d => d >= today) || '');
+  return <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: spacing.sm }}>
+    {days.map((d, i) => <View key={d} onLayout={d === start && i > 0 ? e => row.current?.scrollTo({ x: Math.max(0, e.nativeEvent.layout.x - 40), animated: false }) : undefined}>
+      <Chip label={name(i, d)} active={value === d} disabled={d < today && value !== d} onPress={() => onPick(d)} /></View>)}
+  </ScrollView>;
 }
 
 /** A row that leads somewhere: icon, words, and what it holds. */

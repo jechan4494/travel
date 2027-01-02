@@ -159,7 +159,8 @@ function StayForm({ saved, picked, stay, onDone }: { saved?: string; picked?: Pi
   // What was typed stays if the sheet is closed and the same place is opened again.
   const draft = `stay:${trip.id}:${saved ?? `${picked?.lat},${picked?.lng}`}:`;
   // A second 묵을곳 is most likely for the nights that have none yet.
-  const range = openRange(trip.start_date, trip.end_date, game.stays);
+  const today = tripToday(trip);
+  const range = openRange(today > trip.start_date ? today : trip.start_date, trip.end_date, game.stays);
   const [checkIn, setCheckIn] = useDraft(draft + 'in', stay?.check_in ?? range?.from ?? '');
   const [checkOut, setCheckOut] = useDraft(draft + 'out', stay?.check_out ?? range?.to ?? '');
   const [inTime, setInTime] = useDraft(draft + 'inTime', stay?.check_in_time ?? '15:00');
@@ -204,9 +205,9 @@ function StayForm({ saved, picked, stay, onDone }: { saved?: string; picked?: Pi
         {spot.address || (spot.loading ? '주소를 찾는 중…' : '주소 정보가 없어요. 지도의 표시 위치를 확인해 주세요.')}</Text>
     </View>
     {days.length > 1 && <Section title="체크인 · 체크아웃 날짜">
-      <Row>{days.slice(0, -1).map((d, i) => <Chip key={d} label={`체크인 Day ${i + 1}`} active={checkIn === d}
+      <Row>{days.slice(0, -1).map((d, i) => <Chip key={d} label={`체크인 Day ${i + 1}`} active={checkIn === d} disabled={d < today && checkIn !== d}
         onPress={() => { setCheckIn(d); if (checkOut <= d) setCheckOut(days[i + 1]!); }} />)}</Row>
-      <Row>{days.slice(1).map((d, i) => <Chip key={d} label={`체크아웃 Day ${i + 2}`} active={checkOut === d}
+      <Row>{days.slice(1).map((d, i) => <Chip key={d} label={`체크아웃 Day ${i + 2}`} active={checkOut === d} disabled={d < today && checkOut !== d}
         onPress={() => setCheckOut(d)} />)}</Row>
       {!datesOk && <P soft>체크아웃은 체크인 다음 날 이후여야 해요.</P>}
     </Section>}
@@ -221,10 +222,9 @@ function StayForm({ saved, picked, stay, onDone }: { saved?: string; picked?: Pi
       <Text style={{ color: color.muted, ...type.label }}>시간 · 예약 정보 · 메모 (선택)</Text>
     </Pressable>
     {more && <><Row style={{ flexWrap: 'nowrap' }}>
-      <View style={{ flex: 1 }}><Clock label="체크인 시간" value={inTime} onChange={setInTime} /></View>
-      <View style={{ flex: 1 }}><Clock label="체크아웃 시간" value={outTime} onChange={setOutTime} /></View>
+      <View style={{ flex: 1 }}><Clock label="체크인 시간" value={inTime} onChange={setInTime} optional /></View>
+      <View style={{ flex: 1 }}><Clock label="체크아웃 시간" value={outTime} onChange={setOutTime} optional /></View>
     </Row>
-    {!timesOk && <P soft>시간은 15:00처럼 적어 주세요.</P>}
     <Input label="예약 정보 (선택)" value={booking} onChangeText={setBooking} maxLength={300} placeholder="예: 예약번호 끝 4자리, 예약한 사이트" />
     <Input label="메모 (선택)" value={memo} onChangeText={setMemo} maxLength={1000} multiline placeholder="예: 1층 편의점, 짐 보관 가능" />
     <P soft>예약번호 전체나 결제 정보는 적지 않는 것을 권해요. 이 여행의 메이트에게만 보여요.</P></>}

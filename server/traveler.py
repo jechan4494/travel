@@ -71,6 +71,15 @@ def router(authenticated):
     def wear(slot: Slot, body: Wear, db: DB):
         return rpc(db, "collection_wear", p_slot=slot, p_item=body.item)
 
+    @api.get("/me/couple")
+    def couple(db: DB):
+        """Have I met 찬 and 찌스? Worked out from arrivals (202701070001)."""
+        return rpc(db, "my_couple")
+
+    @api.put("/me/couple/seen", status_code=204)
+    def couple_seen(db: DB):
+        rpc(db, "couple_saw")
+
     @api.put("/me/home")
     def set_home(body: Home, db: DB):
         return rpc(db, "set_home", p_city=body.city)

@@ -9,6 +9,9 @@ insert into auth.users(id,email) values
  ('00000000-0000-4000-8000-0000000000d4','d@example.com');
 create temporary table ctx(k text primary key, v text);
 grant all on ctx to authenticated;
+-- They have all met the two hidden characters (202701070001; hidden_couple.sql tests that), so they may wear them.
+set local role postgres;
+insert into public.couple_meetings(user_id,via) select id,'gift' from auth.users where email in ('a@example.com','b@example.com','c@example.com','d@example.com');
 set local role authenticated;
 
 -- Accounts: profile and friend code exist from sign-up; onboarding saves nickname, gender, style and look.

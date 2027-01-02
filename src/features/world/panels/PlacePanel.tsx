@@ -8,7 +8,8 @@ import { About, LangButton, PlaceNames } from '@/features/places/About';
 import { usePlace } from '@/features/places/usePlace';
 import { confirmAction as confirm } from '@/lib/dialog';
 import { color, radius, spacing, type } from '@/theme/tokens';
-import { validDate } from '@/features/trips/model';
+import { tripToday, validDate } from '@/features/trips/model';
+import { tripClock } from '@/features/trips/picks';
 import { member, type Category, type PlaceStatus, type QuestType, type Saved } from '@/types/adventure';
 import { useGame } from '../game';
 import { metres } from '../motion';
@@ -19,7 +20,7 @@ import { tripDays } from '../stays';
 import { suggestions } from '../place-info';
 import { categories, type Picked } from '../places';
 import { distanceLabel, duplicateOf, phaseOf, questKey, questTypes } from '../quests';
-import { Btn, Card, Chip, Clock, Fold, Input, P, Row, Section } from '../ui';
+import { Btn, Card, Chip, Clock, DayChips, Fold, Input, P, Row, Section } from '../ui';
 import { askOf } from '../asks';
 import { QuestLine } from './HomePanel';
 import { AskCard, PlaceChat, useMates } from './PlaceAsk';
@@ -345,6 +346,7 @@ function PlanCard({ place }: { place: Saved }) {
   const [currency, setCurrency] = useState(place.cost_currency ?? 'KRW');
   const votes = place.votes ?? [];
   const voted = votes.includes(game.me);
+  const today = tripToday(trip);
   const dayOk = !day || (validDate(day) && day >= trip.start_date && day <= trip.end_date);
   const timeOk = !time || /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
   const costOk = !cost.trim() || (/^\d+(\.\d{1,3})?$/.test(cost.trim()) && +cost >= 0);
@@ -361,11 +363,8 @@ function PlanCard({ place }: { place: Saved }) {
       {votes.length > 0 && <P soft>{votes.map(id => id === game.me ? '나' : member(data, id)).join(', ')}</P>}
     </Row>
     <Input label="가고 싶은 이유" value={reason} maxLength={300} onChangeText={setReason} placeholder="예: 야경이 예쁘대요" />
-    <Row>
-      <Chip label="날짜 미정" active={!day} onPress={() => setDay('')} />
-      {tripDays(trip.start_date, trip.end_date).map((d, i) => <Chip key={d} label={`Day ${i + 1} · ${d.slice(5).replace('-', '/')}`} active={day === d} onPress={() => setDay(d)} />)}
-    </Row>
-    <Clock label="시간 (선택)" value={time} onChange={setTime} />
+    <DayChips days={tripDays(trip.start_date, trip.end_date)} today={today} value={day} none="날짜 미정" onPick={setDay} />
+    <Clock label="시간 (선택)" value={time} onChange={setTime} optional from={day === today ? tripClock(trip.timezone) : undefined} />
     <Row style={{ flexWrap: 'nowrap', alignItems: 'flex-end' }}>
       <View style={{ flex: 1 }}><Input label="예상 비용" value={cost} keyboardType="decimal-pad" placeholder="0" onChangeText={setCost} /></View>
       <Row style={{ flexWrap: 'nowrap', paddingBottom: 4 }}>
@@ -374,7 +373,6 @@ function PlanCard({ place }: { place: Saved }) {
     </Row>
     <Input label="메모" value={memo} maxLength={1000} multiline onChangeText={setMemo} />
     {!dayOk && <P soft>정해 둔 날짜가 여행 기간 밖이에요. 날짜를 다시 골라 주세요.</P>}
-    {!timeOk && <P soft>시간은 18:30처럼 적어요.</P>}
     <Btn small label="계획 저장" icon="check" disabled={busy || !changed || !dayOk || !timeOk || !costOk}
       onPress={() => void plan({ reason, memo, planned_day: day || null, planned_time: time || null,
         cost: cost.trim() ? cost.trim() : null, cost_currency: cost.trim() ? currency : null })} />

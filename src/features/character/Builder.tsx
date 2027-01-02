@@ -93,8 +93,9 @@ function Tile({ label, say = label, on, width, onPress, children }: { label: str
  * Character picker. The character stays on its stage while the choices below it scroll, so every tap is seen at once.
  * Fills the room it is given; whoever shows it keeps the save button. Gender is never used here: any look suits anyone.
  */
-export function Builder({ look, onChange, name, cheer, known = null }: { look: Look; onChange: (look: Look) => void; name?: string; cheer?: boolean;
-  /** What the server can save; anything else is not offered. */ known?: Known }) {
+export function Builder({ look, onChange, name, cheer, known = null, met = false, onMeet }: { look: Look; onChange: (look: Look) => void; name?: string; cheer?: boolean;
+  /** What the server can save; anything else is not offered. */ known?: Known;
+  /** 찬 and 찌스 can be worn; until then only their shapes show. */ met?: boolean; /** Watch the meeting again. */ onMeet?: () => void }) {
   const window = useWindowDimensions();
   const [tab, setTab] = useState('캐릭터');
   const [history, setHistory] = useState<Look[]>([]);
@@ -103,6 +104,7 @@ export function Builder({ look, onChange, name, cheer, known = null }: { look: L
   const [again, setAgain] = useState(0);
   const [poke, react] = usePoke();
   const list = useRef<ScrollViewInstance>(null);
+  const couple = met || look.base === 'boy' || look.base === 'girl';
   const travel = look.base === 'travel', worn = appearanceOf(look);
   // Every change remembers the look before it, so a regretted tap is one undo away.
   const change = (next: Look) => { tick(); setHistory(h => [...h.slice(-19), look]); onChange(next); };
@@ -163,13 +165,23 @@ export function Builder({ look, onChange, name, cheer, known = null }: { look: L
             <Text style={{ color: color.muted, ...type.caption }}>모습만 바뀌어요. 레벨, 경험치, 업적은 그대로예요.</Text>
           </View>}
           <View style={{ gap: spacing.sm }}>
-            {heading('다른 캐릭터')}
-            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            {heading(couple ? '길에서 만난 두 사람' : '숨은 여행자')}
+            {couple ? <View style={{ flexDirection: 'row', gap: spacing.sm }}>
               {(['boy', 'girl'] as const).map(base => <Tile key={base} label={catalog.base.find(b => b.id === base)!.label}
                 width={Math.floor((room - spacing.sm) / 2)} on={look.base === base} onPress={() => change({ ...look, base })}>
                 <CharacterSprite who={base} action="idle" facing="front" scale={0.5} shadow={false} />
               </Tile>)}
-            </View>
+            </View> : <View testID="hidden-couple" accessible accessibilityLabel="숨은 여행자 두 명. 둘이서 걷다 보면 만날지도 몰라요."
+              style={{ borderRadius: radius.md, backgroundColor: color.sunken, alignItems: 'center', paddingVertical: spacing.md, gap: spacing.xs }}>
+              <View style={{ flexDirection: 'row' }}>{(['boy', 'girl'] as const).map(who => <View key={who} style={{ alignItems: 'center' }}>
+                <CharacterSprite who={who} action="idle" facing="front" scale={0.6} shadow={false} shade="#A9B5AF" />
+                <Text style={{ color: color.muted, ...type.label, fontWeight: '800' }}>???</Text>
+              </View>)}</View>
+              <Text style={{ color: color.muted, ...type.caption }}>둘이서 걷다 보면 만날지도 몰라요.</Text>
+            </View>}
+            {couple && <Text style={{ color: color.muted, ...type.caption }}>이 여행을 처음 시작한 두 사람이에요.</Text>}
+            {couple && onMeet && <Pressable accessibilityRole="button" accessibilityLabel="처음 만난 순간 다시 보기" onPress={onMeet} style={{ minHeight: 44, justifyContent: 'center' }}>
+              <Text style={{ color: color.primaryInk, ...type.label }}>처음 만난 순간 다시 보기</Text></Pressable>}
           </View>
         </>}
         {tab === '이름표' && <View style={{ gap: spacing.sm }}>

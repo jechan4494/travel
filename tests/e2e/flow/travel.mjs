@@ -33,9 +33,9 @@ try {
     check(seen === 640 && !bad.length, `40종 × 4방향 × 4모션 = ${seen}개가 팩과 같은 순서로 재생되고, 점프와 환호는 한 번만`, bad.length + ' ' + bad.slice(0, 3).join(' | '));
     await tap(a, '걷기'); await a.page.locator('[data-testid=lab-luka-male]').scrollIntoViewIfNeeded(); await shot(a, '40종');
   } else if (run === 'old') {
-    await t.signup(a, `to.${Date.now().toString(36)}@example.test`, '찬이', '남성'); await a.page.goto(t.BASE + '/character'); await sees(a, '다른 캐릭터', 30000); await t.sleep(1500); await shot(a, '이전 DB');
+    await t.signup(a, `to.${Date.now().toString(36)}@example.test`, '찬이', '남성'); await a.page.goto(t.BASE + '/character'); await sees(a, '찌스', 30000); await t.sleep(1500); await shot(a, '이전 DB');
     check(!/누구와 여행할까요/.test(await t.text(a)), 'DB에 아직 없으면 여행 캐릭터를 권하지 않음');
-    await tap(a, '기본 캐릭터 B'); await tap(a, '저장', { after: 1800 }); check(await sees(a, '캐릭터를 저장했어요'), '다른 캐릭터는 그대로 저장됨');
+    await tap(a, '찌스'); await tap(a, '저장', { after: 1800 }); check(await sees(a, '캐릭터를 저장했어요'), '다른 캐릭터는 그대로 저장됨');
   } else {
     const b = await t.phone('B', small), s = Date.now().toString(36), from = [135.5010, 34.6687]; await a.context.setGeolocation(geo(from));
     await Promise.all([t.signup(a, `ta.${s}@example.test`, '찬이', '남성'), t.signup(b, `tb.${s}@example.test`, '혜지', '여성')]);
@@ -59,8 +59,7 @@ try {
     check(await grown(a) === before, '프로필 성별, 레벨, 업적은 그대로', before + ' → ' + await grown(a));
     check((await api(b, '/me', 'PUT', { look: { base: 'travel', characterId: 'moru', appearanceGender: 'male' } })).status < 300, '상대는 모루 남자');
     // The former dress-up character: gone from the picker, and someone who wore it is the first traveller until they choose.
-    await a.page.goto(t.BASE + '/character'); await sees(a, '다른 캐릭터', 30000); await t.sleep(1200); check(!/직접 꾸미기|추천|랜덤 코디/.test(await t.text(a)) && /기본 캐릭터 A/.test(await t.text(a)) && /기본 캐릭터 B/.test(await t.text(a)), '직접 꾸미기는 없고 기본 캐릭터 A·B는 있음');
-    await tap(a, '기본 캐릭터 B'); await shot(a, '다른캐릭터'); await tap(a, '저장', { after: 1800 }); await tap(a, '확인', { timeout: 4000 }).catch(() => {}); check((await api(a, '/me')).body.look.base === 'girl', '기본 캐릭터 B 저장');
+    await a.page.goto(t.BASE + '/character'); await sees(a, '숨은 여행자', 30000); await t.sleep(1200); check(!/직접 꾸미기|추천|랜덤 코디|찌스/.test(await t.text(a)), '직접 꾸미기는 없고 찬·찌스는 만나기 전이라 이름도 없음');
     await api(a, '/me', 'PUT', { look: { base: 'chibi', hair: 'bob', top: 'hoodie' } }); await a.page.goto(t.BASE + '/character'); await sees(a, '누구와 여행할까요?', 30000); await t.sleep(1200);
     await shot(a, '예전꾸미기');
     const worn = await a.page.evaluate(() => ({ stage: [...document.querySelectorAll('[aria-label="캐릭터 쓰다듬기"] img')].map(i => i.src.match(/\w+-(?:fe)?male/)?.[0]), on: [...document.querySelectorAll('[role=radio][aria-checked=true]')].map(e => e.getAttribute('aria-label')) }));

@@ -7,6 +7,7 @@ import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { useUser } from '@/features/auth/user';
 import { Builder } from '@/features/character/Builder';
+import { useCouple } from '@/features/character/couple';
 import { blank, lookOf, savable, type Look } from '@/features/character/look';
 import { saveProfile, socialProblem, useCharacterItems, useProfile } from '@/features/social/api';
 import { confirmAction, notify } from '@/lib/dialog';
@@ -18,6 +19,7 @@ export default function Character() {
   const client = useQueryClient();
   const profile = useProfile();
   const known = useCharacterItems();
+  const met = !!useCouple().data?.met;
   const [look, setLook] = useState<Look | null>(null);
   const [busy, setBusy] = useState(false);
   const [cheer, setCheer] = useState(false);
@@ -48,7 +50,7 @@ export default function Character() {
         <Text accessibilityRole="header" style={{ flex: 1, textAlign: 'center', color: color.text, ...type.title }}>캐릭터 바꾸기</Text>
         <View style={{ width: 48 }} />
       </View>
-      <Builder look={current} onChange={setLook} name={profile.data?.nickname ?? '나'} cheer={cheer} known={known} />
+      <Builder look={current} onChange={setLook} name={profile.data?.nickname ?? '나'} cheer={cheer} known={known} met={met} onMeet={met ? () => router.push('/couple') : undefined} />
       <View style={{ width: '100%', maxWidth: 600, alignSelf: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.xs, borderTopWidth: 1, borderColor: color.line }}>
         {!user && <Text style={{ color: color.muted, textAlign: 'center', ...type.caption }}>둘러보기만 할 수 있어요. 로그인하면 저장돼요.</Text>}
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: off }} disabled={off} onPress={() => void save()}

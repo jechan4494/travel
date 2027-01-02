@@ -20,7 +20,7 @@ class Traveler(TestCase):
 
     def test_private(self):
         app.dependency_overrides.clear()
-        for path in ("/v1/me/traveler", "/v1/me/collection", "/v1/cities?q=a", f"/v1/trips/{TRIP}/expedition"):
+        for path in ("/v1/me/traveler", "/v1/me/collection", "/v1/me/couple", "/v1/cities?q=a", f"/v1/trips/{TRIP}/expedition"):
             self.assertEqual(self.client.get(path).status_code, 401)
         self.assertEqual(self.client.post(f"/v1/trips/{TRIP}/expedition/finish", json={}).status_code, 401)
 
@@ -54,6 +54,12 @@ class Traveler(TestCase):
         self.assertEqual(self.client.put("/v1/me/traveler/seen", json={"entry": 7}).status_code, 204)
         self.assertEqual(self.rpc(), ("rpc/traveler_saw", {"p_entry": 7}))
         self.assertEqual(self.client.put("/v1/me/traveler/seen", json={"entry": 0}).status_code, 422)
+
+    def test_couple(self):
+        self.client.get("/v1/me/couple")
+        self.assertEqual(self.rpc()[0], "rpc/my_couple")
+        self.assertEqual(self.client.put("/v1/me/couple/seen").status_code, 204)
+        self.assertEqual(self.rpc()[0], "rpc/couple_saw")
 
     def test_collection(self):
         self.client.get("/v1/me/collection")

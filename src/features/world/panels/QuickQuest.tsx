@@ -14,8 +14,9 @@ import type { Picked } from '../places';
 import { categories } from '../places';
 import { finishLine, kindFor, quickKinds, quickTitle } from '../quest-flow';
 import { duplicateOf, phaseOf, phases, proofs } from '../quests';
+import { tripToday } from '@/features/trips/model';
 import { tripDays } from '../stays';
-import { Btn, Card, Chip, Fold, Footer, Input, P, Row, Section } from '../ui';
+import { Btn, Card, Chip, DayChips, Fold, Footer, Input, P, Row, Section } from '../ui';
 
 export function QuickQuest({ saved, picked, kind: initialKind, to, name: initialName }: { saved?: string; picked?: Picked & { address?: string };
   kind?: QuestType; to?: string; name?: string }) {
@@ -120,11 +121,7 @@ export function QuickQuest({ saved, picked, kind: initialKind, to, name: initial
     </Section>}
     <Fold title="더 설정하기" hint={`${day ? day.slice(5).replace('-', '/') : '날짜 없음'} · ${photoRequired ? '사진을 올리면 완료' : finishLine(kind, !!(place?.lat != null || picked))} · +100점`}>
       <Section title="날짜">
-        <Row>
-          <Chip label="언제든" active={!day} onPress={() => setDay('')} />
-          {tripDays(trip.start_date, trip.end_date).map((d, i) => <Chip key={d} label={`Day ${i + 1} · ${d.slice(5).replace('-', '/')}`}
-            active={day === d} onPress={() => setDay(d)} />)}
-        </Row>
+        <DayChips days={tripDays(trip.start_date, trip.end_date)} today={tripToday(trip)} value={day} none="언제든" onPick={setDay} />
       </Section>
       <Input label="상세 설명" value={details} maxLength={1000} multiline onChangeText={setDetails} placeholder="예: 줄이 길면 오픈 시간에 맞춰 가기" />
       <Input label="세부 목표 (한 줄에 하나)" value={goals} maxLength={800} multiline onChangeText={setGoals} placeholder={'예: 같은 포즈 하기\n야경 배경으로 한 장 더'} />
