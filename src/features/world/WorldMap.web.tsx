@@ -68,6 +68,7 @@ export default function WorldMap(props: WorldMapProps) {
     let guide: LngLat[] | null = null;
     let trail: LngLat[] | null = null;
     let frames = 0;
+    let followedAt = 0;
 
     map.on('load', () => {
       latest.current.onReady?.();
@@ -278,7 +279,7 @@ export default function WorldMap(props: WorldMapProps) {
         // Screen-horizontal so the pair reads as standing next to each other from any heading.
         const near = frame.actors.filter(o => metres(o.point, actor.point) < 12).map(o => o.id).sort();
         const slot = near.indexOf(actor.id) - (near.length - 1) / 2;
-        p.marker.setLngLat(actor.point).setOffset([Math.round(slot * 44), 0]);
+        p.place(actor.point, Math.round(slot * 44));
       });
       for (const [id, p] of puppets) if (!seen.has(id)) { p.remove(); puppets.delete(id); }
       // Glowing rings: the simulated destination plus places with quests in progress.
@@ -309,7 +310,10 @@ export default function WorldMap(props: WorldMapProps) {
       if (latest.current.follow && frame.leader && (latest.current.stage.busy || frame.actors.some(a => a.mode === 'gps'))) {
         const c = map.getCenter();
         const [lng, lat] = frame.leader;
-        map.jumpTo({ center: [c.lng + (lng - c.lng) * 0.12, c.lat + (lat - c.lat) * 0.12] });
+        // The same pace on a 60 Hz and a 120 Hz screen.
+        const t = performance.now(), pull = 1 - Math.exp(-Math.min(100, t - followedAt) / 130);
+        followedAt = t;
+        map.jumpTo({ center: [c.lng + (lng - c.lng) * pull, c.lat + (lat - c.lat) * pull] });
       }
     };
     const unsubscribe = latest.current.stage.subscribe(draw);

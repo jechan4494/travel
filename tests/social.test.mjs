@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { catalog, slots } from '../src/features/character/catalog.ts';
 import { clean, complete, defaultLook, lookOf, presets, randomLook, savable } from '../src/features/character/look.ts';
-import { characterSvg } from '../src/features/character/svg.ts';
+import { stride } from '../src/features/character/move.ts';
+import { characterLayers, characterSvg } from '../src/features/character/svg.ts';
 import { distance, plausible, shouldSend } from '../src/features/world/gps-policy.ts';
 import { phaseOf } from '../src/features/trips/model.ts';
 import { qrSvg } from '../src/features/social/qr.ts';
@@ -15,9 +16,11 @@ test('캐릭터 카탈로그는 DB(character_items)와 같다: 앱에서 고를 
     .map(m => ({ slot: m[1], id: m[2], label: m[3], value: m[4] === 'null' ? undefined : m[4].slice(1, -1) }));
   assert.ok(rows.length > 60);
   for (const slot of slots) {
-    const db = rows.filter(r => r.slot === slot).map(r => r.id + '|' + r.label + '|' + (r.value ?? ''));
-    const app = catalog[slot].map(p => p.id + '|' + p.label + '|' + (p.value ?? ''));
+    const db = rows.filter(r => r.slot === slot).map(r => r.id + '|' + r.label + '|' + !!r.value);
+    const app = catalog[slot].map(p => p.id + '|' + p.label + '|' + !!p.value);
+    // The shade itself is the app's: the database keeps the ids, and nothing reads its copy of the colour.
     assert.deepEqual(app, db, slot);
+    for (const p of catalog[slot]) if (p.value) assert.match(p.value, /^#[0-9A-F]{6}$/);
   }
 });
 
@@ -50,14 +53,16 @@ test('레이어 캐릭터 SVG: 모든 부위·포즈 조합이 그려지고, 애
   for (const kind of catalog.kind) for (const view of ['front', 'side', 'back']) for (const pose of ['stand', 'jump']) {
     const svg = characterSvg({ base: 'chibi', kind: kind.id, hat: 'cap', bag: 'backpack' }, { pose, view });
     assert.ok(!svg.includes('undefined') && !svg.includes('NaN'), kind.id + ' ' + view);
-    const ids = [...svg.matchAll(/ id="([^"]+)"/g)].map(m => m[1]);
-    assert.equal(new Set(ids).size, ids.length, '그라데이션 id는 겹치지 않는다');
-    for (const [, used] of svg.matchAll(/url\(#([^)]+)\)/g)) assert.ok(ids.includes(used), used);
+    assert.ok(!svg.includes('url('), '정의를 나눠 쓰지 않아 한 화면의 캐릭터끼리 색이 섞이지 않는다');
   }
-  const first = characterSvg(defaultLook, { id: 'a' }), second = characterSvg(defaultLook, { id: 'b' });
-  assert.ok(first.includes('id="ab') && !second.includes('id="ab'), '한 화면의 두 캐릭터가 색을 섞지 않는다');
-  const animated = characterSvg(defaultLook, { classes: true });
-  for (const name of ['tqx-body', 'tqx-legL', 'tqx-legR', 'tqx-armL', 'tqx-armR', 'tqx-head']) assert.ok(animated.includes(name), name);
+  for (const view of ['front', 'side', 'back']) {
+    const joints = characterLayers(defaultLook, view).map(layer => layer.joint);
+    for (const joint of ['body', 'legL', 'legR', 'armL', 'armR', 'head']) assert.ok(joints.includes(joint), view + ' ' + joint);
+    for (const run of [false, true]) for (const joint of ['all', 'head', 'legL', 'legR', 'armL', 'armR']) {
+      const [start, end] = [stride(joint, view, 0, run), stride(joint, view, 1, run)];
+      for (const k of ['turn', 'y', 'long']) assert.ok(Math.abs(start[k] - end[k]) < 1e-9, '걸음은 이음매 없이 반복된다');
+    }
+  }
   assert.notEqual(characterSvg(defaultLook, { pose: 'stepA' }), characterSvg(defaultLook, { pose: 'stepB' }), '걷기 프레임은 서로 다르다');
 });
 

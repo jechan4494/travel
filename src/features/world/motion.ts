@@ -89,12 +89,19 @@ export function sample(journey: Journey, now: number) {
 }
 
 /**
- * Real GPS fixes arrive every few seconds. Characters glide toward the newest fix
- * with exponential smoothing instead of jumping, independent of frame rate.
+ * Real GPS fixes arrive every few seconds. A character walks toward the newest one like something with weight: it gathers
+ * speed, keeps it when the next fix comes and slows down at the end (a critically damped spring, solved exactly, so any
+ * frame rate gives the same walk). `tau` is about how long it takes.
  */
-export function glide(current: LngLat, target: LngLat, dt: number, tau = 600): LngLat {
-  if (metres(current, target) > 5000) return target;
-  return lerp(current, target, 1 - Math.exp(-Math.max(0, dt) / tau));
+export function glide(current: LngLat, target: LngLat, dt: number, tau = 600, velocity: LngLat = [0, 0]): { point: LngLat; velocity: LngLat } {
+  if (metres(current, target) > 5000) return { point: target, velocity: [0, 0] };
+  const omega = 2 / tau, t = Math.max(0, dt), fade = Math.exp(-omega * t);
+  const axis = (i: 0 | 1): [number, number] => {
+    const off = current[i] - target[i], push = (velocity[i] + omega * off) * t;
+    return [target[i] + (off + push) * fade, (velocity[i] - omega * push) * fade];
+  };
+  const [x, vx] = axis(0), [y, vy] = axis(1);
+  return t ? { point: [x, y], velocity: [vx, vy] } : { point: current, velocity };
 }
 
 /** Screen-space offset in pixels so characters walk side by side across the heading. */

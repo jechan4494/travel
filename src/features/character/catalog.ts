@@ -1,18 +1,19 @@
 // Character parts. Kept in step with public.character_items (202612240001_social.sql, 202701030001_character_variety.sql),
-// which the database uses to validate every saved look; new items go last in their slot. tests/social.test.mjs compares the two. No imports, so Node tests load it.
+// which the database uses to validate every saved look; new items go last in their slot.
+// A colour's `value` is the app's own: the database only checks ids, so a shade can change here without a migration. tests/social.test.mjs compares the two. No imports, so Node tests load it.
 
 export type Slot = 'base' | 'hair' | 'hairColor' | 'skin' | 'face' | 'top' | 'topColor' | 'bottom' | 'bottomColor'
   | 'shoes' | 'hat' | 'accessory' | 'bag' | 'kind' | 'fur';
 export type Part = { id: string; label: string; value?: string };
 
 const palette: Part[] = [
-  { id: 'coral', label: '코랄', value: '#FF8A80' }, { id: 'mint', label: '민트', value: '#7FD1BE' },
-  { id: 'sky', label: '하늘', value: '#8EC5F0' }, { id: 'butter', label: '버터', value: '#FFD97A' },
-  { id: 'lilac', label: '라일락', value: '#C3B1F0' }, { id: 'cream', label: '크림', value: '#FFF4DF' },
-  { id: 'navy', label: '네이비', value: '#3D4A6B' }, { id: 'charcoal', label: '차콜', value: '#4A4A52' },
-  { id: 'pink', label: '핑크', value: '#FFB3C7' }, { id: 'olive', label: '올리브', value: '#A3B86C' },
-  { id: 'white', label: '화이트', value: '#FFFFFF' }, { id: 'red', label: '레드', value: '#E8615F' },
-  { id: 'grape', label: '포도', value: '#8F7BD6' }, { id: 'mocha', label: '모카', value: '#B08968' },
+  { id: 'coral', label: '코랄', value: '#E27D6B' }, { id: 'mint', label: '민트', value: '#6DB5A3' },
+  { id: 'sky', label: '하늘', value: '#7DA9D1' }, { id: 'butter', label: '버터', value: '#EDC670' },
+  { id: 'lilac', label: '라일락', value: '#A99CCF' }, { id: 'cream', label: '크림', value: '#F2E8D5' },
+  { id: 'navy', label: '네이비', value: '#2E3D5C' }, { id: 'charcoal', label: '차콜', value: '#3B3E47' },
+  { id: 'pink', label: '핑크', value: '#E5A4AF' }, { id: 'olive', label: '올리브', value: '#8B9B5E' },
+  { id: 'white', label: '화이트', value: '#FAFAF7' }, { id: 'red', label: '레드', value: '#C74E49' },
+  { id: 'grape', label: '포도', value: '#6B5795' }, { id: 'mocha', label: '모카', value: '#9A7A5D' },
 ];
 
 export const catalog: Record<Slot, Part[]> = {
@@ -25,16 +26,16 @@ export const catalog: Record<Slot, Part[]> = {
     { id: 'spiky', label: '삐죽머리' }, { id: 'braids', label: '땋은 머리' }, { id: 'hime', label: '일자 앞머리' },
   ],
   hairColor: [
-    { id: 'black', label: '흑발', value: '#2B2523' }, { id: 'brown', label: '갈색', value: '#6B4532' },
-    { id: 'choco', label: '초코', value: '#8B5A3C' }, { id: 'blonde', label: '금발', value: '#E8C170' },
-    { id: 'pink', label: '핑크', value: '#F49AB0' }, { id: 'mint', label: '민트', value: '#7FCDB8' },
-    { id: 'lavender', label: '라벤더', value: '#B59CE0' }, { id: 'gray', label: '은발', value: '#A8A6AE' },
-    { id: 'ginger', label: '오렌지', value: '#E08A4F' }, { id: 'blue', label: '블루', value: '#7C9BE0' },
+    { id: 'black', label: '흑발', value: '#26242B' }, { id: 'brown', label: '갈색', value: '#543B31' },
+    { id: 'choco', label: '초코', value: '#7B5341' }, { id: 'blonde', label: '금발', value: '#DDB770' },
+    { id: 'pink', label: '핑크', value: '#DB8FA3' }, { id: 'mint', label: '민트', value: '#6EB09F' },
+    { id: 'lavender', label: '라벤더', value: '#9B8ABF' }, { id: 'gray', label: '은발', value: '#A6A7AE' },
+    { id: 'ginger', label: '오렌지', value: '#C5713F' }, { id: 'blue', label: '블루', value: '#5B79B3' },
   ],
   skin: [
-    { id: 'porcelain', label: '아주 밝은', value: '#FFE7D9' }, { id: 'light', label: '밝은', value: '#FAD4BC' },
-    { id: 'tan', label: '태닝', value: '#E8B48F' }, { id: 'brown', label: '갈색', value: '#C68862' },
-    { id: 'deep', label: '짙은', value: '#8D5A3B' },
+    { id: 'porcelain', label: '아주 밝은', value: '#FCE5D8' }, { id: 'light', label: '밝은', value: '#F5CFB5' },
+    { id: 'tan', label: '태닝', value: '#DFAC85' }, { id: 'brown', label: '갈색', value: '#B57D58' },
+    { id: 'deep', label: '짙은', value: '#7B4E37' },
   ],
   face: [
     { id: 'smile', label: '미소' }, { id: 'grin', label: '활짝' }, { id: 'wink', label: '윙크' },
@@ -73,10 +74,10 @@ export const catalog: Record<Slot, Part[]> = {
     { id: 'chick', label: '병아리' }, { id: 'frog', label: '개구리' }, { id: 'hamster', label: '햄스터' }, { id: 'koala', label: '코알라' },
   ],
   fur: [
-    { id: 'honey', label: '꿀색', value: '#D9A066' }, { id: 'snow', label: '하양', value: '#FFF8F0' }, { id: 'cream', label: '크림', value: '#F6DDB5' },
-    { id: 'cocoa', label: '코코아', value: '#9C6B4E' }, { id: 'ash', label: '회색', value: '#A9AFBC' }, { id: 'ink', label: '먹색', value: '#565B70' },
-    { id: 'orange', label: '주황', value: '#F2995C' }, { id: 'lemon', label: '노랑', value: '#FFD966' }, { id: 'leaf', label: '초록', value: '#93CB7E' },
-    { id: 'rose', label: '분홍', value: '#F8B6C6' }, { id: 'sky', label: '하늘', value: '#9CCBEA' },
+    { id: 'honey', label: '꿀색', value: '#C98F56' }, { id: 'snow', label: '하양', value: '#F7F3EC' }, { id: 'cream', label: '크림', value: '#EBD3AC' },
+    { id: 'cocoa', label: '코코아', value: '#7D5644' }, { id: 'ash', label: '회색', value: '#9BA1AE' }, { id: 'ink', label: '먹색', value: '#3D4254' },
+    { id: 'orange', label: '주황', value: '#DB7F45' }, { id: 'lemon', label: '노랑', value: '#F0C850' }, { id: 'leaf', label: '초록', value: '#7FB069' },
+    { id: 'rose', label: '분홍', value: '#E3A5B0' }, { id: 'sky', label: '하늘', value: '#86B3D1' },
   ],
 };
 
