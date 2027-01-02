@@ -23,6 +23,9 @@ export const useSync = create<State>()(() => ({ channels: {}, pushed: null, sync
 
 export const channelStatus = (channel: Channel, status: string) => useSync.setState(s => ({ channels: { ...s.channels, [channel]: status } }));
 
+/** How often to ask the server by itself: seldom while changes are pushed, often while they are not. */
+export const pollEvery = (pushed: number, unpushed = 5000) => useSync.getState().channels.trip === 'SUBSCRIBED' ? pushed : unpushed;
+
 /** Ids are taken out of the path, so the list can be shown and shared. */
 export const plainPath = (path: string) => path.split('?')[0]!.replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, ':id');
 export function requestFailed(method: string, path: string, status: number) {

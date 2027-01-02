@@ -105,7 +105,7 @@ export function useFriendRequests() {
 }
 export function useInvitations() {
   const user = useUser();
-  return useQuery({ queryKey: ['invitations', user], enabled: live(user),
+  return useQuery({ queryKey: ['invitations', user], enabled: live(user), refetchInterval: 30_000,
     queryFn: ({ signal }) => api<Invitation[]>('/invitations', { signal }) });
 }
 export function useNotifications() {

@@ -16,6 +16,7 @@ import { useGame } from '../game';
 import { categories } from '../places';
 import { Btn, Fold, Meter, P, Pill, Row, Section } from '../ui';
 import { InviteCard, JoinRequests, LocationCard, Members, NicknameCard, PrepList, TripHeader, TripManage, WhereCard } from './PartyPanel';
+import { BringPlaces } from './TogetherBanner';
 import { wishesOf } from './WishPanel';
 
 /** 여행 일정 tab: the trip, who is in it, location, invites, plans and the shared level and challenges. */
@@ -40,6 +41,7 @@ export function UsPanel(props: Parameters<typeof LocationCard>[0]) {
   return <>
     <TripHeader />
     <JoinRequests />
+    <BringPlaces />
     <PrepList />
     <TodayPlan />
     <Members />
