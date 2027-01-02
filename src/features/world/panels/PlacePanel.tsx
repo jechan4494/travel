@@ -217,14 +217,14 @@ function NewPlace({ picked }: { picked: Pick }) {
   return <>
     {custom ? <>
       <Input label="장소 이름" value={name} maxLength={80} placeholder={spot.loading ? '이름을 찾는 중…' : '예: 강가 벤치, 묵을곳 앞 골목'} onChangeText={setTyped} />
-    </> : <>
+    </> : <View style={{ gap: 4 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <Text accessibilityRole="header" style={{ flex: 1, color: color.text, ...type.display }}>{view.enabled ? view.names.shown : picked.name}</Text>
         <LangButton view={view} />
       </View>
       <PlaceNames view={view} title={view.names.shown} />
-    </>}
-    {!custom && <Facts category={category} address={view.known ? '' : address} distance={distance} />}
+      <Facts category={category} address={view.known ? '' : address} distance={distance} />
+    </View>}
     {!game.ready ? <P soft>여행을 선택하면 이 장소를 저장하고 퀘스트를 만들 수 있어요.</P> : <>
       {!!draft.name && <PlaceActions picked={draft} name={draft.name} lat={picked.lat} lng={picked.lng} category={category} busy={busy}
         before={then => void save(then)} />}

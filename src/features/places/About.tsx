@@ -45,10 +45,10 @@ export function PlaceNames({ view, title }: { view: PlaceView; title: string }) 
       <Text style={{ color: color.muted, ...type.caption }}>이 장소만 바뀌어요. 늘 쓰는 언어는 마이 › 설정에서 정해요.</Text>
     </View>}
     {title !== names.shown && !!names.original && <Text style={{ color: color.text, ...type.body, fontWeight: '700' }}>{names.shown}</Text>}
-    {!!local && <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-      <Text style={{ flexShrink: 1, color: color.muted, ...type.label }}>{local}</Text><Copy text={local} what="현지 이름" />
+    {(!!local || !!names.english) && <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.sm }}>
+      {!!local && <><Text style={{ flexShrink: 1, color: color.muted, ...type.label }}>{local}</Text><Copy text={local} what="현지 이름" /></>}
+      {!!names.english && <Text style={{ flexShrink: 1, color: color.muted, ...type.caption }}>{local ? '· ' : ''}{names.english}</Text>}
     </View>}
-    {!!names.english && <Text style={{ color: color.muted, ...type.caption }}>{names.english}</Text>}
   </View>;
 }
 
