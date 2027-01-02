@@ -62,6 +62,8 @@ try {
     const onMap = p => p.page.evaluate(() => [...document.querySelectorAll('.tqc')].map(e => [e.querySelector('.tqc-name').textContent, (e.querySelector('.tqc-sprite').style.backgroundImage.match(/travel\/|(\w+-(?:fe)?male)/g) ?? []).find(x => x.includes('male'))]).sort().join());
     for (const p of [a, b]) check(/찬이,popo-female/.test(await onMap(p)) && /혜지,moru-male/.test(await onMap(p)), `${p.name}의 지도: 두 사람이 각자의 캐릭터`, await onMap(p));
     await shot(a, '지도'); await shot(b, '지도');
+    const touch = await a.page.evaluate(() => { const e = [...document.querySelectorAll('.tqc')].find(x => x.querySelector('.tqc-me')).querySelector('.tqc-sprite'), r = e.getBoundingClientRect(), at = (x, y) => e.contains(document.elementFromPoint(r.x + r.width * x, r.y + r.height * y)); return [at(0.5, 0.6), at(0.03, 0.05), at(0.97, 0.05)]; });
+    check(touch.join() === 'true,false,false', '몸을 누르면 캐릭터, 빈 모서리는 지도', touch.join());
     const mine = () => a.page.evaluate(() => { const e = [...document.querySelectorAll('.tqc')].find(x => x.querySelector('.tqc-me')).querySelector('.tqc-sprite'); return { play: e.style.animationName, row: e.style.backgroundPositionY }; });
     check((await mine()).play === 'tqt-idle', '서 있으면 대기', JSON.stringify(await mine()));
     await tap(a, '현재 위치 켜기 (실제 여행 모드)', { after: 3500 }); let at = from[0]; const heard = [];

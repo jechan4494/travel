@@ -119,7 +119,9 @@ ${gait()}
 @keyframes tqx-tilt{0%,100%{transform:rotate(0)}30%{transform:rotate(-1.8deg)}65%{transform:rotate(1.4deg)}}
 @keyframes tqx-hop{0%,100%{transform:scale(1.03,.95);animation-timing-function:cubic-bezier(.2,.7,.4,1)}45%{transform:translateY(-11px) scale(.985,1.02);animation-timing-function:cubic-bezier(.6,0,.8,.4)}}
 ${travelFrames}
-.tqc-sprite.travel{left:${(CELL - TRAVEL_CELL) / 2}px;top:${(BASELINE - groundAnchor.y / frameSize * TRAVEL_CELL).toFixed(2)}px;width:${TRAVEL_CELL}px;height:${TRAVEL_CELL}px}
+.tqc-sprite.travel{left:${(CELL - TRAVEL_CELL) / 2}px;top:${(BASELINE - groundAnchor.y / frameSize * TRAVEL_CELL).toFixed(2)}px;width:${TRAVEL_CELL}px;height:${TRAVEL_CELL}px;pointer-events:none}
+/* Only the body is touched: the empty corners of its cell lie over places people tap. */
+.tqc-sprite.travel i{position:absolute;left:24%;right:24%;top:16%;bottom:12%;pointer-events:auto}
 .tqc-me{position:absolute;left:50%;top:-12px;transform:translateX(-50%);font:800 11px/1 Pretendard,-apple-system,system-ui,sans-serif;
  color:#fff;background:#397D67;border:2px solid #fff;border-radius:9px;padding:3px 7px;white-space:nowrap;
  box-shadow:0 2px 5px rgba(0,0,0,.2)}
@@ -200,7 +202,7 @@ export class Puppet {
     if (style !== this.style) {
       this.style = style;
       this.sprite.className = 'tqc-sprite' + (style && ' ' + style);
-      this.sprite.innerHTML = '';
+      this.sprite.innerHTML = style === 'travel' ? '<i></i>' : '';
       this.sprite.removeAttribute('style');
       this.flip.className = 'tqc-flip';
       this.aux.className = 'tqc-aux';
