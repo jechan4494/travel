@@ -61,6 +61,13 @@ class Traveler(TestCase):
         self.assertEqual(self.client.put("/v1/me/couple/seen").status_code, 204)
         self.assertEqual(self.rpc()[0], "rpc/couple_saw")
 
+    def test_couple_day(self):
+        self.client.get("/v1/me/couple/day?on=2027-05-05")
+        self.assertEqual(self.rpc(), ("rpc/couple_day", {"p_day": "2027-05-05"}))
+        self.assertEqual(self.client.put("/v1/me/couple/day/seen?on=2027-05-05").status_code, 204)
+        self.assertEqual(self.rpc(), ("rpc/couple_day_saw", {"p_day": "2027-05-05"}))
+        self.assertEqual(self.client.get("/v1/me/couple/day?on=someday").status_code, 422)
+
     def test_collection(self):
         self.client.get("/v1/me/collection")
         self.assertEqual(self.rpc()[0], "rpc/collection")

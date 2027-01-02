@@ -80,6 +80,15 @@ def router(authenticated):
     def couple_seen(db: DB):
         rpc(db, "couple_saw")
 
+    @api.get("/me/couple/day")
+    def couple_day(on: date, db: DB):
+        """What the two celebrate where I am today, or null (202701080001)."""
+        return rpc(db, "couple_day", p_day=on.isoformat())
+
+    @api.put("/me/couple/day/seen", status_code=204)
+    def couple_day_seen(on: date, db: DB):
+        rpc(db, "couple_day_saw", p_day=on.isoformat())
+
     @api.put("/me/home")
     def set_home(body: Home, db: DB):
         return rpc(db, "set_home", p_city=body.city)
