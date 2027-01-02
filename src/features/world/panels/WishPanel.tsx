@@ -14,6 +14,10 @@ import { Btn, Card, Input, P, Pill, Row } from '../ui';
 
 /** 가고 싶은 곳: the trip's favorite places, newest first (the snapshot lists places oldest first). */
 export const wishesOf = (places: Saved[]) => places.filter(p => p.favorite).reverse();
+/** Saved for the trip but not on the list, such as places picked before picking put them there. */
+const othersOf = (places: Saved[]) => places.filter(p => !p.favorite && p.category !== 'stay' && p.status !== 'visited').reverse();
+/** Who put it on the list, as far as is known: the last to touch it. */
+const byWhom = (w: Saved) => w.updated_by ?? w.created_by;
 
 const seenKey = (me: string, trip: string) => `wish-seen-${me}-${trip}`;
 /** Wishes the partner added that I have not looked at yet. The first time, everything counts as seen. */
@@ -23,7 +27,7 @@ export function unseenWishes(game: Game): Saved[] {
   const wishes = wishesOf(ready.data.places);
   const seen = read<string[]>(seenKey(game.me, ready.trip.id));
   if (!seen) { remember(seenKey(game.me, ready.trip.id), wishes.map(w => w.id)); return []; }
-  return wishes.filter(w => w.created_by && w.created_by !== game.me && !seen.includes(w.id));
+  return wishes.filter(w => byWhom(w) && byWhom(w) !== game.me && !seen.includes(w.id));
 }
 function markSeen(game: Game) {
   const ready = game.ready;
@@ -35,7 +39,7 @@ export function WishNews() {
   const game = useGame();
   const fresh = unseenWishes(game);
   if (!fresh.length || !game.ready) return null;
-  const who = member(game.ready.data, fresh[0]!.created_by!);
+  const who = member(game.ready.data, byWhom(fresh[0]!)!);
   const first = fresh[0]!.label || fresh[0]!.name || '새 장소';
   return <Card tone="pink">
     <P bold>{iga(who)} 가고 싶은 곳을 추가했어요</P>
@@ -57,7 +61,7 @@ export function WishPanel() {
   useEffect(() => { markSeen(game); });
   if (!ready) return <P soft>여행을 선택하면 가고 싶은 곳을 모을 수 있어요.</P>;
   const { data, trip, act } = ready;
-  const wishes = wishesOf(data.places);
+  const wishes = wishesOf(data.places), others = othersOf(data.places);
   const lines = [...new Set(text.split(/\n|,/).map(l => l.trim()).filter(Boolean))].slice(0, 20);
 
   async function look() {
@@ -149,5 +153,18 @@ export function WishPanel() {
         <Icon name="chevron" size={18} color={color.faint} />
       </Pressable>)}
     </Card>
+    {others.length > 0 && <Card>
+      <P bold>저장만 해 둔 곳 {others.length}</P>
+      <P soft>별을 누르면 가고 싶은 곳에 담겨요.</P>
+      {others.map(o => <View key={o.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`저장한 곳 ${o.label || o.name}`} onPress={() => show(o)} style={{ flex: 1, minHeight: 48, justifyContent: 'center' }}>
+          <Text style={{ color: color.text, ...type.label }}>{o.label || o.name}</Text>
+          <Text style={{ color: color.muted, ...type.caption }}>{categories[o.category].label}{o.created_by ? ` · ${o.created_by === game.me ? '내가' : iga(member(data, o.created_by))} 저장` : ''}</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${o.label || o.name} 가고 싶은 곳에 담기`} disabled={ready.busy}
+          onPress={() => void act('place', { id: o.id, label: o.label ?? '', favorite: true })} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', opacity: ready.busy ? 0.5 : 1 }}>
+          <Icon name="star" size={22} color={color.muted} /></Pressable>
+      </View>)}
+    </Card>}
   </>;
 }

@@ -940,7 +940,9 @@ export default function World() {
       const existing = savedMatch(data?.places ?? [], picked);
       if (existing) return existing.id;
       const result = await state.act('spot', { name: picked.name, category: picked.category,
-        lat: picked.lat, lng: picked.lng, osm_ref: picked.osm_ref ?? undefined });
+        lat: picked.lat, lng: picked.lng, osm_ref: picked.osm_ref ?? undefined,
+        // Picked for this trip: it is on everyone's list of places to go, whatever is done with it next.
+        favorite: picked.category !== 'stay' });
       if (!result?.id) return null;
       await state.query.refetch();
       return result.id;
