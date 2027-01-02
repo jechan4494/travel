@@ -40,6 +40,8 @@ jobs:
         run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/hidden_couple.sql
       - name: Days the two hidden characters celebrate
         run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/couple_days.sql
+      - name: Stops each person clears, skips and keeps private
+        run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/stop_clear.sql
       - name: XP worth, undo, verification, daily visits and closed trips
         run: docker exec -i supabase_db_tripquest psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/xp_integrity.sql
       - name: Travellers' levels, homes, expeditions and stamps

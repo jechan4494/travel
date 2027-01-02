@@ -35,12 +35,27 @@ export type Expense = Entry & {
   category: string; participants: string[]; amount: number; currency: string; rate: number; krw: number;
 };
 export type Item = {
-  id: string; saved_id: string; day: string; starts: string; minutes: number; done: boolean; memo: string;
+  id: string; saved_id: string; day: string;
+  /** Null while the time or the length is not decided (202701090001). */
+  starts: string | null; minutes: number | null;
+  /** Mine: whether I cleared it. Before 202701090001 it was one tick for the whole trip. */
+  done: boolean; memo: string;
+  /** Mine too: cleared, skipped or still ahead, when I cleared it, and which mates cleared it (202701090001). */
+  state?: StopState; done_at?: string | null; done_by?: string[];
+  /** Set on a stop only I can see. */
+  owner_id?: string | null;
+  /** How we mean to get there. */
+  travel?: 'walk' | 'transit' | 'car' | null;
   /** Who changed it last and its edit counter (202612240001). */
   updated_by?: string | null; updated_at?: string; revision?: number;
   /** Its time is booked, so it keeps its place (202612290001); absent before that migration. */
   fixed?: boolean;
 };
+export type StopState = 'open' | 'done' | 'skipped';
+/** How I travel, where I am heading and what I have seen of each day. Nobody else's (202701090001). */
+export type Style = 'plan' | 'free';
+export type DayMark = { briefed: boolean; started: boolean; ended: boolean };
+export type Mine = { style: Style | null; current: string | null; days: Record<string, DayMark> };
 export type Photo = Entry & { path: string; cover: boolean; saved_id: string | null; experience_id?: string | null };
 export type RecordKind = 'food' | 'sight' | 'shop' | 'other';
 export type Experience = Entry & {
@@ -73,17 +88,22 @@ export type Snapshot = {
   /** 202612240001: trip status, my location settings and place comments. */
   trip?: { status: TripPhase; phase: TripPhase; relation: string | null; description: string | null; cover_path: string | null };
   me?: LocationMe;
+  /** Absent before 202701090001: stops are then ticked for everyone and always have a time. */
+  mine?: Mine;
   place_comments?: PlaceComment[];
 };
 export type Operation = 'invite' | 'remove_member' | 'nickname' | 'options' | 'place' | 'visit'
   | 'quest_create' | 'quest_edit' | 'quest_delete' | 'quest_status' | 'schedule' | 'reorder'
   | 'item_done' | 'item_delete' | 'note' | 'note_delete' | 'photo' | 'cover_clear' | 'expense' | 'expense_delete'
   | 'avatar' | 'spot' | 'spot_delete' | 'record' | 'record_edit' | 'record_delete' | 'comment' | 'quest_reorder'
-  | 'place_plan' | 'vote' | 'place_comment' | 'place_comment_delete' | 'item_edit' | 'quest_done';
+  | 'place_plan' | 'vote' | 'place_comment' | 'place_comment_delete' | 'item_edit' | 'quest_done'
+  | 'stop' | 'mine';
 export type Command = { request_id: string; operation: Operation; payload: Record<string, unknown> };
 export type Outcome = { code?: string; delta?: number; replayed?: boolean; queued?: boolean; id?: string;
   /** visit: whether the database accepted it as a GPS-verified arrival (202612210001). */
   verified?: boolean;
+  /** schedule: the stop was already there. */
+  existing?: boolean;
   /** quest_done: whether this part finished the whole quest. */
   completed?: boolean };
 /** A member's name: their trip nickname, else their profile nickname, else a neutral label. */

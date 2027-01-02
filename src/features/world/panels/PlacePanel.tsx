@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Image, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Image, Pressable, ScrollView, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { anchor } from '@/features/tutorial/anchors';
@@ -13,7 +13,7 @@ import { tripClock } from '@/features/trips/picks';
 import { member, type Category, type PlaceStatus, type QuestType, type Saved } from '@/types/adventure';
 import { useGame } from '../game';
 import { metres } from '../motion';
-import { directionsUrl } from '../network';
+import { directions } from '../directions';
 import { useSpot } from '../useSpot';
 import { useDraft } from '../drafts';
 import { tripDays } from '../stays';
@@ -25,6 +25,7 @@ import { askOf } from '../asks';
 import { QuestLine } from './HomePanel';
 import { AskCard, PlaceChat, useMates } from './PlaceAsk';
 import { RecordCard } from './RecordForm';
+import { StopLine } from './StopPanels';
 
 type Pick = Picked & { address?: string };
 
@@ -105,9 +106,6 @@ function Stats({ items }: { items: [string, string][] }) {
   </View>;
 }
 
-const openDirections = (lat: number, lng: number, name: string) =>
-  void Linking.openURL(directionsUrl(lat, lng, name, Platform.OS === 'ios'));
-
 /** One-tap quests that fit this kind of place. */
 function QuickQuests({ category, kind, taken, busy, onPick }: { category: Category; kind: string | null; taken?: string[];
   busy: boolean; onPick: (name: string, kind: QuestType) => void }) {
@@ -148,17 +146,28 @@ function PlaceActions({ saved, picked, name, lat, lng, category, before, busy }:
       mark: 'sheet:place-go', hide: settled, run: () => at(id => asking ? game.open({ type: 'ask', saved: id }, 'half') : void game.addStop(id)) },
     { label: '퀘스트 만들기', hint: '여기서 할 일 정하기', icon: 'plus', mark: 'sheet:place-quest', run: () => quick() },
   ];
+  /** One tap puts it at the end of the day on the map: nothing else has to be decided. */
+  const { journey } = game, quickly = !game.teaching && journey.on && !!journey.addDay && category !== 'stay', stops = saved ? data?.items.filter(i => i.saved_id === saved) ?? [] : [];
   const extra: { label: string; icon: string; run: () => void; hide?: boolean }[] = [
     { label: '묵을곳으로 정하기', icon: 'bed', hide: category !== 'stay', run: () => game.open(saved ? { type: 'stay', saved } : { type: 'stay', picked }, 'half') },
-    { label: '일정에 추가', icon: 'itinerary', run: () => at(id => game.open({ type: 'schedule', saved: id }, 'half')) },
+    { label: '일정에 추가', icon: 'itinerary', hide: quickly, run: () => at(id => game.open({ type: 'schedule', saved: id }, 'half')) },
+    { label: '날짜·시간 정해서 추가', icon: 'clock', hide: !quickly, run: () => at(id => game.open({ type: 'schedule', saved: id }, 'half')) },
+    { label: place?.favorite ? '가고 싶은 곳에서 빼기' : '가고 싶은 곳에 추가', icon: 'star', hide: !data, run: () => at(id => void game.ready!.act('place', { id, label: place?.label ?? '', favorite: !place?.favorite })
+      .then(ok => { if (ok && !place?.favorite) game.toast('가고 싶은 곳에 담았어요'); })) },
     { label: '걸어가는 길 보기', icon: 'route', hide: lat == null || lng == null, run: () => at(id => void game.headTo({ name: name || '목적지',
       lat: lat!, lng: lng!, saved: id, quest: data?.quests.find(q => q.saved_id === id && (q.status === 'NOT_STARTED' || q.status === 'IN_PROGRESS')) })) },
-    { label: '길찾기', icon: 'external', hide: lat == null || lng == null, run: () => openDirections(lat!, lng!, name || '목적지') },
+    { label: '길찾기', icon: 'external', hide: lat == null || lng == null, run: () => directions(lat!, lng!, name || '목적지') },
     { label: '같이 할 퀘스트 제안', icon: 'share', hide: !mate, run: () => quick(undefined, mate!.user_id) },
   ].filter(i => !i.hide);
   // Choosing a quest's place: making the quest is the obvious next tap.
   const lead = game.picking === 'quest' || settled ? '퀘스트 만들기' : items[0]!.label;
   return <View accessibilityRole="toolbar" style={{ gap: spacing.sm }}>
+    {stops.length > 0 && journey.on && <View style={{ backgroundColor: color.surface, borderRadius: radius.lg, paddingHorizontal: spacing.md }}>{stops.map(i => <StopLine key={i.id} item={i} note={journey.dayName(i.day)}
+      onPress={() => game.open({ type: 'stop', id: i.id }, 'half')} />)}</View>}
+    {quickly && <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+      <Btn grow tone="mint" icon="itinerary" label="일정에 추가" disabled={busy || game.ready?.busy} onPress={() => at(id => void journey.add(id))} />
+      {game.phase === 'ACTIVE' && <Btn grow tone="mint" label="지금 방문하기" disabled={busy || game.ready?.busy} onPress={() => at(id => void journey.visitNow(id))} />}
+    </View>}
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
       {items.filter(i => !i.hide).map(item => { const on = item.label === lead;
         return <Pressable key={item.label} ref={item.mark ? anchor(item.mark) : undefined} accessibilityRole="button" accessibilityLabel={item.label} disabled={busy}
@@ -309,8 +318,6 @@ function SavedPlace({ place, arrived, simulated }: { place: Saved; arrived?: boo
     </Section>}
 
     <Row>
-      <Btn small tone="plain" label={place.favorite ? '가고 싶은 곳에서 빼기' : '가고 싶은 곳에 추가'} icon="heart" disabled={busy}
-        onPress={() => act('place', { id: place.id, label: place.label ?? '', favorite: !place.favorite })} />
       <Btn small tone="plain" label="이름·분류" icon="edit" onPress={() => setEditing(!editing)} />
       {canDelete && <Btn small tone="plain" label="삭제" icon="trash" disabled={busy} onPress={() =>
         confirm('장소를 삭제할까요?', '방문·일정 기록이 있는 장소는 지울 수 없어요.', async () => {

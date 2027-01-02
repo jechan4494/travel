@@ -10,6 +10,8 @@ import { CharacterSprite } from '../CharacterSprite';
 import { challenges } from '../challenges';
 import { avatarOf } from '../characters';
 import { stamps } from '../dex';
+import { destination, isOpen, stateOf } from '@/features/itinerary/order';
+import { StopNumber } from '@/features/itinerary/Stops';
 import { useGame } from '../game';
 import { categories } from '../places';
 import { Btn, Fold, Meter, P, Pill, Row, Section } from '../ui';
@@ -117,7 +119,7 @@ function TodayPlan() {
   const { data, trip } = game.ready!;
   const today = tripToday(trip);
   const day = today >= trip.start_date && today <= trip.end_date ? today : trip.start_date;
-  const items = data.items.filter(i => i.day === day);
+  const items = data.items.filter(i => i.day === day), next = destination(items, day, data.mine?.current);
   const label = day === today ? '오늘 일정' : '첫날 일정';
   return <Pressable accessibilityRole="button" accessibilityLabel={`${label} 일정표 열기`} onPress={() => router.push('/itinerary')}
     style={{ backgroundColor: color.surface, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.md, ...shadow.card }}>
@@ -130,12 +132,10 @@ function TodayPlan() {
       </View>
     </View>
     {!items.length ? <Text style={{ color: color.muted, ...type.body }}>아직 정한 일정이 없어요. 눌러서 시간을 정해요.</Text>
-      : items.slice(0, 4).map((item, i) => <View key={item.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-        <Text style={{ width: 44, color: item.done ? color.faint : color.text, fontSize: 14, fontWeight: '800' }}>{item.starts.slice(0, 5)}</Text>
-        <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: item.done ? color.primary : i === items.findIndex(x => !x.done)
-          ? color.secondary : color.lineStrong }} />
-        <Text numberOfLines={1} style={{ flex: 1, color: item.done ? color.muted : color.text, ...type.body, fontWeight: '600',
-          textDecorationLine: item.done ? 'line-through' : 'none' }}>{placeName(data, item.saved_id)}</Text>
+      : items.slice(0, 4).map(item => <View key={item.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+        <Text style={{ width: 44, color: item.done ? color.faint : color.text, fontSize: 14, fontWeight: '800' }}>{item.starts?.slice(0, 5) ?? '미정'}</Text>
+        <StopNumber state={stateOf(item)} order={game.journey.numbers.get(item.id)} size={22} />
+        <Text numberOfLines={1} style={{ flex: 1, color: isOpen(item) ? color.text : color.muted, ...type.body, fontWeight: '600' }}>{placeName(data, item.saved_id)}{item.id === next?.id && day === today ? ' · 다음' : ''}</Text>
       </View>)}
     {items.length > 4 && <Text style={{ color: color.muted, ...type.caption }}>외 {items.length - 4}곳</Text>}
   </Pressable>;

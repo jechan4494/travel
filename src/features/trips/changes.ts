@@ -1,7 +1,7 @@
-import type { Command, Operation, Quest, Snapshot } from '@/types/adventure';
+import type { Command, Mine, Operation, Quest, Snapshot, StopState } from '@/types/adventure';
 
 /** Shown at once and taken back if the server refuses. Only changes whose result this phone can work out by itself. */
-const optimistic: Operation[] = ['item_done', 'item_delete', 'reorder', 'quest_reorder'];
+const optimistic: Operation[] = ['item_done', 'item_delete', 'reorder', 'quest_reorder', 'stop', 'mine'];
 export const isOptimistic = (operation: Operation) => optimistic.includes(operation);
 
 /**
@@ -11,6 +11,19 @@ export const isOptimistic = (operation: Operation) => optimistic.includes(operat
 export function applyChange(data: Snapshot, { operation, payload, request_id }: Command, me: string): Snapshot {
   const id = payload.id as string | undefined;
   switch (operation) {
+    // Mine alone. The place's visit and its points are the server's to decide, so nothing is claimed here.
+    case 'stop': {
+      const state = payload.status as StopState;
+      return { ...data, items: data.items.map(i => i.id === id ? { ...i, state, done: state === 'done', done_at: state === 'done' ? i.done_at ?? (payload.at as string | undefined) ?? null : null } : i),
+        ...(data.mine && state !== 'open' && data.mine.current === id && { mine: { ...data.mine, current: null } }) };
+    }
+    case 'mine': {
+      if (!data.mine) return data;
+      const day = payload.day as string | undefined, was = day ? data.mine.days[day] ?? { briefed: false, started: false, ended: false } : null, mark = payload.mark;
+      const mine: Mine = { style: (payload.style as Mine['style']) ?? data.mine.style, current: 'id' in payload ? (payload.id as string | null) : data.mine.current,
+        days: was ? { ...data.mine.days, [day!]: { briefed: true, started: was.started || mark === 'started', ended: mark === 'ended' || was.ended && mark !== 'resumed' } } : data.mine.days };
+      return { ...data, mine };
+    }
     case 'item_done':
       return { ...data, items: data.items.map(i => i.id === id ? { ...i, done: payload.done === true } : i) };
     case 'item_delete':
@@ -72,11 +85,13 @@ export async function drain(waiting: Command[], send: (command: Command) => Prom
   }
 }
 
-const names: Partial<Record<Operation, string>> = { quest_status: '퀘스트 완료', quest_done: '퀘스트 완료', quest_create: '새 퀘스트', record: '기록', visit: '도착', item_done: '일정 완료' };
+const names: Partial<Record<Operation, string>> = { quest_status: '퀘스트 완료', quest_done: '퀘스트 완료', quest_create: '새 퀘스트', record: '기록', visit: '도착', item_done: '일정 완료', stop: '장소 클리어', mine: '내 여행 설정' };
 /** One line for the list of what waits: what it is, and of what. */
 export function waitingLabel({ operation, payload }: Command, data: Snapshot) {
   const quest = data.quests.find(q => q.id === (payload.id ?? payload.quest_id))?.name ?? payload.name;
-  return [names[operation] ?? '변경', quest].filter(Boolean).join(' · ');
+  const stop = operation === 'stop' ? data.items.find(i => i.id === payload.id) : undefined, place = stop && data.places.find(p => p.id === stop.saved_id);
+  const what = operation === 'stop' && payload.status !== 'done' ? payload.status === 'skipped' ? '건너뛰기' : '완료 취소' : names[operation] ?? '변경';
+  return [what, quest ?? (place && (place.label || place.name))].filter(Boolean).join(' · ');
 }
 /** What to tell someone whose waiting change was refused. Their own words are given back, never lost. */
 export function refusal({ operation, payload }: Command, status: number) {

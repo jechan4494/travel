@@ -17,6 +17,8 @@ import { scene } from '../sprite-assets';
 import { QuestThumb } from './QuestThumb';
 import { Btn, Card, Failed, Item, Loading, P, Pill, Row, Section } from '../ui';
 import { NextStep } from './NextStep';
+import { StopLine } from './StopPanels';
+import { TripNow } from './TripNow';
 import { JoinRequests, PrepList } from './PartyPanel';
 import { WishNews, wishesOf } from './WishPanel';
 import { useMyRequests } from '@/features/trips/joins';
@@ -75,6 +77,7 @@ export function HomePanel() {
   return <>
     <JoinRequests />
     <WishNews />
+    <TripNow />
     <HomeCard />
     {game.prepNow && <PrepList />}
 
@@ -97,16 +100,10 @@ export function HomePanel() {
     <Section title={`오늘의 일정 · ${today.slice(5).replace('-', '/')}`}>
       {todays.length ? todays.map(q => <QuestLine key={q.id} quest={q} />)
         : <P soft>오늘로 날짜를 정한 퀘스트가 없어요. 퀘스트에서 방문 날짜를 정하면 여기에 모여요.</P>}
-      {data.items.filter(i => i.day === today).map(i => (
-        <Row key={i.id} style={{ flexWrap: 'nowrap' }}>
-          <Icon name="clock" size={18} color={color.muted} />
-          <P soft>{i.starts.slice(0, 5)} · {data.places.find(p => p.id === i.saved_id)?.label
-            || data.places.find(p => p.id === i.saved_id)?.name || '장소'}{i.memo ? ' · ' + i.memo : ''}</P>
-        </Row>
-      ))}
+      <View>{data.items.filter(i => i.day === today).map(i => <StopLine key={i.id} item={i} note={i.memo || undefined} onPress={() => game.open({ type: 'stop', id: i.id }, 'half')} />)}</View>
     </Section>
 
-    <Section title="다음 목적지" right={plan.length > 1 && <Btn small tone="sky" label="경로 미리보기" icon="route"
+    <Section title="다음 퀘스트" right={plan.length > 1 && <Btn small tone="sky" label="경로 미리보기" icon="route"
       disabled={game.stage.busy} onPress={previewPlan} />}>
       {upcoming.length ? upcoming.slice(0, 4).map(r => <QuestLine key={r.quest.id} quest={r.quest} />)
         : <P soft>방문 예정인 퀘스트가 없어요.</P>}

@@ -48,9 +48,9 @@ try {
     const s = await snapshot(), l = await stays(s.trip); check(l.length === 1 && l[0].check_in === '2027-01-16' && l[0].check_out === '2027-01-17', '1박 날짜 자동 입력', JSON.stringify(l));
     // Any place on the plain map, without being asked: the itinerary button.
     step(a, '일정에 추가'); const spot = await icon(['restaurant', 'cafe', 'fast_food', 'shop']); check(await sees(a, '일정에 추가'), '안내가 없어도 장소를 누르면 바로 선택지');
-    await tap(a, '일정에 추가'); await sees(a, '며칠째에 갈까요?'); await a.page.locator('[data-testid="field-시간"]').click(); await t.sleep(600); await tap(a, '13시', { role: 'radio', after: 800 }); await tap(a, '13시로 정하기', { after: 600 }); await shot(a, '일정에추가'); await tap(a, '일정에 추가하기', { after: 1500 });
+    await tap(a, '날짜·시간 정해서 추가'); await sees(a, '며칠째에 갈까요?'); await a.page.locator('[data-testid="field-시간"]').click(); await t.sleep(600); await tap(a, '13시', { role: 'radio', after: 800 }); await tap(a, '13시로 정하기', { after: 600 }); await shot(a, '일정에추가'); await tap(a, '일정에 추가하기', { after: 1500 });
     const after = await snapshot(); check(after.items.length === 1 && after.items[0].starts.startsWith('13:00'), `일정표에 저장: ${spot.name}`, JSON.stringify(after.items));
-    await tap(a, '걸어가는 길 보기', { after: 1500 }); await shot(a, '길보기'); check(await sees(a, '도보', 6000), '걸어가는 길 보기: 바로 가는 길 안내');
+    await a.page.goto(t.BASE + '/?place=' + after.items[0].saved_id); await sees(a, '걸어가는 길 보기', 20000); await t.sleep(2500); await tap(a, '걸어가는 길 보기', { after: 1500 }); await shot(a, '길보기'); check(await sees(a, '도보', 6000), '걸어가는 길 보기: 바로 가는 길 안내');
   }
   if (run === 'later') {
     await t.makeTrip(a, { name: '오사카 미정', start: '2027-01-16', end: '2027-01-19' }); await sees(a, '묵을곳 정하기', 20000);

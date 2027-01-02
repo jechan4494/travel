@@ -45,7 +45,7 @@ def validate_action(operation, payload):
         if operation in ("remove_member", "quest_edit", "quest_delete", "quest_status",
                          "item_done", "item_delete", "expense_delete", "note_delete", "place",
                          "spot_delete", "record_edit", "record_delete", "place_plan", "place_comment_delete",
-                         "item_edit", "quest_done"):
+                         "item_edit", "quest_done", "stop"):
             uid(payload.get("id"))
         if operation in ("visit", "schedule", "vote", "place_comment") or payload.get("saved_id") is not None:
             uid(payload.get("saved_id"))
@@ -90,9 +90,22 @@ def validate_action(operation, payload):
                 check(len(set(values)) == len(values))
             check(set(payload["before"]) == set(payload["ids"]))
         if operation == "schedule":
-            integer("minutes", 1, 1440)
-            text("starts", 5)
-            check(time.fromisoformat(payload["starts"]).strftime("%H:%M") == payload["starts"])
+            # A stop may have no time and no length yet (202701090001).
+            check(payload.get("at") in (None, "next"))
+            if payload.get("after") is not None:
+                uid(payload["after"])
+        if operation == "stop":
+            check(payload.get("status") in ("done", "skipped", "open") and set(payload) <= {"id", "status", "gps", "at"})
+            if payload.get("at") is not None:
+                check(isinstance(payload["at"], str) and len(payload["at"]) <= 40)
+                check(datetime.fromisoformat(payload["at"]).tzinfo is not None)
+        if operation == "mine":
+            check(payload and set(payload) <= {"id", "style", "day", "mark"})
+            if payload.get("id") is not None:
+                uid(payload["id"])
+            check(payload.get("style") in (None, "plan", "free"))
+            check(payload.get("mark") in (None, "briefed", "started", "ended", "resumed"))
+            check((payload.get("mark") is None) == (payload.get("day") is None))
         if operation == "expense":
             text("category", 40)
             text("currency", 3)
@@ -151,7 +164,8 @@ def validate_action(operation, payload):
         if operation == "place_comment":
             text("body", 500)
             check(len(payload) == 2)
-        if operation == "item_edit":
+        if operation in ("item_edit", "schedule"):
+            check(payload.get("travel") in (None, "walk", "transit", "car"))
             if payload.get("starts") is not None:
                 text("starts", 5)
                 check(time.fromisoformat(payload["starts"]).strftime("%H:%M") == payload["starts"])
@@ -182,9 +196,11 @@ def validate_action(operation, payload):
                 check(moment.tzinfo is not None)
                 check(datetime(2000, 1, 1, tzinfo=timezone.utc) <= moment
                       <= datetime.now(timezone.utc) + timedelta(days=2))
+        for field in ("once", "private", "share"):
+            check(payload.get(field) is None or type(payload[field]) is bool)
         if operation in ("visit", "record") and payload.get("simulated") is not None:
             check(type(payload["simulated"]) is bool)
-        if operation == "visit" and payload.get("gps") is not None:
+        if operation in ("visit", "stop") and payload.get("gps") is not None:
             # The fix the database checks against the place for a GPS-verified arrival.
             gps = payload["gps"]
             check(isinstance(gps, dict) and set(gps) <= {"lat", "lng", "accuracy"})

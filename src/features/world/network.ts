@@ -129,3 +129,11 @@ export function directionsUrl(lat: number, lng: number, name: string, ios: boole
   return ios ? `https://maps.apple.com/?daddr=${lat},${lng}&q=${q}&dirflg=w`
     : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=walking`;
 }
+
+/** Named places of these OSM kinds around a point (Photon, free OSM data). */
+export async function around([lng, lat]: LngLat, tags: string[], km: number, signal?: AbortSignal) {
+  const params = new URLSearchParams({ lat: lat.toFixed(3), lon: lng.toFixed(3), radius: String(km), limit: '30' });
+  for (const tag of tags) params.append('osm_tag', tag);
+  const data = await getJson('https://photon.komoot.io/reverse?' + params, 8000, signal) as { features?: unknown[] };
+  return (data.features ?? []).map(f => fromPhoton(f as Parameters<typeof fromPhoton>[0])).filter(p => !!p);
+}

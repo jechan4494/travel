@@ -17,6 +17,7 @@ import { QuestThumb } from './panels/QuestThumb';
 import type { PrepId, PrepStep } from './prepare';
 import { rowsOf, todayProgress, trackerOrder } from './quest-flow';
 import { distanceLabel, phases } from './quests';
+import { FreeCard, StopCard, useCardMode } from './StopCard';
 import { Btn, Meter, Press } from './ui';
 
 /** My point on the map, re-read when it moves more than a few metres (GPS or the walking preview). */
@@ -36,6 +37,13 @@ function useMyPoint() {
 export function NowCard({ nearby }: { nearby: string | null }) {
   const game = useGame();
   const step = game.prepNow;
+  const mode = useCardMode(s => s.mode), { journey } = game, travelling = journey.on && game.phase === 'ACTIVE' && !game.teaching;
+  if (step && !journey.items.length) return <PrepCard step={step} steps={game.prep} />;
+  // A quest on its way, or chosen, keeps its card; otherwise the day's stops lead.
+  if (travelling && mode !== 'quest' && !(mode === null && game.goal?.quest)) {
+    if (journey.items.length) return <StopCard nearby={nearby} />;
+    if (journey.style === 'free') return <FreeCard />;
+  }
   if (step) return <PrepCard step={step} steps={game.prep} />;
   return <QuestNow nearby={nearby} />;
 }
@@ -68,6 +76,17 @@ function PrepCard({ step, steps }: { step: PrepStep; steps: PrepStep[] }) {
       {!game.teaching && <Btn tone="plain" label="나중에" onPress={() => game.postpone(step.id)} />}
     </View>
   </Animated.View>;
+}
+
+/** Back to the day's stops, or to what is around when nothing is planned. */
+function StopsButton({ wide }: { wide?: boolean }) {
+  const game = useGame(), { journey } = game;
+  if (!journey.on || game.phase !== 'ACTIVE' || game.teaching) return null;
+  const stops = journey.items.length > 0 || journey.style === 'free', press = () => stops ? useCardMode.setState({ mode: 'stop' }) : game.open({ type: 'explore' }, 'full');
+  if (wide) return <Btn grow tone="mint" icon={stops ? 'itinerary' : 'search'} label={stops ? '오늘 일정' : '주변 탐험'} onPress={press} />;
+  return <Press label={stops ? '오늘 일정 카드 보기' : '주변 탐험하기'} onPress={press} scaleTo={0.92}
+    style={{ width: touch, height: touch, borderRadius: radius.sm + 2, backgroundColor: color.sunken, alignItems: 'center', justifyContent: 'center' }}>
+    <Icon name={stops ? 'itinerary' : 'search'} size={18} color={color.text} /></Press>;
 }
 
 function QuestNow({ nearby }: { nearby: string | null }) {
@@ -103,7 +122,8 @@ function QuestNow({ nearby }: { nearby: string | null }) {
           : '가고 싶은 장소를 누르면 돼요'}</Text>
       </View>
     </Pressable>
-    <View ref={anchor('quest-new')} collapsable={false} style={{ flexDirection: 'row' }}>
+    <View ref={anchor('quest-new')} collapsable={false} style={{ flexDirection: 'row', gap: spacing.sm }}>
+      <StopsButton wide />
       <Btn grow icon="plus" label={data.quests.length ? '새 퀘스트 만들기' : '첫 퀘스트 만들기'} onPress={() => game.startPick('quest')} /></View>
   </View>;
 
@@ -131,6 +151,7 @@ function QuestNow({ nearby }: { nearby: string | null }) {
         <Text numberOfLines={1} style={{ color: color.muted, ...type.caption }}>{progress.today ? '오늘의 모험' : '이번 여행'} {progress.done}/{progress.total}</Text>
         <View style={{ flexDirection: 'row' }}><Meter value={progress.total ? progress.done / progress.total : 0} color={color.secondary} height={6} /></View>
       </Press>
+      <StopsButton />
       {order.length > 1 && <Press label="다음 퀘스트 보기" onPress={() => move(1)} scaleTo={0.92}
         style={{ width: touch, height: touch, borderRadius: radius.sm + 2, backgroundColor: color.sunken, alignItems: 'center', justifyContent: 'center' }}>
         <Icon name="chevron" size={18} color={color.text} /></Press>}

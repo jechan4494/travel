@@ -7,6 +7,8 @@ import { Screen } from '@/components/Screen';
 import { confirmAction, notify } from '@/lib/dialog';
 import { codeLink, shareText } from '@/features/social/Share';
 import { Btn, Card, Failed, Loading, P, Section } from '@/features/world/ui';
+import { StyleChoice } from '@/features/world/panels/StopPanels';
+import { useAdventure } from '@/features/trips/useAdventure';
 import { ApiError } from '@/services/api';
 import { color, radius, spacing, type } from '@/theme/tokens';
 import { useExpedition, useOwnNews, useTraveler, useTravelerActions } from './api';
@@ -63,6 +65,7 @@ function Reveal({ e, trip, learn }: { e: Expedition; trip: string; learn: boolea
     <Btn icon="map" tone={learn ? 'pink' : 'plain'} label="지도에서 시작하기" onPress={() => toTab('map')} />
   </View>}>
     <Banner e={e} />
+    {!learn && <HowToTravel trip={trip} />}
     <Section title="나의 원정 퀘스트">
       {e.quests.map(q => <Line key={q.slot} icon={slotIcons[q.slot]} label={q.name} value={`+${q.xp} XP`} />)}
       <P soft>{`모두 마치면 +${e.all_bonus} XP. 마음에 들지 않는 퀘스트는 완료하기 전에 바꿀 수 있고, 일행의 퀘스트는 바뀌지 않아요.`}</P>
@@ -79,6 +82,18 @@ function Reveal({ e, trip, learn }: { e: Expedition; trip: string; learn: boolea
     </Card>
     {e.mate && <P soft>합류한 뒤에 남긴 활동부터 내 경험치가 돼요.</P>}
   </Screen>;
+}
+
+/** 계획형 / 자유형, right after the trip is made. Passing it by is "later": it is offered again on the map. */
+function HowToTravel({ trip }: { trip: string }) {
+  const state = useAdventure(trip), { mine } = state.data ?? {};
+  const [later, setLater] = useState(false);
+  if (!mine || later) return null;
+  return <Section title="이번 여행은 어떻게 떠날까요?">
+    <StyleChoice value={mine.style} busy={state.busy} onPick={style => void state.act('mine', { style })} />
+    <P soft>언제든 바꿀 수 있고, 일정과 기록은 그대로예요. 메이트는 각자 골라요.</P>
+    {!mine.style && <Btn small tone="plain" label="나중에 선택" onPress={() => setLater(true)} />}
+  </Section>;
 }
 
 function useRun() {

@@ -299,5 +299,3 @@ export const sparkMarker = (map: MapLibre, point: [number, number], still: boole
 /** Quiet twinkling around a special place's pin. */
 export const twinkleMarker = (map: MapLibre, point: [number, number], still: boolean) => sprinkle(map, point, 'tq-twinkle', still,
   [['2px', '14px', '--d:0ms'], ['52px', '4px', '--d:800ms'], ['50px', '42px', '--d:1600ms']]);
-
-export const heartUrl = () => url(extras.heart);
