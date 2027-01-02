@@ -38,7 +38,7 @@ export function HomePanel() {
       style={{ width: '100%', aspectRatio: 1.6, borderRadius: radius.lg }} />}
     {pendingInvite() ? <Card tone="pink">
       <P bold>여행에 초대받았어요</P>
-      <P soft>{'처음이면 아래 ‘회원가입’으로 계정을 만들고, 계정이 있으면 로그인하세요. 로그인하는 순간 함께하는 여행으로 바로 들어가요.'}</P>
+      <P soft>{'처음이어도 카카오로 바로 시작할 수 있어요. 로그인하는 순간 함께하는 여행으로 바로 들어가요.'}</P>
     </Card> : <View style={{ gap: 4 }}>
       <Text style={{ color: color.text, ...type.display }}>함께 완성하는 여행 지도</Text>
       <P soft>지도에서 장소를 고르고, 하고 싶은 일을 퀘스트로 만들고, 다녀온 곳을 함께 기록해요.</P>

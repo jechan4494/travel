@@ -8,8 +8,7 @@ const ok = async (p, ...x) => { const r = await api(p, ...x); if (r.status >= 30
 try {
   // B skips everything after the nickname.
   t.step(b, '건너뛰기');
-  const skip = async () => { await b.page.goto(t.BASE + '/account/signup', { waitUntil: 'domcontentloaded', timeout: 90000 }); await b.page.locator('input').first().waitFor({ timeout: 90000 });
-    await t.type(b, '이메일', `mb.${stamp}@example.test`); await t.type(b, '비밀번호', 'travel-pass-1'); await tap(b, '회원가입'); await b.page.waitForURL(/onboarding/, { timeout: 30000 });
+  const skip = async () => { await t.enter(b, `mb.${stamp}@example.test`); await b.page.waitForURL(/onboarding/, { timeout: 30000 });
     await t.type(b, '닉네임', '혜지'); await tap(b, '다음'); await tap(b, '모두 건너뛰기', { after: 1500 }); };
   await Promise.all([t.signup(a, `ma.${stamp}@example.test`, '찬이', '남성'), skip()]);
   check(!!await t.find(b, '지도', { role: 'tab', timeout: 30000 }), '건너뛰면 바로 지도');

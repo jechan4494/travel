@@ -240,6 +240,8 @@ export default async d => {
   await d.wait(1500);
   await d.click(a, '로그아웃', { exact: true });
   await d.wait(2500);
+  await d.go(a, '/login');
+  await d.click(a, '기존 이메일 계정으로 로그인', { exact: true });
   await d.type(a, '이메일', 'chan.e2e@example.test');
   await d.type(a, '비밀번호', 'travel-pass-1');
   await d.click(a, '로그인', { exact: true });

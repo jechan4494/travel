@@ -100,7 +100,7 @@ function Tracker({ nearby }: { nearby: string | null }) {
         <Text style={{ color: color.text, ...type.heading }}>{game.me ? '여행을 만들고 친구를 초대해요'
           : invited ? '여행에 초대받았어요' : '함께하는 여행을 시작해요'}</Text>
         <Text style={{ color: color.muted, ...type.caption }}>{game.me ? '새 여행을 만들거나, 친구 탭에서 친구를 추가하거나, 받은 초대를 열어 보세요'
-          : invited ? '가입하거나 로그인하면 바로 이어져요' : '로그인하면 친구들과 같은 지도에서 함께 움직여요'}</Text>
+          : invited ? '로그인하면 바로 이어져요' : '로그인하면 친구들과 같은 지도에서 함께 움직여요'}</Text>
       </View>
       <Icon name="chevron" color={color.muted} />
     </Pressable>;

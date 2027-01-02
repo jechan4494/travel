@@ -143,13 +143,19 @@ export async function api(p, path, method = 'GET', body) {
 }
 
 // ---- shared beginnings ----
+/** A new account (made at the stand-in server: the app itself only makes them with Kakao), signed in by e-mail. */
+export async function enter(p, email) {
+  const r = await fetch('http://127.0.0.1:54400/auth/v1/signup', { method: 'POST', body: JSON.stringify({ email, password: 'travel-pass-1' }) });
+  if (!r.ok) throw Error('signup ' + r.status);
+  await p.page.goto(BASE + '/login', { waitUntil: 'domcontentloaded', timeout: 90000 });
+  await find(p, '기존 이메일 계정으로 로그인', { timeout: 90000 }); await tap(p, '기존 이메일 계정으로 로그인');
+  await type(p, '이메일', email); await type(p, '비밀번호', 'travel-pass-1');
+  await tap(p, '로그인', { role: 'button' });
+}
 /** tutorial: false (the default) signs up someone who has already seen the tutorial, so the plain new-trip guide shows. */
 export async function signup(p, email, nickname, gender, { tutorial = false } = {}) {
   step(p, '가입');
-  await p.page.goto(BASE + '/account/signup', { waitUntil: 'domcontentloaded', timeout: 90000 });
-  await p.page.locator('input').first().waitFor({ timeout: 90000 });
-  await type(p, '이메일', email); await type(p, '비밀번호', 'travel-pass-1');
-  await tap(p, '회원가입');
+  await enter(p, email);
   await p.page.waitForURL(/onboarding/, { timeout: 30000 });
   await type(p, '닉네임', nickname); await tap(p, gender);
   await tap(p, '다음'); await tap(p, '연인', { exact: false }); await tap(p, '다음');

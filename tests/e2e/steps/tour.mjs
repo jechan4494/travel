@@ -2,7 +2,7 @@
 // with the layout checker (sideways scroll, clipped text, overlapping buttons). Screenshots go to TOUR_DIR.
 // Usage: TOUR_DIR=D:/Verification/travel/before node drive.mjs steps/tour.mjs   (fresh localbase: --reset)
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { people, PASS } from './lib.mjs';
+import { people, signup } from './lib.mjs';
 
 const OUT = process.env.TOUR_DIR ?? 'tour';
 const sizes = [[375, 667], [390, 844], [393, 852], [430, 932]];
@@ -39,13 +39,7 @@ export default async d => {
   await d.go(a, '/');
   await d.wait(2500);
   await shoot(a, '01-login');
-  await d.go(a, '/account/signup');
-  await d.wait(1500);
-  await shoot(a, '02-signup');
-  await d.type(a, '이메일', people.A.email);
-  await d.type(a, '비밀번호', PASS);
-  await d.click(a, '회원가입', { exact: true });
-  await a.waitForFunction(() => location.pathname === '/onboarding', { timeout: 20000 });
+  await signup(d, 'A');
   await d.wait(1200);
   // Onboarding, one page at a time
   await shoot(a, '03-onboarding-profile');

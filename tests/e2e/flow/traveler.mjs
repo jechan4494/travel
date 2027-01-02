@@ -15,8 +15,7 @@ const tab = async name => { await t.find(p, name, { exact: false, role: 'tab', t
 try {
   // Sign up, and the five steps: closed half way it comes back to the same one.
   t.step(p, '온보딩');
-  await open('/account/signup'); await p.page.locator('input').first().waitFor({ timeout: 90000 });
-  await t.type(p, '이메일', `tr.${Date.now().toString(36)}@example.test`); await t.type(p, '비밀번호', 'travel-pass-1'); await tap(p, '회원가입');
+  await t.enter(p, `tr.${Date.now().toString(36)}@example.test`);
   await p.page.waitForURL(/onboarding/, { timeout: 30000 });
   check(!(await t.text(p)).includes('건너뛰기'), '닉네임은 건너뛸 수 없음');
   await t.type(p, '닉네임', '찬이'); await tap(p, '남성'); await tap(p, '다음'); await tap(p, '혼자', { exact: false }); await tap(p, '다음');
