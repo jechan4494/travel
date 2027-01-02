@@ -55,6 +55,7 @@ import { distanceLabel, isOpen, needOf, phaseOf, planLine, questArt, typeOf, ver
 import { photoKey } from './place-info';
 import { LocationHelp, type LocationProblem } from './LocationHelp';
 import { RewardBurst } from './Reward';
+import { TogetherBanner } from './panels/TogetherBanner';
 import { Stage } from './stage';
 import { useCalm } from '@/lib/calm';
 import { feel } from '@/lib/haptics';
@@ -1457,6 +1458,8 @@ export default function World() {
           }} />}
         <SimControls stage={stage} top={topBar + 56} />
         {cards && (questioned ? <AskBanner bottom={tabBar + PEEK + 12} /> : <ProposalBanner bottom={tabBar + PEEK + 12} />)}
+        <TogetherBanner bottom={tabBar + PEEK + 12} hidden={!me || tab !== 'map' || snap !== 'peek' || !!picking || teaching || introduce || !!ready && (questioned || invited)}
+          asked={prepNow?.id === 'invite' || !!prep.find(p => p.id === 'invite')?.later} />
         {picking && root ? <PickBar kind={picking} bottom={tabBar} /> : <Sheet snap={shownSnap} onSnap={resize} bottom={tabBar} top={insets.top + 8} page={shownPanel}
           header={<SheetHeader panel={shownPanel} nearby={nearby} />}>
           <Panels panel={shownPanel} sharing={sharing} setSharing={setSharing} gpsOn={gpsOn} setGpsOn={switchGps}

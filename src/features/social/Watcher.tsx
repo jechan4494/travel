@@ -62,6 +62,7 @@ export function SocialWatcher() {
           // The talk, or the card that asks, is on screen already.
           if (row.kind === 'place_comment' && row.ref_id === chat.open) return;
           if (row.kind === 'place_asked' && row.trip_id === useEvents.getState().trip && chat.card) return;
+          if (row.kind === 'trip_invite' && chat.card) return;
           const list = client.getQueryData<Notice[]>(['notifications', user]);
           const full = list?.find(n => n.id === row.id) ?? { ...row, actor: null as Notice['actor'], trip_name: null, payload: row.payload ?? {} };
           // The list may not be loaded (nobody opened it): the trip knows the names too.

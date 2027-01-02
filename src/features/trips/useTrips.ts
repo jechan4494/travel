@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useUser } from '@/features/auth/user';
 import { api, configured } from '@/services/api';
 import { read, remember } from '@/services/offline';
+import { pollEvery } from '@/stores/sync';
 import { useSelection } from '@/stores/selection';
 import { validate, type Draft, type Trip } from './model';
 
@@ -12,6 +13,8 @@ export function useTrips() {
   const queryKey = ['trips', id];
   const query = useQuery({
     queryKey,
+    // A trip I was let into, a new name or other dates: pushed when possible, asked for otherwise.
+    refetchInterval: () => pollEvery(60_000, 15_000),
     enabled: Boolean(id && configured),
     initialData: () => id ? read<Trip[]>('trips-' + id) : undefined,
     initialDataUpdatedAt: 0,
