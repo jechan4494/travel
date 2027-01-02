@@ -58,6 +58,14 @@ try {
     const saved = (await api(a, '/me')).body.look; check(saved.base === 'travel' && saved.characterId === 'popo' && saved.appearanceGender === 'female', '종류와 외형이 따로 저장됨', JSON.stringify(saved));
     check(await grown(a) === before, '프로필 성별, 레벨, 업적은 그대로', before + ' → ' + await grown(a));
     check((await api(b, '/me', 'PUT', { look: { base: 'travel', characterId: 'moru', appearanceGender: 'male' } })).status < 300, '상대는 모루 남자');
+    // The former dress-up character: gone from the picker, and someone who wore it is the first traveller until they choose.
+    await a.page.goto(t.BASE + '/character'); await sees(a, '다른 캐릭터', 30000); await t.sleep(1200); check(!/직접 꾸미기|추천|랜덤 코디/.test(await t.text(a)) && /기본 캐릭터 A/.test(await t.text(a)) && /기본 캐릭터 B/.test(await t.text(a)), '직접 꾸미기는 없고 기본 캐릭터 A·B는 있음');
+    await tap(a, '기본 캐릭터 B'); await shot(a, '다른캐릭터'); await tap(a, '저장', { after: 1800 }); await tap(a, '확인', { timeout: 4000 }).catch(() => {}); check((await api(a, '/me')).body.look.base === 'girl', '기본 캐릭터 B 저장');
+    await api(a, '/me', 'PUT', { look: { base: 'chibi', hair: 'bob', top: 'hoodie' } }); await a.page.goto(t.BASE + '/character'); await sees(a, '누구와 여행할까요?', 30000); await t.sleep(1200);
+    await shot(a, '예전꾸미기');
+    const worn = await a.page.evaluate(() => ({ stage: [...document.querySelectorAll('[aria-label="캐릭터 쓰다듬기"] img')].map(i => i.src.match(/\w+-(?:fe)?male/)?.[0]), on: [...document.querySelectorAll('[role=radio][aria-checked=true]')].map(e => e.getAttribute('aria-label')) }));
+    check(worn.stage.includes('luka-male') && worn.on.some(l => l.startsWith('루카')), '예전에 꾸민 사람은 루카로 보임', JSON.stringify(worn));
+    await api(a, '/me', 'PUT', { look: saved });
     step(a, '지도'); await quest('첫 퀘스트'); await Promise.all([enter(a), enter(b)]);
     const onMap = p => p.page.evaluate(() => [...document.querySelectorAll('.tqc')].map(e => [e.querySelector('.tqc-name').textContent, (e.querySelector('.tqc-sprite').style.backgroundImage.match(/travel\/|(\w+-(?:fe)?male)/g) ?? []).find(x => x.includes('male'))]).sort().join());
     for (const p of [a, b]) check(/찬이,popo-female/.test(await onMap(p)) && /혜지,moru-male/.test(await onMap(p)), `${p.name}의 지도: 두 사람이 각자의 캐릭터`, await onMap(p));

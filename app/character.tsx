@@ -7,12 +7,12 @@ import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { useUser } from '@/features/auth/user';
 import { Builder } from '@/features/character/Builder';
-import { blank, savable, type Look } from '@/features/character/look';
+import { blank, lookOf, savable, type Look } from '@/features/character/look';
 import { saveProfile, socialProblem, useCharacterItems, useProfile } from '@/features/social/api';
 import { confirmAction, notify } from '@/lib/dialog';
 import { color, radius, spacing, type } from '@/theme/tokens';
 
-/** 마이페이지 › 캐릭터 꾸미기. The saved look shows the same on every trip and every friend's map. */
+/** 마이페이지 › 캐릭터 바꾸기. The saved look shows the same on every trip and every friend's map. */
 export default function Character() {
   const user = useUser();
   const client = useQueryClient();
@@ -21,7 +21,7 @@ export default function Character() {
   const [look, setLook] = useState<Look | null>(null);
   const [busy, setBusy] = useState(false);
   const [cheer, setCheer] = useState(false);
-  const current = look ?? profile.data?.look ?? blank;
+  const current = look ?? lookOf(profile.data?.look) ?? blank;
   async function save() {
     setBusy(true);
     try {
@@ -45,7 +45,7 @@ export default function Character() {
       <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.sm }}>
         <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={close} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="close" color={color.text} /></Pressable>
-        <Text accessibilityRole="header" style={{ flex: 1, textAlign: 'center', color: color.text, ...type.title }}>캐릭터 꾸미기</Text>
+        <Text accessibilityRole="header" style={{ flex: 1, textAlign: 'center', color: color.text, ...type.title }}>캐릭터 바꾸기</Text>
         <View style={{ width: 48 }} />
       </View>
       <Builder look={current} onChange={setLook} name={profile.data?.nickname ?? '나'} cheer={cheer} known={known} />

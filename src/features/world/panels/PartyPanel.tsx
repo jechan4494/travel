@@ -411,7 +411,7 @@ export function NicknameCard() {
     <Input label="여행 별명" value={nickname} maxLength={40} onChangeText={setNickname} />
     <Row>
       <Btn small tone="plain" label="별명 저장" disabled={busy || !nickname.trim()} onPress={() => act('nickname', { name: nickname })} />
-      <Btn small tone="plain" icon="shirt" label="캐릭터 꾸미기" onPress={() => router.push('/character')} />
+      <Btn small tone="plain" icon="shirt" label="캐릭터 바꾸기" onPress={() => router.push('/character')} />
     </Row>
   </Card>;
 }
