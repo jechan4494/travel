@@ -11,7 +11,7 @@ export type Gender = 'male' | 'female' | 'none';
 export type Style = 'couple' | 'friends' | 'family' | 'solo' | 'other';
 export type NotificationKind = 'friend_request' | 'friend_accepted' | 'trip_invite' | 'trip_joined' | 'join_request'
   | 'place_added' | 'schedule_changed' | 'quest_created' | 'quest_completed' | 'trip_started' | 'trip_ended'
-  | 'quest_proposed' | 'quest_answered';
+  | 'quest_proposed' | 'quest_answered' | 'place_asked' | 'place_answered' | 'place_comment';
 export type Profile = {
   user_id: string; nickname: string | null; gender: Gender; travel_style: Style | null; photo_path: string | null;
   onboarded: boolean; look: Look | null; code: string | null; unread: number;
@@ -27,7 +27,7 @@ export type Preview = { trip_id: string; name: string; country: string; city: st
   relation: string | null; cover_path: string | null; status: string; owner: Card; members: Card[] };
 export type Invitation = { id: string; created_at: string; inviter: Card; trip: Preview; status?: string };
 export type Notice = { id: string; kind: NotificationKind; trip_id: string | null; ref_id: string | null;
-  payload: { name?: string; status?: string; together?: boolean; part?: boolean; category?: string; accepted?: boolean };
+  payload: { name?: string; status?: string; together?: boolean; part?: boolean; category?: string; accepted?: boolean; note?: string };
   read_at: string | null; created_at: string; actor: Card | null; trip_name: string | null };
 
 export const relations: { id: Relation; label: string }[] = [
@@ -187,8 +187,8 @@ export function socialProblem(error: unknown) {
 }
 
 /** Notification text, the same wording as the push messages (server/push.py). */
-export function noticeText(n: Notice) {
-  const who = n.actor?.nickname ?? '여행 메이트';
+export function noticeText(n: Notice, known?: string) {
+  const who = n.actor?.nickname ?? known ?? '여행 메이트';
   const name = n.payload.name ?? n.trip_name ?? '여행';
   switch (n.kind) {
     case 'friend_request': return `${who}님이 친구 요청을 보냈어요.`;
@@ -204,6 +204,9 @@ export function noticeText(n: Notice) {
     case 'quest_proposed': return `${who}님이 새로운 퀘스트를 제안했어요! ${n.payload.name ?? ''}`;
     case 'quest_answered': return n.payload.accepted ? `${who}님이 「${n.payload.name ?? ''}」 제안을 수락했어요. 같이 해요!`
       : `${who}님이 「${n.payload.name ?? ''}」 제안을 다음으로 미뤘어요.`;
+    case 'place_asked': return `${who}님: 여기 어때? 「${n.payload.name ?? ''}」${n.payload.note ? ` ${n.payload.note}` : ''}`;
+    case 'place_answered': return n.payload.accepted ? `${who}님: 「${n.payload.name ?? ''}」 좋아! 들를 곳에 추가했어요.` : `${who}님: 「${n.payload.name ?? ''}」 이번에는 글쎄요.`;
+    case 'place_comment': return `${who}님 (「${n.payload.name ?? ''}」): ${n.payload.note ?? ''}`;
     case 'trip_started': return `「${n.trip_name ?? '여행'}」 여행이 시작됐어요!`;
     case 'trip_ended': return `「${n.trip_name ?? '여행'}」 여행이 끝났어요. 위치 공유도 멈췄어요.`;
   }
@@ -213,4 +216,5 @@ export const kindLabels: Record<NotificationKind, string> = {
   join_request: '참여 요청', place_added: '새 장소', schedule_changed: '일정 변경', quest_created: '새 퀘스트',
   quest_completed: '퀘스트 완료', trip_started: '여행 시작', trip_ended: '여행 종료',
   quest_proposed: '퀘스트 제안', quest_answered: '제안 답장',
+  place_asked: '여기 어때?', place_answered: '여기 어때? 답장', place_comment: '장소 이야기',
 };

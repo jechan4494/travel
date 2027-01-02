@@ -137,3 +137,12 @@ export function answers(list: { id: string; from_user: string; to_user: string; 
     : { key: 'no:' + p.id, kind: 'mate_note', at: Date.parse(p.answered_at!), scope: 'mate', who: [], title: `${name(p.to_user)}님이 이 제안은 다음으로 미뤘어요`, body: p.draft.name,
       target: { type: 'panel', panel: 'quests' } });
 }
+
+/** Answers to my "여기 어때?". */
+export function askAnswers(list: { id: string; saved_id: string; from_user: string; answers: { user_id: string; yes: boolean; created_at: string }[] }[],
+  me: string, name: (id: string) => string, place: (id: string) => string): TripEvent[] {
+  return list.filter(a => a.from_user === me).flatMap(a => a.answers.map((r): TripEvent => ({ key: `ask:${a.id}:${r.user_id}:${r.yes}`,
+    kind: r.yes ? 'mate_accept' : 'mate_note', at: Date.parse(r.created_at), scope: 'mate', who: r.yes ? [r.user_id] : [], body: place(a.saved_id),
+    title: r.yes ? `${name(r.user_id)}님이 좋대요! 들를 곳에 추가했어요` : `${name(r.user_id)}님은 이번에는 글쎄래요`,
+    target: { type: 'place', id: a.saved_id }, ...(r.yes ? { say: '좋아, 들르자!' } : {}) })));
+}

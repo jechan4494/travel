@@ -24,7 +24,7 @@ export type Facts = {
   /** Saved places other than 묵을곳. */
   places: number;
   quests: number;
-  /** On the way to a saved place, or a quest is under way. */
+  /** A place was asked about or made a stop, or a quest is under way. */
   going: boolean;
   owner: boolean;
   mates: number;
@@ -64,11 +64,14 @@ export const basics: Guide<Facts> = {
       { when: f => f.home, say: '가보고 싶은 장소를 지도에서 찾아봐! 가게 아이콘을 누르거나, 돋보기로 검색해도 돼.', target: 'search', light: true },
       backToMap] },
 
-    { id: 'go', title: '여기가자!', done: f => f.going, scenes: [
-      { when: f => f.panel === 'place' && f.placed, say: '여기에 가고 싶다면 ‘여기가자!’를 눌러 봐!', target: 'sheet:place-go',
-        missing: '장소 이름을 적으면 ‘여기가자!’ 버튼이 나타나!' },
+    { id: 'go', title: '들를 곳 정하기', done: f => f.going, scenes: [
+      { when: f => f.panel === 'ask', say: '하고 싶은 말을 적고 물어보기를 눌러 봐! 메이트에게 알림이 가.' },
+      { when: f => f.panel === 'place' && f.placed && f.mates > 0, say: '여기에 들르고 싶다면 ‘여기 어때?’로 메이트에게 물어봐!', target: 'sheet:place-go',
+        missing: '장소 이름을 적으면 ‘여기 어때?’ 버튼이 나타나!' },
+      { when: f => f.panel === 'place' && f.placed, say: '여기에 들르고 싶다면 ‘들를 곳에 추가’를 눌러 봐! 메이트가 있으면 ‘여기 어때?’로 물어볼 수 있어.', target: 'sheet:place-go',
+        missing: '장소 이름을 적으면 ‘들를 곳에 추가’ 버튼이 나타나!' },
       { when: f => f.panel === 'search', say: '가고 싶은 곳을 골라 봐!' },
-      { when: f => f.home, say: '지도에서 가고 싶은 장소를 한 번 더 눌러 줘. 바로 가는 길을 찾아 줄게!', target: 'search', light: true },
+      { when: f => f.home, say: '지도에서 가고 싶은 장소를 한 번 더 눌러 줘. 들를 곳으로 정해 보자!', target: 'search', light: true },
       backToMap] },
 
     { id: 'quest', title: '첫 퀘스트', done: f => f.quests > 0, cheer: '첫 퀘스트가 등록됐어!', scenes: [

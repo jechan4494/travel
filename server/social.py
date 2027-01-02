@@ -18,7 +18,7 @@ SLOTS = ("base", "hair", "hairColor", "skin", "face", "top", "topColor", "bottom
          "shoes", "hat", "accessory", "bag")
 NOTIFICATION_KINDS = ("friend_request", "friend_accepted", "trip_invite", "trip_joined", "join_request",
                       "place_added", "schedule_changed", "quest_created", "quest_completed", "trip_started", "trip_ended",
-                      "quest_proposed", "quest_answered")
+                      "quest_proposed", "quest_answered", "place_asked", "place_answered", "place_comment")
 
 
 class Input(BaseModel):

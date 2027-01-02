@@ -321,6 +321,37 @@ def cancel_proposal(proposal: UUID, db: DB):
     return db.call("POST", "rpc/cancel_quest_proposal", body={"proposal": str(proposal)})
 
 
+class PlaceAsk(Input):
+    """"여기 어때?": a saved place, a word about it and maybe a day."""
+    saved_id: UUID
+    note: str = Field(default="", max_length=200)
+    day: date | None = None
+
+
+@app.get("/v1/trips/{trip}/asks")
+def place_asks(trip: UUID, db: DB):
+    return db.call("POST", "rpc/trip_place_asks", body={"target": str(trip)})
+
+
+@app.post("/v1/trips/{trip}/asks")
+def ask_place(trip: UUID, body: PlaceAsk, db: DB, tasks: BackgroundTasks):
+    tasks.add_task(push.flush)
+    return db.call("POST", "rpc/ask_place", body={"target": str(trip), "place": str(body.saved_id), "note": body.note,
+                                                  "day": body.day.isoformat() if body.day else None})
+
+
+@app.post("/v1/asks/{ask}")
+def answer_ask(ask: UUID, body: Answer, db: DB, tasks: BackgroundTasks):
+    """The first yes makes the place a stop of the trip."""
+    tasks.add_task(push.flush)
+    return db.call("POST", "rpc/answer_place_ask", body={"ask": str(ask), "yes": body.accept})
+
+
+@app.delete("/v1/asks/{ask}")
+def cancel_ask(ask: UUID, db: DB):
+    return db.call("POST", "rpc/cancel_place_ask", body={"ask": str(ask)})
+
+
 def clock():
     return Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
 

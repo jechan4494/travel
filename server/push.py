@@ -48,6 +48,14 @@ def text(item: dict) -> tuple[str, str]:
     if kind == "quest_answered":
         accepted = (item.get("payload") or {}).get("accepted")
         return trip, f"{who}님이 「{name}」 제안을 " + ("수락했어요. 같이 해요!" if accepted else "다음으로 미뤘어요.")
+    note = (item.get("payload") or {}).get("note") or ""
+    if kind == "place_asked":
+        return f"{who}님이 물어봤어요", f"여기 어때? 「{name}」" + (f" {note}" if note else "")
+    if kind == "place_answered":
+        accepted = (item.get("payload") or {}).get("accepted")
+        return trip, f"{who}님: 「{name}」 " + ("좋아! 들를 곳에 추가했어요." if accepted else "이번에는 글쎄요.")
+    if kind == "place_comment":
+        return f"{who}님 · {name}", note or "메시지를 남겼어요."
     if kind == "trip_started":
         return trip, "여행이 시작됐어요! 지도를 열어 보세요."
     if kind == "trip_ended":

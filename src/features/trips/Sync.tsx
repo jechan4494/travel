@@ -32,7 +32,7 @@ export function Sync() {
       void client.invalidateQueries({ queryKey: ['trips', id] });
       if (target) {
         void client.invalidateQueries({ queryKey: ['adventure', target] });
-        for (const shared of ['saved', 'stays', 'proposals', 'locations', 'day']) void client.invalidateQueries({ queryKey: [shared, target] });
+        for (const shared of ['saved', 'stays', 'proposals', 'asks', 'locations', 'day']) void client.invalidateQueries({ queryKey: [shared, target] });
       }
     };
     async function flush() {
@@ -62,6 +62,7 @@ export function Sync() {
       void client.invalidateQueries({ queryKey: ['adventure', target] });
       if (event.new.action === 'place') void client.invalidateQueries({ queryKey: ['saved', target] });
       void client.invalidateQueries({ queryKey: ['day', target] });
+      if (event.new.action === 'place_ask') void client.invalidateQueries({ queryKey: ['asks', target] });
       if (event.new.action === 'stay') void client.invalidateQueries({ queryKey: ['stays', target] });
     });
     // Changes start arriving only once the server says so; what was saved between loading the trip and that moment

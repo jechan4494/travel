@@ -9,6 +9,7 @@ import type { Stage } from './stage';
 import type { Snap } from './ui';
 import type { BackgroundState } from './background-policy';
 import type { Spot } from './locations';
+import type { Ask } from './ask-api';
 import type { Draft, Proposal } from './quest-api';
 import type { Stay } from './stays';
 import type { LocationFix, MyLocation } from './location-state';
@@ -55,6 +56,8 @@ export type Panel =
   | { type: 'quest-done'; id: string }
   /** Choosing or editing a 묵을곳 (place to stay). */
   | { type: 'stay'; saved?: string; /** The 묵을곳 whose quests to start with. */ quests?: string; picked?: Picked & { address?: string } }
+  /** "여기 어때?": asking the mates about a saved place. */
+  | { type: 'ask'; saved: string }
   /** "일정에 추가": a day and a time for a saved place. */
   | { type: 'schedule'; saved: string }
   /** "오늘의 모험을 마칠까요?" */
@@ -122,6 +125,8 @@ export type Game = {
   saveSpot: (picked: Picked) => Promise<string | null>;
   /** Set a quest's place (or any place) as the destination: quest becomes "이동 중", route is drawn. */
   headTo: (target: { quest?: Quest; name: string; lat: number; lng: number; saved?: string }) => Promise<void>;
+  /** "들를 곳에 추가": a saved place becomes a stop of the trip without asking. */
+  addStop: (saved: string) => Promise<void>;
   /** Walk the couple along the drawn route as a preview (planning mode). */
   preview: () => void;
   /** Mark arrival at a place: a check-in (real or simulated), a jump and sparkles. */
@@ -148,6 +153,11 @@ export type Game = {
   /** Suggest a quest to a mate: nothing is assigned until they accept. */
   propose: (to: string, draft: Draft) => Promise<boolean>;
   proposals: Proposal[];
+  /** Questions about places ("여기 어때?"); null while this server cannot ask. */
+  asks: Ask[] | null;
+  askPlace: (saved: string, note: string, day: string | null) => Promise<boolean>;
+  answerAsk: (ask: Ask, yes: boolean) => Promise<void>;
+  cancelAsk: (ask: Ask) => Promise<void>;
   answer: (proposal: Proposal, accept: boolean) => Promise<void>;
   /** The trip's 묵을곳 with their dates. */
   stays: Stay[];

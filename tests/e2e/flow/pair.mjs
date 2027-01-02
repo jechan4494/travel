@@ -1,5 +1,5 @@
 // Two people on one trip, each on a phone of their own: what one does has to show on the other's screen by itself.
-// RUN: guard (someone not on the trip) | queue (changes made offline) | sync (quests, places, stays...) | gps (live location) | net (offline, background, relaunch, other trip).
+// RUN: ask ("여기 어때?") | guard (someone not on the trip) | queue (changes made offline) | sync (quests, places, stays...) | gps (live location) | net (offline, background, relaunch, other trip).
 import { readFileSync } from 'node:fs';
 import * as t from './lib.mjs';
 const { check, tap, sees, shot, api } = t;
@@ -86,6 +86,31 @@ try {
     await act(b, 'spot', spot('지울 장소', 135.5061)); const gone = (await snap(a)).places.find(x => x.name === '지울 장소'); await act(a, 'spot_delete', { id: gone.id }); live(await stored(b, d => !placed(d).includes('지울 장소')), 'A 장소 삭제 → B');
     const ren = await api(a, `/trips/${trip.id}?revision=${(await api(a, '/trips')).body[0].revision}`, 'PUT', { name: '두 사람 새이름', country: '일본', city: '오사카', start_date: day(0), end_date: day(1), timezone: 'Asia/Tokyo', relation: 'couple' }); if (ren.status < 300) live(await shows(b, '두 사람 새이름'), 'A 여행 이름 → B'); else console.log('  rename', JSON.stringify(ren));
     check((await api(b, `/trips/${trip.id}/membership`, 'DELETE')).status < 300, 'B 나가기'); live(await stored(a, d => (d.value ?? d).members.length === 1), 'B 탈퇴 → A'); await t.sleep(1500); check((await api(b, `/trips/${trip.id}/snapshot`)).status === 403, '탈퇴한 사람은 읽을 수 없음'); check(!(await t.text(b)).includes('두 사람'), '탈퇴한 사람 화면에서 여행이 사라짐');
+  }
+  if (run === 'ask') {
+    const spot = async (p, name, lat, lng) => (await act(p, 'spot', { name, category: 'sight', lat, lng })).body.id;
+    const open = async (p, id) => { await p.page.goto(t.BASE + '/?place=' + id); await sees(p, '퀘스트 만들기', 30000); await t.sleep(1200); };
+    const at = async id => (await snap(a)).places.find(x => x.id === id);
+    const one = await spot(a, '글리코상', 34.66876, 135.50102), two = await spot(b, '구로몬 시장', 34.6655, 135.5063), three = await spot(a, '취소할 곳', 34.667, 135.502);
+    // A asks by name; B hears it on the map at once and says yes there.
+    await open(a, one); check(await sees(a, '여기 어때?') && await sees(a, '혜지님에게 물어보기'), '장소 화면: 상대 이름이 적힌 여기 어때? 버튼'); check(!(await a.page.evaluate(() => document.body.innerText)).includes('여기가자'), '여기가자 버튼은 없음'); await shot(a, '1-장소');
+    await tap(a, '여기 어때?', { after: 900 }); await tap(a, '잠깐 들르자!'); await shot(a, '2-물어보기'); await tap(a, '혜지님에게 물어보기', { after: 200 });
+    live(await shows(b, '찬이님: 여기 어때?'), 'A가 물어봄 → B 지도에 질문'); check((await at(one)).status === 'wish', '답하기 전에는 들를 곳이 아님'); await t.sleep(900); await shot(b, '3-받은질문');
+    check(await sees(a, '혜지님의 답을 기다리고 있어요'), 'A: 답을 기다리는 중'); await shot(a, '4-기다림');
+    await tap(b, '좋아!', { after: 200 }); live(await shows(a, '들를 곳에 추가했어요!'), 'B가 좋아 → A 화면'); check((await at(one)).status === 'planned', '좋다고 하면 들를 곳(방문 예정)이 됨'); await t.sleep(1200); await shot(a, '5-추가됨'); await shot(b, '5-추가됨B');
+    await a.page.goto(t.BASE + '/itinerary'); check(await sees(a, '들르기로 한 곳', 25000), '일정표에 들르기로 한 곳으로 나옴'); await shot(a, '6-일정표');
+    // B asks; A is not sure, says why, and B opens it from the notification.
+    await open(b, two); await tap(b, '여기 어때?', { after: 900 }); check(await sees(b, '찬이님에게 물어보기'), 'B가 물을 때는 찬이 이름'); await tap(b, '찬이님에게 물어보기', { after: 200 });
+    await a.page.goto(t.BASE + '/'); check(await sees(a, '혜지님: 여기 어때?', 30000), '앱을 다시 열어도 질문이 보임'); await t.sleep(800); await tap(a, '글쎄', { after: 1500 });
+    check(await sees(a, '이번에는 안 들르기로 했어요'), '글쎄: 장소 화면에서 이어서 이야기'); await t.type(a, '메시지', '줄이 너무 길대. 내일 아침은?'); await tap(a, '보내기', { after: 300 });
+    live(await shows(b, '줄이 너무 길대. 내일 아침은?'), 'A의 말 → B 화면'); await t.sleep(900); await shot(b, '7-대화'); check((await at(two)).status === 'wish', '글쎄면 들를 곳에 넣지 않음');
+    await t.type(b, '메시지', '좋아 내일 가자'); await tap(b, '보내기', { after: 300 }); await a.page.goto(t.BASE + '/notifications'); check(await sees(a, '좋아 내일 가자', 20000), '알림함에 상대 이름과 말이 남음'); await shot(a, '8-알림함');
+    await tap(a, '좋아 내일 가자', { exact: false, after: 2500 }); check(await sees(a, '이번에는 안 들르기로 했어요', 15000), '알림을 누르면 그 장소의 대화로'); check(await sees(a, '여기 어때?'), '다시 물어볼 수 있음'); await shot(a, '9-알림에서');
+    // Taken back before an answer.
+    await home(b); await open(a, three); await tap(a, '여기 어때?', { after: 900 }); await tap(a, '혜지님에게 물어보기', { after: 200 }); live(await shows(b, '취소할 곳'), '세 번째 질문 도착');
+    await tap(a, '물어본 것 취소', { after: 200 }); live(await shows(b, '찬이님: 여기 어때?', true), 'A가 취소 → B 화면에서 사라짐');
+    const many = await Promise.all([api(a, `/trips/${trip.id}/asks`, 'POST', { saved_id: three }), api(b, `/trips/${trip.id}/asks`, 'POST', { saved_id: three })]);
+    check(many.every(x => x.status === 200) && many[0].body.id === many[1].body.id, '둘이 동시에 물어도 질문은 하나', many.map(x => x.status));
   }
   if (run === 'gps') {
     const share = async p => { await tap(p, '여행 일정', { role: 'tab' }); await tap(p, '위치 공유 켜기'); await tap(p, '동의하고 켜기', { after: 1500 }); await tap(p, '지도', { role: 'tab' }); };

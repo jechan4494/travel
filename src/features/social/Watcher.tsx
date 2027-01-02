@@ -10,12 +10,14 @@ import { cloud } from '@/lib/cloud';
 import { useResubscribe } from '@/lib/realtime';
 import { api, configured } from '@/services/api';
 import { read, remember } from '@/services/offline';
+import { chat } from '@/features/world/asks';
+import { member, type Snapshot } from '@/types/adventure';
 import { useSelection } from '@/stores/selection';
 import { channelStatus } from '@/stores/sync';
 import { noticeText, refreshSocial, useProfile, type Notice } from './api';
 
 /** Told on the map as an event of the trip that is open there (features/events): a second notice about it would be one too many. */
-const onMap: Notice['kind'][] = ['trip_joined', 'place_added', 'schedule_changed', 'quest_created', 'quest_completed', 'quest_answered', 'trip_started', 'trip_ended'];
+const onMap: Notice['kind'][] = ['trip_joined', 'place_added', 'schedule_changed', 'quest_created', 'quest_completed', 'quest_answered', 'place_answered', 'trip_started', 'trip_ended'];
 
 /** Where tapping a notification goes. */
 export function openNotice(n: Pick<Notice, 'kind' | 'trip_id' | 'ref_id'>, user: string,
@@ -24,6 +26,9 @@ export function openNotice(n: Pick<Notice, 'kind' | 'trip_id' | 'ref_id'>, user:
   if (n.kind === 'trip_invite' && n.ref_id) { router.push({ pathname: '/invite', params: { id: n.ref_id } }); return; }
   if (n.trip_id) {
     select(user, n.trip_id);
+    if (n.ref_id && (n.kind === 'place_asked' || n.kind === 'place_answered' || n.kind === 'place_comment')) {
+      router.push({ pathname: '/', params: { place: n.ref_id, at: String(Date.now()) } }); return;
+    }
     const tab = n.kind === 'quest_created' || n.kind === 'quest_completed' || n.kind === 'quest_answered' ? 'quests'
       : n.kind === 'join_request' || n.kind === 'trip_joined' || n.kind === 'schedule_changed' ? 'trip' : 'map';
     router.push({ pathname: '/', params: { tab, at: String(Date.now()) } });
@@ -54,14 +59,20 @@ export function SocialWatcher() {
         const row = event.new as Notice & { actor_id?: string };
         void refreshSocial(client, user).then(() => {
           if (row.trip_id && row.trip_id === useEvents.getState().trip && onMap.includes(row.kind)) return;
+          // The talk, or the card that asks, is on screen already.
+          if (row.kind === 'place_comment' && row.ref_id === chat.open) return;
+          if (row.kind === 'place_asked' && row.trip_id === useEvents.getState().trip && chat.card) return;
           const list = client.getQueryData<Notice[]>(['notifications', user]);
-          const full = list?.find(n => n.id === row.id) ?? { ...row, actor: null, trip_name: null, payload: row.payload ?? {} };
-          show(noticeText(full));
+          const full = list?.find(n => n.id === row.id) ?? { ...row, actor: null as Notice['actor'], trip_name: null, payload: row.payload ?? {} };
+          // The list may not be loaded (nobody opened it): the trip knows the names too.
+          const trip = row.trip_id ? client.getQueryData<Snapshot>(['adventure', row.trip_id]) : undefined;
+          show(noticeText(full, trip && row.actor_id ? member(trip, row.actor_id) : undefined));
         });
         if (row.trip_id) void client.invalidateQueries({ queryKey: ['adventure', row.trip_id] });
         // A quest suggested to me (or my suggestion answered) shows on the map at once.
         if (row.trip_id && (row.kind === 'quest_proposed' || row.kind === 'quest_answered'))
           void client.invalidateQueries({ queryKey: ['proposals', row.trip_id] });
+        if (row.trip_id && (row.kind === 'place_asked' || row.kind === 'place_answered')) void client.invalidateQueries({ queryKey: ['asks', row.trip_id] });
         if (row.trip_id && row.kind === 'place_added') void client.invalidateQueries({ queryKey: ['stays', row.trip_id] });
         if (row.kind === 'trip_joined' || row.kind === 'trip_invite' || row.kind === 'trip_ended' || row.kind === 'trip_started')
           void client.invalidateQueries({ queryKey: ['trips', user] });

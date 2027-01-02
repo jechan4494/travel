@@ -45,7 +45,7 @@ try {
   await tab(a, ['퀘스트']); await note(a, '퀘스트탭');
   await tab(a, ['여행', '여행 일정']); await note(a, '여행탭');
   await tab(a, ['친구']); await note(a, '친구탭'); await tab(a, ['마이']); await note(a, '마이탭'); await tab(a, ['지도']);
-  await a.page.goto(t.BASE + `/?place=${glico}`); await sees(a, '여기가자!', 25000); await t.sleep(2500); await note(a, '장소시트', ['여기가자!']);
+  await a.page.goto(t.BASE + `/?place=${glico}`); await sees(a, '들를 곳에 추가', 25000); await t.sleep(2500); await note(a, '장소시트', ['들를 곳에 추가']);
   await t.tap(a, '퀘스트 만들기', { after: 900 }); await note(a, '퀘스트작성', ['퀘스트 만들기', '만들기']);
   await a.page.goto(t.BASE + '/trip/edit'); await a.page.locator('input,[role=button]').first().waitFor(); await t.sleep(1500); await note(a, '여행만들기', ['저장', '여행 만들기']);
   await a.page.goto(t.BASE + '/'); await sees(a, '오사카 두 사람', 30000); await t.sleep(3000);

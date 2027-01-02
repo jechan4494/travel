@@ -52,7 +52,7 @@ try {
   check((await t.pois(a, ['stay-mark'])).length > 0, '지도에 묵을곳 전용 건물 아이콘');
   const glico = await pickPoi(p => /글리코/.test(p.name), 135.50124, 34.66896);
   const place = await t.text(a);
-  check(['여기가자!', '퀘스트 만들기', '일정에 추가', '길찾기'].every(w => place.includes(w)), `6. 지도에서 '${glico.name}'을 누르면 바로 네 가지 선택`, place); await shot(a, '장소팝업-도톤보리');
+  check(['들를 곳에 추가', '퀘스트 만들기', '일정에 추가', '길찾기'].every(w => place.includes(w)), `6. 지도에서 '${glico.name}'을 누르면 바로 네 가지 선택`, place); await shot(a, '장소팝업-도톤보리');
   await quest('사진 찍기', '도톤보리');
 
   step(a, '둘째: 빅카메라 쇼핑'); await tap(a, '하나 더');

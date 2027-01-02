@@ -112,6 +112,25 @@ class Routes(TestCase):
         self.assertEqual(self.client.post(f"/v1/proposals/{proposal}", json={"accept": "yes"}).status_code, 422)
         db.call.assert_not_called()
 
+    def test_place_asks(self):
+        db = Mock()
+        app.dependency_overrides[authenticated] = lambda: db
+        trip, place, ask = ("7f6a3016-ccfa-4cd2-8989-1fa057bcd441", "00000000-0000-4000-8000-0000000000bb",
+                            "00000000-0000-4000-8000-0000000000cc")
+        db.call.return_value = {"id": ask}
+        self.assertEqual(self.client.post(f"/v1/trips/{trip}/asks", json={"saved_id": place, "note": " 들르자 ", "day": "2028-01-02"}).status_code, 200)
+        db.call.assert_called_with("POST", "rpc/ask_place", body={"target": trip, "place": place, "note": "들르자", "day": "2028-01-02"})
+        self.client.get(f"/v1/trips/{trip}/asks")
+        db.call.assert_called_with("POST", "rpc/trip_place_asks", body={"target": trip})
+        self.client.post(f"/v1/asks/{ask}", json={"accept": False})
+        db.call.assert_called_with("POST", "rpc/answer_place_ask", body={"ask": ask, "yes": False})
+        self.client.delete(f"/v1/asks/{ask}")
+        db.call.assert_called_with("POST", "rpc/cancel_place_ask", body={"ask": ask})
+        db.call.reset_mock()
+        for body in [{}, {"saved_id": "x"}, {"saved_id": place, "note": "가" * 201}, {"saved_id": place, "to": place}]:
+            self.assertEqual(self.client.post(f"/v1/trips/{trip}/asks", json=body).status_code, 422)
+        db.call.assert_not_called()
+
     def test_stays_and_day(self):
         db = Mock()
         app.dependency_overrides[authenticated] = lambda: db
