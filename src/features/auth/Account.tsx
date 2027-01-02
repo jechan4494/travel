@@ -8,6 +8,7 @@ import { cloud } from '@/lib/cloud';
 import { remembersLogin } from '@/lib/sessionStorage';
 import { useUser } from './DataProvider';
 import { stopBackground } from '@/features/world/background';
+import { KakaoLink } from './Kakao';
 import { authProblem } from './messages';
 
 /** Signed in: how to leave. Signed out: the way to the two doors. */
@@ -39,6 +40,7 @@ export function Account() {
     <Text style={{ color: c.muted }}>{Platform.OS === 'web'
       ? remembersLogin() ? '이 브라우저에서 로그인 상태가 유지돼요.' : '브라우저를 닫으면 이 컴퓨터에서 로그아웃돼요.'
       : '이 기기에서 로그인 상태가 유지돼요. 로그인 정보는 기기의 보안 저장소(키체인)에 암호화되어 있어요.'}</Text>
+    <KakaoLink />
     <Action title="로그아웃" disabled={busy} onPress={() => void leave('local')} />
     <Action title="모든 기기에서 로그아웃" secondary disabled={busy} onPress={() => void leave('global')} />
     {!!message && <Text accessibilityRole="alert" style={{ color: c.ink }}>{message}</Text>}

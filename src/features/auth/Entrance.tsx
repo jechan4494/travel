@@ -75,7 +75,7 @@ export function EntryField({ label, icon, hint, secret, ...props }: TextInputPro
 }
 
 /** "처음이에요? 회원가입": the way to the other door. */
-export function OtherDoor({ say, label, to }: { say: string; label: string; to: '/login' | '/account/signup' }) {
+export function OtherDoor({ say, label, to }: { say: string; label: string; to: '/login' | '/account/signup' | '/account/forgot' }) {
   const c = useColors();
   return <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 }}>
     <Text style={{ color: c.muted, ...type.body }}>{say}</Text>

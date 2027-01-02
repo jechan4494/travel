@@ -89,7 +89,10 @@ function send(res, status, body, headers = {}) {
 const readBody = req => new Promise(resolve => { const parts = []; req.on('data', d => parts.push(d)); req.on('end', () => resolve(Buffer.concat(parts))); });
 const hash = p => createHash('sha256').update('e2e:' + p).digest('hex');
 
+/** Every session of a person, people with Kakao, and the last mail to each address. In memory: this is a stand-in. */
+const sessions = new Map(), kakao = new Set(), mails = new Map();
 async function token(user, sessionId = randomUUID()) {
+  sessions.set(user.id, (sessions.get(user.id) ?? new Set()).add(sessionId));
   const now = Math.floor(Date.now() / 1000);
   const ttl = +(process.env.TOKEN_TTL ?? 3600);
   const access = await new SignJWT({ sub: user.id, role: 'authenticated', aud: 'authenticated', email: user.email, session_id: sessionId })
@@ -99,7 +102,7 @@ async function token(user, sessionId = randomUUID()) {
 }
 const userJson = u => ({ id: u.id, aud: 'authenticated', role: 'authenticated', email: u.email, email_confirmed_at: u.email_confirmed_at,
   confirmed_at: u.email_confirmed_at, user_metadata: u.raw_user_meta_data ?? {}, app_metadata: { provider: 'email', providers: ['email'] },
-  identities: [], created_at: u.created_at, updated_at: u.created_at });
+  identities: [...(u.email?.startsWith('kakao.') ? [] : ['email']), ...(kakao.has(u.id) ? ['kakao'] : [])].map(provider => ({ id: u.id, identity_id: u.id, user_id: u.id, provider, identity_data: {} })), created_at: u.created_at, updated_at: u.created_at });
 const revoked = new Set();
 
 /** Who is calling: service role (secret key), a signed-in user (valid JWT), or anon. */
@@ -338,10 +341,49 @@ async function auth(req, res, path, search, body) {
   }
   if (path === 'logout' && req.method === 'POST') {
     const who = await caller(req);
-    if (who.claims?.session_id) revoked.add(who.claims.session_id);
+    const mine = who.claims?.session_id, scope = search.get('scope');
+    if (scope === 'others') { for (const s of sessions.get(who.uid) ?? []) if (s !== mine) revoked.add(s); } else if (mine) revoked.add(mine);
     return send(res, 204);
   }
   if (path === 'resend') return send(res, 200, {});
+  if (path === 'settings') return send(res, 200, { external: { email: true, kakao: true }, mailer_autoconfirm: true });
+  const go = (to, hash) => send(res, 303, undefined, { Location: to + '#' + new URLSearchParams(hash) });
+  const signedIn = async (user, extra) => { const t = await token(user); return { access_token: t.access_token, refresh_token: t.refresh_token, expires_in: t.expires_in, expires_at: t.expires_at, token_type: 'bearer', ...extra }; };
+  // A new password: the mail is kept here (GET mail?to=), its link works once.
+  if (path === 'recover' && req.method === 'POST') {
+    const email = String(json.email ?? '').toLowerCase(), { rows } = await pool.query('select id from auth.users where email=$1', [email]);
+    if (rows[0]) mails.set(email, { id: rows[0].id, key: randomUUID(), to: search.get('redirect_to') });
+    return send(res, 200, {});
+  }
+  if (path === 'mail') { const m = mails.get(search.get('to')); return send(res, 200, m ? { link: `http://${req.headers.host}/auth/v1/verify?type=recovery&token=${m.key}&redirect_to=${encodeURIComponent(m.to)}` } : {}); }
+  if (path === 'verify' && req.method === 'GET') {
+    const entry = [...mails].find(([, m]) => m.key === search.get('token'));
+    if (!entry) return go(search.get('redirect_to'), { error: 'access_denied', error_code: 'otp_expired', error_description: 'Email link is invalid or has expired' });
+    mails.delete(entry[0]);
+    return go(search.get('redirect_to'), await signedIn((await pool.query('select * from auth.users where id=$1', [entry[1].id])).rows[0], { type: 'recovery' }));
+  }
+  if (path === 'user' && req.method === 'PUT') {
+    const who = await caller(req); if (!who.uid) return send(res, 401, { code: 401, msg: 'invalid JWT' });
+    const { rows } = await pool.query('select * from auth.users where id=$1', [who.uid]);
+    if (rows[0].encrypted_password === hash(json.password)) return send(res, 422, { code: 422, error_code: 'same_password', msg: 'New password should be different from the old password.' });
+    return send(res, 200, userJson((await pool.query('update auth.users set encrypted_password=$2 where id=$1 returning *', [who.uid, hash(json.password)])).rows[0]));
+  }
+  // Kakao: a page to agree on, then back with a session. Linking keeps the person's own account.
+  const consent = (to, link) => `http://${req.headers.host}/auth/v1/kakao?redirect_to=${encodeURIComponent(to)}&link=${link}`;
+  if (path === 'authorize') { res.writeHead(302, { Location: consent(search.get('redirect_to'), '') }); return res.end(); }
+  if (path === 'user/identities/authorize') { const who = await caller(req); return send(res, 200, { url: consent(search.get('redirect_to'), who.uid) }); }
+  if (path === 'kakao') {
+    const to = search.get('redirect_to'), link = search.get('link'), say = search.get('say');
+    if (say === 'no') return go(to, { error: 'access_denied', error_code: 'access_denied', error_description: 'User denied access' });
+    if (say === 'yes') {
+      const { rows } = link ? await pool.query('select * from auth.users where id=$1', [link])
+        : await pool.query(`insert into auth.users(id, email, encrypted_password) values ($1,$2,'') returning *`, [randomUUID(), `kakao.${randomUUID().slice(0, 8)}@example.test`]);
+      kakao.add(rows[0].id);
+      return go(to, await signedIn(rows[0], {}));
+    }
+    const at = `?redirect_to=${encodeURIComponent(to)}&link=${link}&say=`;
+    return send(res, 200, Buffer.from(`<meta charset=utf-8><meta name=viewport content="width=device-width"><h1>Kakao (stand-in)</h1><a href="${at}yes">agree</a> <a href="${at}no">cancel</a>`), { 'Content-Type': 'text/html' });
+  }
   return send(res, 404, { msg: 'not supported in local stack: auth/' + path });
 }
 

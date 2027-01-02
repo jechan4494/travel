@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { AppState, ActivityIndicator } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cloud } from '@/lib/cloud';
+import { arrival } from './arrival';
 import { Sync } from '@/features/trips/Sync';
 import { JoinWatcher } from '@/features/trips/joins';
 import { InviteJoiner } from '@/features/trips/invite';
@@ -34,7 +35,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!cloud) return;
     const auth = cloud.auth;
-    const { data } = auth.onAuthStateChange((_, session) => setId(session?.user.id ?? ''));
+    let stop = () => {}, gone = false;
+    const listen = () => { if (!gone) { const { data } = auth.onAuthStateChange((_, session) => setId(session?.user.id ?? '')); stop = () => data.subscription.unsubscribe(); } };
+    // Back from a mail link or from Kakao: sign in with what they brought before anything is shown.
+    const brought = arrival.tokens;
+    arrival.tokens = null;
+    if (brought) void auth.setSession(brought).then(({ error }) => { if (error) { arrival.recovery = false; arrival.error = 'unknown'; } }).catch(() => { arrival.recovery = false; arrival.error = 'unknown'; }).finally(listen);
+    else listen();
     const sub = AppState.addEventListener('change', state => {
       if (state === 'active') void auth.startAutoRefresh();
       else void auth.stopAutoRefresh();
@@ -42,7 +49,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (AppState.currentState === 'active') void auth.startAutoRefresh();
     return () => {
       sub.remove();
-      data.subscription.unsubscribe();
+      gone = true;
+      stop();
       void auth.stopAutoRefresh();
     };
   }, []);
