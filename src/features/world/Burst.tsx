@@ -5,7 +5,7 @@ import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, wi
 import { extras } from './sprite-assets';
 
 const icons = [extras.sparkle, extras.heart, extras.exclaim2, extras.note];
-const paper = ['#FF9955', '#FFD978', '#397D67', '#F28CA8', '#7FB3D5'];
+const paper = ['#FF7F5C', '#FFD15C', '#1B66C9', '#F28CA8', '#7FB3D5'];
 
 /** 0 → 1 once, then nothing moves any more. */
 function useClock(ms: number, delay = 0) {

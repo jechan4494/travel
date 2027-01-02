@@ -12,7 +12,7 @@ import { characters } from './travel/assets';
 import { appearanceOf, characterIds, getAppearance } from './travel/appearance';
 
 const tick = () => feel('tick');
-const floor = '#E6EFEA', ground = '#D5E4DC';
+const floor = '#E6F0FB', ground = '#CFE1F5';
 
 /** Touched, the character hops, then cheers. */
 function usePoke() {

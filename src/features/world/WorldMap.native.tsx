@@ -18,9 +18,9 @@ import { Burst } from './Burst';
 
 /** The quest badge over a pin: the same signs as on the web map, so a quest never looks like just a place. */
 const badges: Record<NonNullable<MapPlace['marker']>, { icon?: string; bg: string; fg: string; round?: boolean }> = {
-  tracked: { icon: 'star', bg: '#FF9955', fg: '#FFFFFF', round: true }, ready: { icon: 'gift', bg: '#FFD978', fg: '#25332E' }, new: { bg: '#FFD978', fg: '#25332E' },
-  photo: { icon: 'camera', bg: '#F28CA8', fg: '#FFFFFF' }, food: { icon: 'food', bg: '#E8A23A', fg: '#FFFFFF' }, goal: { icon: 'flag', bg: '#397D67', fg: '#FFFFFF' },
-  done: { icon: 'check', bg: '#397D67', fg: '#FFFFFF' }, special: { icon: 'sparkle', bg: '#7A5CC2', fg: '#FFFFFF', round: true } };
+  tracked: { icon: 'star', bg: '#FF7F5C', fg: '#FFFFFF', round: true }, ready: { icon: 'gift', bg: '#FFD15C', fg: '#17233A' }, new: { bg: '#FFD15C', fg: '#17233A' },
+  photo: { icon: 'camera', bg: '#F28CA8', fg: '#FFFFFF' }, food: { icon: 'food', bg: '#E8A23A', fg: '#FFFFFF' }, goal: { icon: 'flag', bg: '#1B66C9', fg: '#FFFFFF' },
+  done: { icon: 'check', bg: '#2B8453', fg: '#FFFFFF' }, special: { icon: 'sparkle', bg: '#7A5CC2', fg: '#FFFFFF', round: true } };
 
 const coord = ([lng, lat]: LngLat) => ({ latitude: lat, longitude: lng });
 const delta = (zoom: number) => 360 / 2 ** zoom;

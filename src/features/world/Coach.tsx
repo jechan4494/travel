@@ -114,7 +114,7 @@ function Pointing({ now, ...props }: Props & { now: NonNullable<ReturnType<typeo
   return <View pointerEvents="box-none" testID="coach" style={{ position: 'absolute', inset: 0 }}>
     {hole && <Animated.View key="hole" entering={FadeIn.duration(200)} pointerEvents="none" style={{ position: 'absolute', inset: 0 }}>
       {!scene.light && <Svg width={width} height={height} style={{ position: 'absolute' }}>
-        <Path d={maskPath(width, height, hole, 18)} fill="rgba(23,32,28,0.5)" fillRule="evenodd" /></Svg>}
+        <Path d={maskPath(width, height, hole, 18)} fill="rgba(16,26,46,0.5)" fillRule="evenodd" /></Svg>}
       <View testID="coach-hole" style={{ position: 'absolute', left: hole.x, top: hole.y, width: hole.width, height: hole.height, borderRadius: 18,
         borderWidth: 3, borderColor: color.accent }} />
       {spot.side && <Pointer x={Math.max(26, Math.min(width - 26, hole.x + hole.width / 2))}
@@ -192,7 +192,7 @@ function Practice({ say, ready, ...props }: Props & { say: string; ready: boolea
   useEffect(() => { if (step === practice.length) last.current(); }, [step]);
   const now = practice[step];
   return <View testID="coach" style={{ position: 'absolute', inset: 0, justifyContent: 'flex-end', alignItems: 'center', gap: spacing.md,
-    padding: 12, paddingBottom: props.bottom + 12, backgroundColor: 'rgba(23,32,28,0.5)' }}>
+    padding: 12, paddingBottom: props.bottom + 12, backgroundColor: 'rgba(16,26,46,0.5)' }}>
     <Animated.View entering={reduced ? FadeIn : FadeInDown.duration(240)} exiting={FadeOut.duration(120)} testID="coach-practice" style={{ width: '100%', maxWidth: 460,
       backgroundColor: color.surface, borderRadius: radius.xl, borderWidth: 2, borderStyle: 'dashed', borderColor: color.accent, padding: spacing.lg, gap: spacing.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

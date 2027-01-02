@@ -30,7 +30,7 @@ export function Toast({ bottom, sheet, top, place }: { /** What the sheet shows:
   return <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, right: sheet || top != null ? 12 : 72, alignItems: sheet || top != null ? 'center' : 'flex-start',
     ...(top != null ? { top } : { bottom: Math.max(bottom, keyboard) + (sheet ? footer : 0) + 12 }) }}>
     <Animated.View key={at} entering={reduced ? FadeIn : FadeInDown.duration(200)} exiting={FadeOut.duration(120)} testID="toast" pointerEvents={action ? 'auto' : 'none'}
-      style={{ flexDirection: more ? 'column' : 'row', alignItems: more ? 'flex-start' : 'center', backgroundColor: 'rgba(37,51,46,0.96)', borderRadius: radius.md, minHeight: 46, maxWidth: 520,
+      style={{ flexDirection: more ? 'column' : 'row', alignItems: more ? 'flex-start' : 'center', backgroundColor: 'rgba(23,35,58,0.96)', borderRadius: radius.md, minHeight: 46, maxWidth: 520,
         paddingLeft: 14, paddingRight: action && !more ? 4 : 14, ...shadow.float }}>
       <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ flexShrink: 1, color: '#FFFFFF', ...type.label, paddingTop: 10, paddingBottom: more ? 0 : 10 }}>{message}</Text>
       {action && <View style={more && { flexDirection: 'row', flexWrap: 'wrap', marginLeft: -12 }}>{[action, ...more ?? []].map(a => <Pressable key={a.label} accessibilityRole="button"

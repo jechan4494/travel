@@ -10,7 +10,7 @@ import { useGame } from './game';
 import { mateLocation, type MyLocation } from './location-state';
 import { Press } from './ui';
 
-export const toneColor: Record<MyLocation['tone'], string> = { on: '#1F9D6B', wait: '#E2A03A', problem: '#D9694A', off: '#A5AEA9' };
+export const toneColor: Record<MyLocation['tone'], string> = { on: '#1F9D6B', wait: '#E2A03A', problem: '#D9694A', off: '#A3ADBE' };
 
 /** The time now, re-read so that "3분 전" stays true. */
 export function useNow(every = 10_000) {
@@ -45,7 +45,7 @@ export function LocationChip() {
     <Press label={mine.id === 'paused' ? '위치 공유 이어서 보내기' : `${mine.label}. 메이트와 위치 보기`} scaleTo={0.97}
       onPress={() => urgent ? game.fixLocation(mine.fix!.do) : game.open({ type: 'location' }, 'half')}
       style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingLeft: 12, paddingRight: 10, paddingVertical: 6,
-        borderRadius: radius.md, backgroundColor: 'rgba(255,253,248,0.97)', ...shadow.float }}>
+        borderRadius: radius.md, backgroundColor: 'rgba(251,252,254,0.97)', ...shadow.float }}>
       <View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: toneColor[mine.tone] }} />
       <View style={{ flexShrink: 1 }}>
         <Text accessibilityLiveRegion="polite" numberOfLines={1} style={{ color: color.text, fontSize: 13, lineHeight: 18, fontWeight: '800' }}>{mine.label}</Text>

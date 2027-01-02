@@ -140,7 +140,7 @@ function SignedOut() {
     <Text style={{ color: color.text, ...type.heading }}>{held ? `친구 코드 ${held}` : '친구와 함께 여행해요'}</Text>
     <Text style={{ color: color.muted, ...type.body }}>{held ? '로그인하거나 가입하면 이 친구를 바로 찾아 드려요.'
       : '로그인하면 친구 코드로 친구를 추가하고 함께 여행을 만들 수 있어요.'}</Text>
-    <Pressable accessibilityRole="button" onPress={() => router.push('/settings')}
+    <Pressable accessibilityRole="button" onPress={() => router.push('/login')}
       style={{ minHeight: touch, borderRadius: radius.pill, backgroundColor: color.primary, alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ color: color.onPrimary, fontWeight: '900' }}>로그인 · 회원가입</Text>
     </Pressable>

@@ -2,45 +2,44 @@ export const modes = ['시스템', '라이트', '다크'] as const;
 export type Mode = (typeof modes)[number];
 
 export const space = { sm: 8, md: 16, lg: 24, xl: 32 };
-// The account and trip-list screens share the map's cream paper, forest green and ink (see `color` below), so moving
-// between them does not feel like another app. Text contrast (WCAG): ink on bg 12.7:1, onAction on action 4.9:1, muted 5.4:1.
+// The account and trip-list screens share the map's paper, ocean blue and ink (see `color` below), so moving between
+// them does not feel like another app. tests/theme.test.mjs holds every text pair to WCAG AA (4.5:1).
 export const light = {
-  bg: '#FFFAF2', surface: '#FFFFFF', ink: '#25332E', muted: '#5E6B65',
-  line: '#EEE6D9', accent: '#2F6B58', tint: '#EEF6EF',
-  action: '#397D67', onAction: '#FFFFFF',
+  bg: '#F4F7FB', surface: '#FFFFFF', ink: '#17233A', muted: '#55627A',
+  line: '#E1E8F1', accent: '#114A96', tint: '#E6EFFB',
+  action: '#1B66C9', onAction: '#FFFFFF',
 };
-// Dark: a warm night forest, not black (ink on bg 15.3:1, onAction on action 9.2:1, muted 9.3:1).
-const dark = {
-  bg: '#141B18', surface: '#1E2723', ink: '#F4EFE6', muted: '#B5BFB9',
-  line: '#2E3A35', accent: '#FFB37A', tint: '#22312B',
-  action: '#8FD3B6', onAction: '#10261E',
+// Dark: a night sea, not black.
+export const dark = {
+  bg: '#0F1624', surface: '#192234', ink: '#EEF3FA', muted: '#AAB6C8',
+  line: '#2A364B', accent: '#FFB199', tint: '#1F2B41',
+  action: '#8FBEFF', onAction: '#0B1E3A',
 };
 export function palette(mode: Mode, systemDark: boolean) {
   return mode === '다크' || (mode === '시스템' && systemDark) ? dark : light;
 }
 
 /**
- * TripQuest design language ("Cozy Adventure"): cream travel-journal paper, forest green for the way forward and
- * every primary action, warm orange for "us" and quests, butter for rewards. One accent per meaning, never more.
- * Ink variants are the darker shades for text on light surfaces; white text sits only on primary and primaryInk.
- * Contrast: white on primary 4.9:1 (7.2:1 on primaryInk), primaryInk on primarySoft 6.2:1, secondaryInk on secondarySoft 5.2:1,
- * muted on bg 5.4:1 and on sunken 4.8:1. faint (2.2:1) is decoration only, never the sole carrier of information.
+ * TripQuest design language ("Clear Day"): cool white paper, ocean blue for the way forward and every primary action,
+ * coral for "us" and quests, sun yellow for rewards. Green is kept for one thing: been there. One accent per meaning.
+ * Ink variants are the darker shades for text on light surfaces; white text sits only on primary, primaryInk and done.
+ * faint is decoration only, never the sole carrier of information.
  */
 export const color = {
-  primary: '#397D67', primaryInk: '#2B6150', primarySoft: '#DDF3E7', onPrimary: '#FFFFFF',
-  secondary: '#FF9955', secondaryInk: '#A24A14', secondarySoft: '#FFEBDC',
-  accent: '#FFD978', accentInk: '#8A5A00', accentSoft: '#FFF4D2',
-  bg: '#FFFAF2', surface: '#FFFFFF', raised: '#FFFDF8', sunken: '#F5EEE2',
-  text: '#25332E', muted: '#5E6B65', faint: '#A5AEA9',
-  line: '#EEE6D9', lineStrong: '#E1D6C5',
-  scrim: 'rgba(23,32,28,0.42)', hold: '#9AA3A0', holdSoft: '#EEF0EE',
-  danger: '#D2483E', dangerSoft: '#FDE8E5',
-  plan: '#397D67', walk: '#FF9955', gps: '#3D8BD9',
+  primary: '#1B66C9', primaryInk: '#114A96', primarySoft: '#E2EEFC', onPrimary: '#FFFFFF',
+  secondary: '#FF7F5C', secondaryInk: '#AD3A19', secondarySoft: '#FFEAE3',
+  accent: '#FFD15C', accentInk: '#7A5200', accentSoft: '#FFF3D1',
+  bg: '#F4F7FB', surface: '#FFFFFF', raised: '#FBFCFE', sunken: '#EAEFF6',
+  text: '#17233A', muted: '#55627A', faint: '#A3ADBE',
+  line: '#E1E8F1', lineStrong: '#CBD5E3',
+  scrim: 'rgba(16,26,46,0.42)', hold: '#8592A6', holdSoft: '#ECF0F5',
+  danger: '#D2483E', dangerSoft: '#FDE8E5', done: '#2B8453',
+  plan: '#0E8C86', walk: '#FF7F5C', gps: '#3D8BD9',
 } as const;
 
 export const spacing = { xxs: 4, xs: 6, sm: 8, md: 12, lg: 16, xl: 20, xxl: 28 } as const;
 /** Softly rounded, not pill-shaped: pills are kept for chips and tags only. */
-export const radius = { sm: 10, md: 14, lg: 18, xl: 26, pill: 999 } as const;
+export const radius = { sm: 10, md: 14, lg: 20, xl: 28, pill: 999 } as const;
 
 /**
  * Pretendard for all interface text (see theme/fonts and components/Text): weight carries the hierarchy, size
@@ -57,11 +56,11 @@ export const type = {
   game: { fontFamily: 'Jua', fontSize: 16, lineHeight: 21 },
 } as const;
 
-/** Warm, low shadows: one for resting cards, one for floating map controls, one for the sheet. */
+/** Cool, low shadows: one for resting cards, one for floating map controls, one for the sheet. */
 export const shadow = {
-  card: { shadowColor: '#4A3A20', shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
-  float: { shadowColor: '#3A2E18', shadowOpacity: 0.14, shadowRadius: 14, shadowOffset: { width: 0, height: 4 }, elevation: 5 },
-  sheet: { shadowColor: '#3A2E18', shadowOpacity: 0.12, shadowRadius: 20, shadowOffset: { width: 0, height: -4 }, elevation: 12 },
+  card: { shadowColor: '#1B2B4A', shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
+  float: { shadowColor: '#14233F', shadowOpacity: 0.14, shadowRadius: 14, shadowOffset: { width: 0, height: 4 }, elevation: 5 },
+  sheet: { shadowColor: '#14233F', shadowOpacity: 0.12, shadowRadius: 20, shadowOffset: { width: 0, height: -4 }, elevation: 12 },
 } as const;
 
 /** Durations in ms. Everything animated also respects the system "reduce motion" setting. */

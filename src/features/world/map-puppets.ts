@@ -43,30 +43,30 @@ const CSS = `
 .tqc-fx.b{animation-delay:.7s}
 @keyframes tqc-rise{0%{opacity:0;transform:translateY(8px) scale(.6)}25%{opacity:1}100%{opacity:0;transform:translateY(-30px) scale(1.1)}}
 .tqc-name{position:absolute;left:50%;top:${BASELINE + 3}px;transform:translateX(-50%);white-space:nowrap;
- font:700 12px/1.3 Pretendard,-apple-system,system-ui,sans-serif;color:#25332E;background:rgba(255,255,255,.96);
+ font:700 12px/1.3 Pretendard,-apple-system,system-ui,sans-serif;color:#17233A;background:rgba(255,255,255,.96);
  border-radius:8px;padding:2px 8px 2px 18px;box-shadow:0 2px 6px rgba(40,50,45,.18);letter-spacing:-.01em}
 .tqc-name:before{content:'';position:absolute;left:7px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;
- background:var(--tq-accent,#FF9955)}
+ background:var(--tq-accent,#FF7F5C)}
 .tqc-say{position:absolute;left:50%;bottom:calc(var(--tq-s,.55) * 108px + 6px);transform:translateX(-50%);
- font:600 13px/1.4 Pretendard,-apple-system,system-ui,sans-serif;color:#25332E;background:#FFFFFF;padding:7px 12px;
+ font:600 13px/1.4 Pretendard,-apple-system,system-ui,sans-serif;color:#17233A;background:#FFFFFF;padding:7px 12px;
  max-width:190px;width:max-content;text-align:center;border-radius:14px;box-shadow:0 4px 14px rgba(40,50,45,.2);
  transform-origin:50% 100%;animation:tqc-pop .26s cubic-bezier(.3,1.4,.6,1)}
 .tqc-tail{position:absolute;left:50%;bottom:calc(var(--tq-s,.55) * 108px);width:12px;height:8px;margin-left:-6px;
  background:#FFFFFF;clip-path:polygon(0 0,100% 0,50% 100%)}
 @keyframes tqc-pop{from{transform:translateX(-50%) scale(.5);opacity:0}to{transform:translateX(-50%) scale(1);opacity:1}}
 .tqc-float{position:absolute;left:50%;bottom:calc(var(--tq-s,.55) * 108px);transform:translateX(-50%);
- font:19px Jua,-apple-system,sans-serif;color:#FF9955;-webkit-text-stroke:1px #fff;text-shadow:0 2px 0 #25332E;
+ font:19px Jua,-apple-system,sans-serif;color:#FF7F5C;-webkit-text-stroke:1px #fff;text-shadow:0 2px 0 #17233A;
  white-space:nowrap;animation:tqc-up 1.6s ease-out forwards}
 @keyframes tqc-up{0%{opacity:0;margin-bottom:0}15%{opacity:1}100%{opacity:0;margin-bottom:46px}}
 .tq-glow{position:absolute;width:60px;height:60px;pointer-events:none}
-.tq-glow i{position:absolute;inset:0;border-radius:50%;border:3px solid #FF9955;box-shadow:0 0 14px rgba(255,153,85,.8);
+.tq-glow i{position:absolute;inset:0;border-radius:50%;border:3px solid #FF7F5C;box-shadow:0 0 14px rgba(255,127,92,.8);
  animation:tq-ring 1.6s ease-out infinite;transform:scale(.3)}
 .tq-glow i:nth-child(2){animation-delay:.8s}
-.tq-glow b{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border-radius:50%;background:#FF9955;
- border:3px solid #fff;box-shadow:0 0 12px 4px rgba(255,153,85,.6)}
+.tq-glow b{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border-radius:50%;background:#FF7F5C;
+ border:3px solid #fff;box-shadow:0 0 12px 4px rgba(255,127,92,.6)}
 @keyframes tq-ring{to{transform:scale(1.25);opacity:0}}
-.tqc-say.mark{font:800 26px/1 Jua,-apple-system,sans-serif;color:#fff;background:#FF9955;padding:6px 15px 7px;animation:tqc-mark .9s cubic-bezier(.3,1.5,.6,1)}
-.tqc-say.mark+.tqc-tail{background:#FF9955}
+.tqc-say.mark{font:800 26px/1 Jua,-apple-system,sans-serif;color:#fff;background:#FF7F5C;padding:6px 15px 7px;animation:tqc-mark .9s cubic-bezier(.3,1.5,.6,1)}
+.tqc-say.mark+.tqc-tail{background:#FF7F5C}
 @keyframes tqc-mark{0%{transform:translateX(-50%) scale(.2);opacity:0}35%{transform:translateX(-50%) translateY(-10px) scale(1.25);opacity:1}60%{transform:translateX(-50%) scale(.94)}80%{transform:translateX(-50%) translateY(-4px) scale(1.04)}100%{transform:translateX(-50%) scale(1)}}
 .tq-spark,.tq-twinkle{position:absolute;width:70px;height:70px;pointer-events:none}
 .tq-spark img{position:absolute;left:26px;top:26px;width:20px;height:20px;opacity:0;animation:tq-fly 1.3s ease-out 2 forwards;animation-delay:var(--d)}
@@ -80,9 +80,9 @@ ${travelFrames}
 /* Only the body is touched: the empty corners of its cell lie over places people tap. */
 .tqc-sprite.travel i{position:absolute;left:24%;right:24%;top:16%;bottom:12%;pointer-events:auto}
 .tqc-me{position:absolute;left:50%;top:-12px;transform:translateX(-50%);font:800 11px/1 Pretendard,-apple-system,system-ui,sans-serif;
- color:#fff;background:#397D67;border:2px solid #fff;border-radius:9px;padding:3px 7px;white-space:nowrap;
+ color:#fff;background:#1B66C9;border:2px solid #fff;border-radius:9px;padding:3px 7px;white-space:nowrap;
  box-shadow:0 2px 5px rgba(0,0,0,.2)}
-.tqc-me:after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-4px;border:4px solid transparent;border-top-color:#397D67}
+.tqc-me:after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-4px;border:4px solid transparent;border-top-color:#1B66C9}
 @media (prefers-reduced-motion: reduce){.tqc-sprite.travel{animation:none!important}.tqc-shift{transition:none}}
 @media (prefers-reduced-motion: reduce){.aux-bob,.aux-bob-fast,.aux-float,.aux-breathe,.tq-glow i,.tqc-fx,.tqc-say.mark,.tq-spark img,.tq-twinkle img{animation:none!important}}
 ${[1, 2, 3, 4, 5, 6, 8].map(n => `@keyframes tqc-steps-${n}{from{background-position-x:0}to{background-position-x:-${n * CELL}px}}`).join('\n')}

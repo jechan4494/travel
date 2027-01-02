@@ -22,7 +22,7 @@ export function GuidePopup({ title, body, actions, onClose, mood = 'idle', botto
   const cast = [...members].sort((a, b) => Number(b.user_id === game.me) - Number(a.user_id === game.me)).slice(0, 2);
   return <View accessibilityViewIsModal role="dialog" aria-label={title} testID="guide-popup" style={{ position: 'absolute', inset: 0, justifyContent: 'flex-end' }}>
     <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(140)} style={{ position: 'absolute', inset: 0 }}>
-      <Pressable accessibilityLabel="바깥을 눌러 닫기" onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(23,32,28,0.34)' }} />
+      <Pressable accessibilityLabel="바깥을 눌러 닫기" onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(16,26,46,0.34)' }} />
     </Animated.View>
     <Animated.View entering={reduced ? FadeIn : SlideInDown.duration(320)} exiting={reduced ? FadeOut : SlideOutDown.duration(200)}
       style={{ width: '100%', maxWidth: 520, alignSelf: 'center', paddingHorizontal: spacing.md, paddingBottom: bottom + spacing.md }}>
