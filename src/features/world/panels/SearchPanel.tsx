@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { color, radius, spacing, type } from '@/theme/tokens';
+import { nameFrom, usePlaceNames } from '@/features/places/usePlace';
 import { useGame } from '../game';
 import { metres } from '../motion';
 import { categories, savedMatch } from '../places';
@@ -16,6 +17,7 @@ export function SearchPanel() {
   const rows = game.results;
   const from = game.stage.here();
   const stay = game.picking === 'stay';
+  const names = usePlaceNames(rows.map(r => r.osm_ref));
   const [text, setText] = useDraft('search:' + (stay ? 'stay' : 'place'), '');
   const [state, setState] = useState<'idle' | 'busy' | 'done' | 'failed'>('idle');
   const run = async () => {
@@ -36,8 +38,9 @@ export function SearchPanel() {
     {rows.map(r => {
       const cat = categories[r.category];
       const saved = savedMatch(game.ready?.data.places ?? [], r);
+      const name = nameFrom(names, r.osm_ref, r.name) ?? r.name, local = names?.[r.osm_ref ?? '']?.original ?? (name !== r.name ? r.name : '');
       return (
-        <Pressable key={(r.osm_ref ?? '') + r.name + r.lat} accessibilityRole="button" accessibilityLabel={r.name}
+        <Pressable key={(r.osm_ref ?? '') + r.name + r.lat} accessibilityRole="button" accessibilityLabel={name}
           onPress={() => {
             game.focus([r.lng, r.lat], 17, true);
             const type = stay ? 'stay' as const : 'place' as const;
@@ -49,7 +52,8 @@ export function SearchPanel() {
             <Icon name={cat.icon} size={20} color="#FFFFFF" active />
           </View>
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <Text numberOfLines={1} style={{ color: color.text, ...type.body, fontWeight: '800' }}>{r.name}</Text>
+            <Text numberOfLines={1} style={{ color: color.text, ...type.body, fontWeight: '800' }}>{name}</Text>
+            {!!local && !r.address?.startsWith(local) && <Text numberOfLines={1} style={{ color: color.muted, ...type.caption }}>{local}</Text>}
             <Text numberOfLines={1} style={{ color: color.muted, ...type.caption }}>
               {[cat.label, r.address, from ? distanceLabel(metres(from, [r.lng, r.lat])) : ''].filter(Boolean).join(' · ')}</Text>
           </View>

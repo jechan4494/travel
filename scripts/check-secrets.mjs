@@ -5,6 +5,7 @@ const paths = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--
   .split('\0').filter(Boolean);
 const rules = [
   ['Google API key', /AIza[0-9A-Za-z_-]{30,}/],
+  ['Claude API key', /sk-ant-[0-9A-Za-z_-]{20,}/],
   ['Supabase secret/service role key', /(?:sb_secret_[A-Za-z0-9_-]{20,}|service_role\s*[:=]\s*["']?eyJ[A-Za-z0-9._-]{30,})/i],
   ['Private key', /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/],
   ['AWS access key', /AKIA[0-9A-Z]{16}/],

@@ -78,6 +78,13 @@ class Database:
             "apikey": key, "Authorization": f"Bearer {key}",
         }, quota_settings.rpc_payload(operation, sku, self.uid))
 
+    def place_intro(self, function, **body):
+        # Shared texts and the daily budget belong to the server alone.
+        key = os.getenv("SUPABASE_SECRET_KEY", "").strip()
+        if not key:
+            raise Failure(503)
+        return send("POST", self.base + "/rest/v1/rpc/" + function, {"apikey": key, "Authorization": f"Bearer {key}"}, body)
+
     def places_usage(self):
         return self.call("POST", "rpc/places_usage", body={"p_user_id": self.uid})
 

@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
-from . import places, push, social, traveler
+from . import intro, places, push, social, traveler
 from .commands import validate_action
 from .gateway import Database, Failure
 
@@ -212,6 +212,17 @@ class Command(Input):
     def check_payload(self):
         validate_action(self.operation, self.payload)
         return self
+
+
+class Introduction(Input):
+    ref: str = Field(pattern=r"^[NWR][1-9]\d{0,14}$")
+    lang: Literal["ko", "en", "ja", "zh-Hans", "zh-Hant", "es", "fr", "de", "th", "vi"]
+
+
+@app.post("/v1/places/intro")
+def place_introduction(body: Introduction, db: DB):
+    """A few sentences about a public map object. "off" when no AI key is set: the app then translates for free."""
+    return intro.introduce(db, body.ref, body.lang)
 
 
 @app.post("/v1/join")
