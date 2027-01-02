@@ -69,7 +69,10 @@ import { worldStyle, worldTime } from './style';
 import { PEEK, Sheet, type Snap } from './ui';
 import WorldMap from './WorldMap';
 import { EVENING, hourIn, nightsOf } from './stays';
+import { AskBanner } from './panels/PlaceAsk';
 import { ProposalBanner } from './panels/ProposalBanner';
+import { answerAsk, askPlace, cancelAsk, useAsks } from './ask-api';
+import { chat, waitingFor } from './asks';
 import { answerProposal, propose as sendProposal, questProblem, useProposals, useStays, type Proposal } from './quest-api';
 import { discover, markerOf, rowsOf, speedOf, todayProgress, trackerOrder, type Heard } from './quest-flow';
 
@@ -82,7 +85,7 @@ const placeArt = { food: 'bowl', cafe: 'drink', sight: 'binoculars', shop: 'bag'
 const buzz = () => feel('success');
 const tap = () => feel('tick');
 /** Sheets with something half-written in them: no card slides over these. */
-const writing = new Set<Panel['type']>(['record', 'quest-edit', 'quest-quick', 'quest-done', 'stay', 'schedule', 'search']);
+const writing = new Set<Panel['type']>(['record', 'quest-edit', 'quest-quick', 'quest-done', 'stay', 'schedule', 'search', 'ask']);
 /** Things any character might say when tapped. Not tied to who they are. */
 const lines = ['배고파… 뭐 먹으러 갈까?', '여기서 사진 하나 찍자!', '다리 아파… 조금만 쉬었다 가자', '오늘도 같이 와서 좋다',
   '다음 퀘스트 어디야?', '길 잃어도 괜찮아, 같이 있잖아', '우와 여기 너무 예쁘다!', '이거 같이 먹어볼래?', '사진 찍어줘~',
@@ -589,6 +592,7 @@ export default function World() {
   const tracked = pinned ?? (trackChoice && order.some(r => r.quest.id === trackChoice) ? trackChoice : order[0]?.quest.id ?? null);
   const trackedRow = order.find(r => r.quest.id === tracked);
   const proposals = useProposals(trip && data ? trip.id : undefined);
+  const asks = useAsks(trip && data ? trip.id : undefined);
   // Opening the quest book counts as seeing every quest in it: their "!" badges turn into kind badges.
   const stays = useStays(trip && data ? trip.id : undefined);
   const required = useMemo(() => trip && stays.isSuccess && (data?.schema ?? 0) >= 4 && (phase === 'PLANNING' || phase === 'ACTIVE')
@@ -647,18 +651,20 @@ export default function World() {
 
   // Deep link from other screens (e.g. the itinerary) shows that place until the player opens something else.
   const [linkSeen, setLinkSeen] = useState<string | undefined>();
-  const linked = params.place && params.place !== linkSeen ? data?.places.find(p => p.id === params.place) : undefined;
+  // `at`: the same place can be opened again by another notification.
+  const linkKey = params.place ? params.place + (params.at ?? '') : undefined;
+  const linked = linkKey && linkKey !== linkSeen ? data?.places.find(p => p.id === params.place) : undefined;
   const shownPanel: Panel = linked ? { type: 'place', saved: linked.id } : panel;
   const shownSnap: Snap = linked && snap === 'peek' ? 'half' : snap;
   useEffect(() => {
     if (linked && located(linked)) focusOn([linked.lng, linked.lat], 17, true);
   }, [linked, focusOn]);
   const open = useCallback((next: Panel, size: Snap = 'half') => {
-    setLinkSeen(params.place);
+    setLinkSeen(linkKey);
     setPanel(next);
     setSnap(size);
-  }, [params.place]);
-  const resize = useCallback((size: Snap) => { setLinkSeen(params.place); setSnap(size); }, [params.place]);
+  }, [linkKey]);
+  const resize = useCallback((size: Snap) => { setLinkSeen(linkKey); setSnap(size); }, [linkKey]);
   // ---- Choosing places on the map.
   const tripKey = me && trip ? me + '-' + trip.id : '';
   const [choice, setChoice] = useState<{ key: string; kind: 'stay' | 'quest' | null } | null>(null);
@@ -667,7 +673,7 @@ export default function World() {
     setFollow(false);
     setChoice({ key: tripKey, kind });
     setTabState('map');
-    setLinkSeen(params.place);
+    setLinkSeen(linkKey);
     setPanel(search ? { type: 'search' } : { type: 'home' });
     setSnap(search ? 'half' : 'peek');
     if (search && results.length) setResults([]);
@@ -679,13 +685,13 @@ export default function World() {
   const setTab = useCallback((next: Tab) => {
     if (next !== 'map') setChoice(prev => prev?.kind ? { ...prev, kind: null } : prev);
     tap();
-    setLinkSeen(params.place);
+    setLinkSeen(linkKey);
     setTabState(next);
     // Opening the quest book counts as seeing every quest in it: their "!" badges turn into kind badges.
     if (next === 'quests' && data) markSeen(data.quests.map(q => q.id));
     setPanel(rootOf[next]);
     setSnap(snapFor[next]);
-  }, [params.place, data, markSeen]);
+  }, [linkKey, data, markSeen]);
   // Other screens can open a tab (the trip list opens 우리 to invite and approve the partner).
   useEffect(() => {
     // A navigation request, not derived state: it runs once per request (params.at).
@@ -813,7 +819,7 @@ export default function World() {
     },
     back() {
       const at = shownPanel;
-      if ((at.type === 'quest-quick' || at.type === 'quest-edit' || at.type === 'schedule') && at.saved) open({ type: 'place', saved: at.saved });
+      if ((at.type === 'quest-quick' || at.type === 'quest-edit' || at.type === 'schedule' || at.type === 'ask') && at.saved) open({ type: 'place', saved: at.saved });
       else if (at.type === 'quest-quick' && at.picked) open({ type: 'place', picked: at.picked });
       else open(rootOf[tab], snapFor[tab]);
     },
@@ -997,6 +1003,7 @@ export default function World() {
     tracked, pinned, interacting, seen,
     stays: stays.data ?? [],
     proposals: proposals.data ?? [],
+    asks: asks.data ?? null,
     pin(id) {
       remember(pinKey, id ?? undefined);
       setPins(prev => ({ ...prev, [pinKey]: id }));
@@ -1019,6 +1026,43 @@ export default function World() {
       setTabState('map');
       if (place && located(place)) { setFollow(false); focusOn([place.lng, place.lat], 16.5, true); }
       open({ type: 'quest', id }, 'half');
+    },
+    async addStop(saved) {
+      const place = data?.places.find(p => p.id === saved) ?? (await state.query.refetch()).data?.places.find(p => p.id === saved);
+      if (!place || !await state.act('place_plan', { id: saved, revision: place.revision ?? 1, status: 'planned' })) return;
+      toast(`들를 곳에 추가했어요: ${place.label || place.name || '저장 장소'}`);
+      // Back to the map, where the next place is a tap away.
+      setTabState('map');
+      open({ type: 'home' }, 'peek');
+    },
+    async askPlace(saved, note, day) {
+      if (!trip) return false;
+      try {
+        const result = await askPlace(trip.id, saved, note, day);
+        await queryClient.invalidateQueries({ queryKey: ['asks', trip.id] });
+        toast(!result.replayed ? '물어봤어요! 답이 오면 알려 줄게요' : result.from_user === me ? '이미 물어본 곳이에요. 답을 기다리는 중이에요' : '메이트가 먼저 물어본 곳이에요. 답해 보세요');
+        if (!result.replayed) stage.perform([myId], 'love', 1200);
+        return true;
+      } catch (error) { stumbled(); notify('물어보지 못했어요', questProblem(error)); return false; }
+    },
+    async answerAsk(ask, yes) {
+      if (!trip) return;
+      try {
+        const result = await answerAsk(ask.id, yes);
+        await Promise.all([queryClient.invalidateQueries({ queryKey: ['asks', trip.id] }), state.query.refetch()]);
+        if (result.status === 'cancelled') { toast('메이트가 질문을 취소했어요'); return; }
+        // A "not sure" is where talking starts.
+        open({ type: 'place', saved: ask.saved_id });
+        if (!yes) { toast(`${member(data!, ask.from_user)}님에게 알려 줬어요. 한마디 남겨 볼까요?`); return; }
+        stage.perform(stage.frame().actors.map(a => a.id), 'love', 2000);
+        buzz();
+        toast('좋아! 들를 곳에 추가했어요');
+      } catch (error) { notify('답하지 못했어요', questProblem(error)); }
+    },
+    async cancelAsk(ask) {
+      if (!trip) return;
+      try { await cancelAsk(ask.id); toast('물어본 것을 취소했어요'); } catch (error) { notify('취소하지 못했어요', questProblem(error)); }
+      await queryClient.invalidateQueries({ queryKey: ['asks', trip.id] });
     },
     async propose(to, draft) {
       if (!trip) return false;
@@ -1128,7 +1172,7 @@ export default function World() {
     const speaker = act.by === 'them' ? others[0] : myId, words = event.say ?? act.say;
     if (speaker && words) stage.say(speaker, words, 3000);
   };
-  const { event, close: closeEvent } = useTripEvents({ data, trip, me, phase, today, proposals: listedProposals ?? noProposals, typing,
+  const { event, close: closeEvent } = useTripEvents({ data, trip, me, phase, today, proposals: listedProposals ?? noProposals, asks: asks.data, typing,
     hold: !front || !focused || typing || asking || interacting || !!picking || teaching || !!reward || !!locationProblem || page !== settledPage
       || writing.has(shownPanel.type) || spoken && shownSnap === 'peek' && (hasOffer(listedProposals, me) || !!picking), now: surroundings, react });
   // The evening without a way back to the 묵을곳 (a day trip, GPS off): offer to look back on the day, once.
@@ -1199,7 +1243,7 @@ export default function World() {
     placed: 'saved' in shownPanel && !!shownPanel.saved || 'picked' in shownPanel && !!shownPanel.picked,
     results: results.length > 0, picking, nights: ready.trip.end_date > ready.trip.start_date ? 1 : 0, staysKept: (ready.data.schema ?? 0) >= 4,
     stays: (stays.data ?? []).length, places: ready.data.places.filter(p => !stayIds.has(p.id)).length, quests: ready.data.quests.length,
-    going: !!goal?.saved && ready.data.places.some(p => p.id === goal.saved) || ready.data.quests.some(q => q.status === 'IN_PROGRESS'),
+    going: (asks.data ?? []).length > 0 || ready.data.places.some(p => p.category !== 'stay' && (p.status ?? 'wish') !== 'wish') || ready.data.quests.some(q => q.status === 'IN_PROGRESS'),
     owner, mates: ready.data.members.length - 1, code: !!code.data, phase, gps: gps.state === 'on' || gps.state === 'weak', practised,
     solo: !!run?.solo, page: '',
   } : null;
@@ -1250,6 +1294,9 @@ export default function World() {
   });
   const tabBar = TAB_HEIGHT + insets.bottom;
   const topBar = insets.top + 60;
+  const cards = !!ready && snap === 'peek' && !picking && !teaching;
+  useEffect(() => { chat.card = cards; return () => { chat.card = false; }; }, [cards]);
+  const questioned = waitingFor(asks.data, me).length > 0;
   const invited = (proposals.data ?? []).some(p => p.status === 'pending' && p.to_user === me);
 
   return (
@@ -1269,7 +1316,7 @@ export default function World() {
           onTapEmpty={(lat, lng) => {
             // Choosing: any building will do. Its name and address are looked up in the sheet that opens.
             if (picking) { tap(); choose({ name: '', category: picking === 'stay' ? 'stay' : 'other', lat, lng, osm_ref: null }); return; }
-            if (!root && (panel.type === 'place' || panel.type === 'search' || panel.type === 'quest' || panel.type === 'quest-quick' || panel.type === 'schedule')) {
+            if (!root && (panel.type === 'place' || panel.type === 'search' || panel.type === 'quest' || panel.type === 'quest-quick' || panel.type === 'schedule' || panel.type === 'ask')) {
               open(rootOf[tab], snapFor[tab]);
               return;
             }
@@ -1280,7 +1327,7 @@ export default function World() {
           }}
           onInteract={moving => { if (moving) touched.current ??= 'hand'; setInteracting(moving); }}
           edge={tab === 'map' && snap === 'peek' && !picking && !teaching && trackedPoint && trackedRow ? { point: trackedPoint, label: trackedRow.quest.name.length > 9 ? trackedRow.quest.name.slice(0, 8) + '…' : trackedRow.quest.name,
-            inset: { top: topBar + 64, right: 76, left: 24, bottom: tabBar + PEEK + 24 + (invited ? 150 : 0) } } : null} />
+            inset: { top: topBar + 64, right: 76, left: 24, bottom: tabBar + PEEK + 24 + (invited || questioned ? 150 : 0) } } : null} />
 
         <TopBar top={insets.top} trip={trip} heroes={heroes} level={traveler.data?.level ?? null} unread={profile.data?.unread ?? 0}
           below={ready && shownSnap === 'peek' && !picking ? <LocationChip /> : undefined} />
@@ -1293,7 +1340,7 @@ export default function World() {
             focusOn(myPoint(), 17);
           }} />}
         <SimControls stage={stage} top={topBar + 56} />
-        {ready && snap === 'peek' && !picking && !teaching && <ProposalBanner bottom={tabBar + PEEK + 12} />}
+        {cards && (questioned ? <AskBanner bottom={tabBar + PEEK + 12} /> : <ProposalBanner bottom={tabBar + PEEK + 12} />)}
         {picking && root ? <PickBar kind={picking} bottom={tabBar} /> : <Sheet snap={shownSnap} onSnap={resize} bottom={tabBar} top={insets.top + 8} page={shownPanel}
           header={<SheetHeader panel={shownPanel} nearby={nearby} />}>
           <Panels panel={shownPanel} sharing={sharing} setSharing={setSharing} gpsOn={gpsOn} setGpsOn={switchGps}

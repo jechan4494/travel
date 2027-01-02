@@ -11,6 +11,7 @@ import { Press } from '../ui';
 import { DexPanel } from './DexPanel';
 import { HomePanel } from './HomePanel';
 import { MemoriesPanel } from './MemoriesPanel';
+import { AskSheet } from './PlaceAsk';
 import { PlacePanel } from './PlacePanel';
 import { SchedulePanel } from './SchedulePanel';
 import { QuestEditor, QuestPanel } from './QuestPanel';
@@ -47,6 +48,7 @@ function titleOf(panel: Panel, game: Pick<Game, 'picking'>) {
     case 'quest-quick': return panel.to ? '퀘스트 제안하기' : '새 퀘스트';
     case 'quest-done': return '퀘스트 완료';
     case 'stay': return panel.picked ? '여기에서 묵을까요?' : '묵을곳';
+    case 'ask': return '여기 어때?';
     case 'schedule': return '일정에 추가';
     case 'day-end': return '오늘의 모험';
     default: return '';
@@ -135,6 +137,7 @@ function PanelBody({ panel, ...live }: { panel: Panel; sharing: boolean; setShar
     case 'quest-quick': return <QuickQuest {...panel} />;
     case 'quest-done': return <QuestDone id={panel.id} />;
     case 'stay': return <StayPanel saved={panel.saved} picked={panel.picked} quests={panel.quests} />;
+    case 'ask': return <AskSheet saved={panel.saved} />;
     case 'schedule': return <SchedulePanel saved={panel.saved} />;
     case 'day-end': return <DayEnd day={panel.day} />;
   }

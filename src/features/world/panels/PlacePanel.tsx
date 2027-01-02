@@ -20,7 +20,9 @@ import { photoKey, placeInfo, suggestions, type PlaceInfo } from '../place-info'
 import { categories, type Picked } from '../places';
 import { distanceLabel, duplicateOf, phaseOf, questKey, questTypes } from '../quests';
 import { Btn, Card, Chip, Clock, Fold, Input, P, Row, Section } from '../ui';
+import { askOf } from '../asks';
 import { QuestLine } from './HomePanel';
+import { AskCard, PlaceChat, useMates } from './PlaceAsk';
 import { RecordCard } from './RecordForm';
 
 type Pick = Picked & { address?: string };
@@ -174,7 +176,7 @@ function QuickQuests({ category, info, taken, busy, onPick }: { category: Catego
 }
 
 /**
- * What to do with a place, one tap each. The two everyone needs are large and say what they do: go now, or make a quest
+ * What to do with a place, one tap each. The two everyone needs are large and say what they do: ask the mates, or make a quest
  * (pre-filled from the place). The rest sit below, smaller.
  */
 function PlaceActions({ saved, picked, name, lat, lng, category, before, busy }: { saved?: string; picked?: Pick; name: string;
@@ -183,21 +185,28 @@ function PlaceActions({ saved, picked, name, lat, lng, category, before, busy }:
   const data = game.ready?.data;
   const mate = data?.members.find(m => m.user_id !== game.me);
   const at = (then: (id: string) => void) => saved ? then(saved) : before?.(then);
+  const mates = useMates();
+  const place = game.savedPlace(saved), ask = askOf(game.asks, saved);
+  // With nobody to ask (or a server that cannot yet), it simply becomes a stop.
+  const asking = !!mate && !!game.asks;
+  const settled = !data || game.phase === 'COMPLETED' || game.phase === 'CANCELLED' || (asking ? ask?.status === 'open' || ask?.status === 'added'
+    : !!place && (place.status ?? 'wish') !== 'wish' && place.status !== 'held');
   const quick = (kind?: QuestType, to?: string) => game.open({ type: 'quest-quick', saved, picked: saved ? undefined : picked, kind, to }, 'half');
   const items: { label: string; hint: string; icon: string; run: () => void; hide?: boolean; mark?: string }[] = [
-    { label: '여기가자!', hint: '목적지로 정하고 길 보기', icon: 'navigate', mark: 'sheet:place-go', hide: lat == null || lng == null,
-      run: () => at(id => void game.headTo({ name: name || '목적지', lat: lat!, lng: lng!, saved: id,
-        quest: data?.quests.find(q => q.saved_id === id && (q.status === 'NOT_STARTED' || q.status === 'IN_PROGRESS')) })) },
+    { label: asking ? '여기 어때?' : '들를 곳에 추가', hint: asking ? `${mates}에게 물어보기` : '이번 여행에서 들르기', icon: asking ? 'users' : 'pin',
+      mark: 'sheet:place-go', hide: settled, run: () => at(id => asking ? game.open({ type: 'ask', saved: id }, 'half') : void game.addStop(id)) },
     { label: '퀘스트 만들기', hint: '여기서 할 일 정하기', icon: 'plus', mark: 'sheet:place-quest', run: () => quick() },
   ];
   const extra: { label: string; icon: string; run: () => void; hide?: boolean }[] = [
     { label: '묵을곳으로 정하기', icon: 'bed', hide: category !== 'stay', run: () => game.open(saved ? { type: 'stay', saved } : { type: 'stay', picked }, 'half') },
     { label: '일정에 추가', icon: 'itinerary', run: () => at(id => game.open({ type: 'schedule', saved: id }, 'half')) },
+    { label: '걸어가는 길 보기', icon: 'route', hide: lat == null || lng == null, run: () => at(id => void game.headTo({ name: name || '목적지',
+      lat: lat!, lng: lng!, saved: id, quest: data?.quests.find(q => q.saved_id === id && (q.status === 'NOT_STARTED' || q.status === 'IN_PROGRESS')) })) },
     { label: '길찾기', icon: 'external', hide: lat == null || lng == null, run: () => openDirections(lat!, lng!, name || '목적지') },
-    { label: '메이트에게 제안', icon: 'share', hide: !mate, run: () => quick(undefined, mate!.user_id) },
+    { label: '같이 할 퀘스트 제안', icon: 'share', hide: !mate, run: () => quick(undefined, mate!.user_id) },
   ].filter(i => !i.hide);
   // Choosing a quest's place: making the quest is the obvious next tap.
-  const lead = game.picking === 'quest' ? '퀘스트 만들기' : '여기가자!';
+  const lead = game.picking === 'quest' || settled ? '퀘스트 만들기' : items[0]!.label;
   return <View accessibilityRole="toolbar" style={{ gap: spacing.sm }}>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
       {items.filter(i => !i.hide).map(item => { const on = item.label === lead;
@@ -294,6 +303,7 @@ function SavedPlace({ place, arrived, simulated }: { place: Saved; arrived?: boo
   const canDelete = place.created_by === game.me || trip.owner_id === game.me;
   const info = useInfo(place);
   const [adding, setAdding] = useState(false);
+  const ask = askOf(game.asks, place.id), done = game.phase === 'COMPLETED' || game.phase === 'CANCELLED';
 
   return <>
     {arrived && <Card tone="butter">
@@ -312,6 +322,7 @@ function SavedPlace({ place, arrived, simulated }: { place: Saved; arrived?: boo
     </ScrollView>}
     <Hero title={title} category={place.category} image={info.data?.summary?.image ?? null} visited={mineVisited}
       favorite={!!place.favorite} />
+    {ask && !done && <AskCard key={ask.id} place={place} ask={ask} />}
     <PlaceActions saved={place.id} name={title} lat={place.lat} lng={place.lng} category={place.category} />
     <Section title={`이 장소의 퀘스트 ${quests.length}`}>
       {quests.map(q => <QuestLine key={q.id} quest={q} />)}
@@ -377,10 +388,8 @@ function PlanCard({ place }: { place: Saved }) {
   const [time, setTime] = useState(place.planned_time?.slice(0, 5) ?? '');
   const [cost, setCost] = useState(place.cost != null ? String(place.cost) : '');
   const [currency, setCurrency] = useState(place.cost_currency ?? 'KRW');
-  const [comment, setComment] = useState('');
   const votes = place.votes ?? [];
   const voted = votes.includes(game.me);
-  const comments = (data.place_comments ?? []).filter(c => c.saved_id === place.id);
   const dayOk = !day || (validDate(day) && day >= trip.start_date && day <= trip.end_date);
   const timeOk = !time || /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
   const costOk = !cost.trim() || (/^\d+(\.\d{1,3})?$/.test(cost.trim()) && +cost >= 0);
@@ -418,18 +427,7 @@ function PlanCard({ place }: { place: Saved }) {
       + (place.updated_by && place.updated_at ? ` · ${place.updated_by === game.me ? '내가' : member(data, place.updated_by) + '님이'} `
         + `${new Date(place.updated_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}에 수정` : '')}</P>
 
-    <P bold>댓글 {comments.length}</P>
-    {comments.map(c => <Row key={c.id} style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
-      <Text style={{ flex: 1, color: color.text, ...type.body }}>
-        <Text style={{ fontWeight: '900' }}>{c.user_id === game.me ? '나' : member(data, c.user_id)} </Text>{c.body}</Text>
-      {(c.user_id === game.me || trip.owner_id === game.me) && <Btn small tone="plain" icon="trash" label="삭제" disabled={busy}
-        onPress={() => void act('place_comment_delete', { id: c.id })} />}
-    </Row>)}
-    <Row style={{ flexWrap: 'nowrap', alignItems: 'flex-end' }}>
-      <View style={{ flex: 1 }}><Input label="댓글" value={comment} maxLength={500} onChangeText={setComment} placeholder="의견을 남겨요" /></View>
-      <Btn small label="등록" disabled={busy || !comment.trim()} onPress={async () => {
-        if (await act('place_comment', { saved_id: place.id, body: comment.trim() })) setComment('');
-      }} />
-    </Row>
+    {/* While a question about it is open or answered, the talk is on its card. */}
+    {!askOf(game.asks, place.id) && <><P bold>이야기 나누기</P><PlaceChat place={place} /></>}
   </>;
 }

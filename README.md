@@ -112,6 +112,12 @@ npm.cmd run verify:server
 
 서버 검사는 Auth, 익명 접근 차단, 테이블 조회 권한, FastAPI 여행 조회와 검색 입력 검증을 확인한다. 인증 검사용으로 개발 사용자 세션의 짧은 수명 access token을 TRIPQUEST_TEST_JWT 프로세스 환경변수에만 제공하고 검사 후 제거한다. 토큰이나 비밀 키를 채팅에 붙여넣지 않는다. 실제 Google 요청과 데이터 변경은 발생하지 않는다. 두 계정 간 격리와 쓰기 충돌은 별도 테스트 DB의 supabase/tests/isolation.sql에서 검증한다.
 
+## 여기 어때?
+
+장소를 열고 **여기 어때?**를 누르면 여행 메이트에게 이름과 함께 알림이 간다. 메이트는 지도 위 카드, 알림, 장소 화면 어디서든 **좋아!** 또는 **글쎄**로 답하고 같은 화면에서 이야기를 나눈다. 한 명이라도 좋다고 하면 들를 곳에 추가되어 여행 일정의 "들르기로 한 곳"에 보이고, 모두 글쎄라고 하면 이번에는 안 들르는 곳이 된다. 혼자인 여행에서는 바로 **들를 곳에 추가**한다. 걸어가는 길은 같은 화면의 "걸어가는 길 보기"로 연다.
+
+저장: `place_asks`, `place_ask_answers` (`supabase/migrations/202701050001_place_asks.sql`, 되돌리기 `supabase/rollback/202701050001_place_asks_down.sql`). 두 표는 함수로만 바꿀 수 있다. 시험: `supabase/tests/place_asks.sql`, `RUN=ask node tests/e2e/flow/pair.mjs`.
+
 ## 멀티플레이어 (친구·그룹 여행·알림·실시간 위치)
 
 설치, Supabase 설정, 개발 빌드, 3계정 테스트 시나리오는 [docs/multiplayer.md](docs/multiplayer.md)를 보세요.

@@ -28,7 +28,7 @@ try {
     const place = await icon(['restaurant', 'cafe', 'fast_food', 'shop', 'attraction']); await sees(a, '퀘스트 만들기'); await shot(a, '장소-' + place.cls);
     await tap(a, '퀘스트 만들기'); await tap(a, '직접 만들기'); await shot(a, '직접만들기');
     await type(a, '퀘스트', '둘이서 야경 보며 건배하기');
-    await a.page.goBack(); await t.sleep(900); check(await sees(a, '여기가자!', 4000), '뒤로가기: 퀘스트 작성에서 장소로'); await shot(a, '뒤로가기');
+    await a.page.goBack(); await t.sleep(900); check(await sees(a, '들를 곳에 추가', 4000), '뒤로가기: 퀘스트 작성에서 장소로'); await shot(a, '뒤로가기');
     await tap(a, '퀘스트 만들기'); await t.sleep(500);
     check(await a.page.evaluate(() => [...document.querySelectorAll('input')].some(i => i.value === '둘이서 야경 보며 건배하기')), '뒤로 갔다 와도 입력 유지');
     await tap(a, '퀘스트 만들기', { after: 300 }); check(await sees(a, '퀘스트를 만들었어요'), '직접 만든 퀘스트 등록'); await t.sleep(500); await shot(a, '등록완료');
@@ -50,7 +50,7 @@ try {
     step(a, '일정에 추가'); const spot = await icon(['restaurant', 'cafe', 'fast_food', 'shop']); check(await sees(a, '일정에 추가'), '안내가 없어도 장소를 누르면 바로 선택지');
     await tap(a, '일정에 추가'); await sees(a, '며칠째에 갈까요?'); await tap(a, '13:00', { exact: false }); await shot(a, '일정에추가'); await tap(a, '일정에 추가하기', { after: 1500 });
     const after = await snapshot(); check(after.items.length === 1 && after.items[0].starts.startsWith('13:00'), `일정표에 저장: ${spot.name}`, JSON.stringify(after.items));
-    await tap(a, '여기가자!', { after: 1500 }); await shot(a, '여기가자'); check(await sees(a, '도보', 6000), '여기가자!: 바로 가는 길 안내');
+    await tap(a, '걸어가는 길 보기', { after: 1500 }); await shot(a, '길보기'); check(await sees(a, '도보', 6000), '걸어가는 길 보기: 바로 가는 길 안내');
   }
   if (run === 'later') {
     await t.makeTrip(a, { name: '오사카 미정', start: '2027-01-16', end: '2027-01-19' }); await sees(a, '묵을곳 정하기', 20000);

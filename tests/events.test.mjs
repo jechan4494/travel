@@ -231,3 +231,17 @@ test('changes: the record that finished a quest is told with the quest', () => {
   q = take(q, ...diff(wrote, { ...wrote, quests: [quest('1', { status: 'COMPLETED', revision: 2, done_by: ['b'] })] }, { now: T }));
   assert.deepEqual(q.waiting.map(e => e.key), ['done:1:2']);
 });
+
+test('여기 어때? 답: 물어본 사람에게만, 사람마다 한 번', async () => {
+  const { askAnswers } = await import('../src/features/events/changes.ts');
+  const { askOf, waitingFor, namesOf } = await import('../src/features/world/asks.ts');
+  const at = '2027-01-05T03:00:00Z';
+  const ask = (id, saved_id, from_user, status, answers = []) => ({ id, saved_id, from_user, note: '', day: null, status, created_at: at, closed_at: null, answers });
+  const asks = [ask('1', 'p', 'a', 'declined', [{ user_id: 'b', yes: false, created_at: at }]), ask('2', 'p', 'a', 'open', [{ user_id: 'c', yes: false, created_at: at }]), ask('3', 'q', 'b', 'open')];
+  const told = askAnswers(asks, 'a', id => id, id => id);
+  assert.deepEqual(told.map(e => e.key), ['ask:1:b:false', 'ask:2:c:false']);
+  assert.deepEqual(askAnswers(asks, 'b', id => id, id => id), []);
+  assert.equal(askOf(asks, 'p').id, '2'); assert.equal(askOf(asks, 'none'), undefined); assert.equal(askOf(null, 'p'), undefined);
+  assert.deepEqual(waitingFor(asks, 'b').map(a => a.id), ['2']); assert.deepEqual(waitingFor(asks, 'c'), [asks[2]]); assert.deepEqual(waitingFor(null, 'a'), []);
+  assert.equal(namesOf(['혜지']), '혜지님'); assert.equal(namesOf(['혜지', '민수']), '혜지님과 민수님'); assert.equal(namesOf(['a', 'b', 'c']), '메이트 3명');
+});

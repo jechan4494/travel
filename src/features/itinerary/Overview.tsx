@@ -69,7 +69,9 @@ function Plan({ state: { data, trip, busy, act } }: { state: Ready }) {
   })), [data, day, timeline]);
   // Saved places nobody has put on any day yet come first in the form.
   const planned = new Set(data.items.map(i => i.saved_id));
-  const loose = data.places.filter(p => !planned.has(p.id) && p.category !== 'stay'), rest = data.places.filter(p => !loose.includes(p));
+  const unplaced = data.places.filter(p => !planned.has(p.id) && p.category !== 'stay');
+  // What was agreed on ("여기 어때?") comes before what is only saved.
+  const stops = unplaced.filter(p => p.status === 'planned'), loose = unplaced.filter(p => !stops.includes(p)), rest = data.places.filter(p => !unplaced.includes(p));
   const valid = validDate(day) && day >= trip.start_date && day <= trip.end_date &&
     /^([01]\d|2[0-3]):[0-5]\d$/.test(starts) && !!place && Number.isInteger(+minutes) && +minutes > 0 && +minutes <= 1440;
   return <>
@@ -117,7 +119,7 @@ function Plan({ state: { data, trip, busy, act } }: { state: Ready }) {
     {!data.places.length ? <Btn icon="map" label="지도에서 장소 저장" onPress={() => map()} />
       : <View style={{ backgroundColor: color.surface, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.md, ...shadow.card }}>
         <Text style={{ color: color.text, fontSize: 17, fontWeight: '800' }}>일정 추가</Text>
-        {[{ title: '아직 일정에 없는 곳', places: loose }, { title: loose.length ? '다른 저장한 곳' : '저장한 곳', places: rest }].map(({ title, places }) => places.length > 0 && <View key={title} style={{ gap: 6 }}>
+        {[{ title: '들르기로 한 곳', places: stops }, { title: '아직 일정에 없는 곳', places: loose }, { title: unplaced.length ? '다른 저장한 곳' : '저장한 곳', places: rest }].map(({ title, places }) => places.length > 0 && <View key={title} style={{ gap: 6 }}>
           <Text style={{ color: color.muted, ...type.label }}>{title} {places.length}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{places.map(p => <Chip key={p.id} label={placeName(data, p.id)}
             icon={categories[p.category].icon} active={p.id === place} onPress={() => select(p.id)} />)}</View>

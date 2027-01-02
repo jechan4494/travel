@@ -60,8 +60,8 @@ try {
     check((await stays((await trips())[0])).length === 0, '저장 전에는 데이터 없음');
     await tap(a, '이곳을 묵을곳으로', { after: 300 }); step(a, '3 장소'); check(await says('가보고 싶은 장소를 지도에서'), '실제 저장된 뒤 3단계로 자동 전환'); check(await only(), '첫 퀘스트 팝업과 겹치지 않음');
     check((await stays((await trips())[0])).length === 1, '묵을곳이 실제로 저장됨'); await t.sleep(900); await shot(a, '3-장소');
-    await placeByTap(); step(a, '4 여기가자'); check(await says('‘여기가자!’를 눌러 봐'), '장소를 고르면 4단계'); await lit('여기가자!'); await shot(a, '4-여기가자');
-    await tap(a, '여기가자!', { after: 1500 }); step(a, '5 퀘스트'); check(await says('퀘스트를 만들어 보자'), '장소 저장과 목적지 지정 후 5단계');
+    await placeByTap(); step(a, '4 여기가자'); check(await says('‘들를 곳에 추가’를 눌러 봐'), '장소를 고르면 4단계'); await lit('들를 곳에 추가'); await shot(a, '4-여기가자');
+    await tap(a, '들를 곳에 추가', { after: 1500 }); step(a, '5 퀘스트'); check(await says('퀘스트를 만들어 보자'), '장소 저장과 들를 곳 추가 후 5단계');
     check((await snapshot()).places.length === 2, '방문할 장소가 실제로 저장됨'); await t.sleep(500); await lit('첫 퀘스트 만들기'); await shot(a, '5-퀘스트');
     await tap(a, '이전'); check(await says('4/8'), '이전: 지난 단계 다시 보기'); await tap(a, '다음'); check(await says('5/8'), '다음: 하던 단계로');
     await tap(a, '첫 퀘스트 만들기'); check(await says('지도에서 눌러 봐'), '장소 고르기 안내'); await placeByTap();
@@ -86,8 +86,8 @@ try {
     await trip('오사카 당일', today, today); check(await says('여행 지도야', 30000), '작은 화면(320×568)에서 시작'); check(/1\/7/.test(await bubble()), '당일치기는 7단계(묵을곳 없음)', await bubble());
     await shot(a, '작은화면-1'); await tap(a, '다음'); check(await says('가보고 싶은 장소'), '묵을곳을 건너뛰고 장소로'); await lit('장소 검색 열기'); await shot(a, '작은화면-장소');
     await tap(a, '장소 검색 열기'); await t.type(a, '장소 이름', '도톤보리'); await tap(a, '검색', { after: 2500 }); check(await says('목록에서 골라', 30000), '검색으로 장소 찾기'); await shot(a, '작은화면-검색');
-    await a.page.locator('[aria-label*="도톤보리"], [aria-label*="道頓堀"], [aria-label*="Dotonbori"]').filter({ visible: true }).last().tap(); check(await says('여기가자'), '검색 결과 선택 → 4단계'); await lit('여기가자!'); await shot(a, '작은화면-여기가자');
-    await tap(a, '여기가자!', { after: 1500 }); await lit('첫 퀘스트 만들기'); await shot(a, '작은화면-퀘스트'); await tap(a, '첫 퀘스트 만들기'); await tap(a, '장소 없이 만들기'); await t.sleep(900); await shot(a, '작은화면-작성');
+    await a.page.locator('[aria-label*="도톤보리"], [aria-label*="道頓堀"], [aria-label*="Dotonbori"]').filter({ visible: true }).last().tap(); check(await says('들를 곳에 추가'), '검색 결과 선택 → 4단계'); await lit('들를 곳에 추가'); await shot(a, '작은화면-여기가자');
+    await tap(a, '들를 곳에 추가', { after: 1500 }); await lit('첫 퀘스트 만들기'); await shot(a, '작은화면-퀘스트'); await tap(a, '첫 퀘스트 만들기'); await tap(a, '장소 없이 만들기'); await t.sleep(900); await shot(a, '작은화면-작성');
     check(/퀘스트 만들기/.test(await bubble()), '가려진 버튼은 위치를 말로 안내', await bubble()); await t.type(a, '퀘스트 이름', '야경 보기'); await a.page.evaluate(() => document.activeElement?.blur()); await tap(a, '퀘스트 만들기', { after: 400 });
     check(await says('연습용이니까'), '퀘스트 저장 → 완료 연습'); await t.sleep(500); await shot(a, '작은화면-연습');
     const p = await box('coach-practice'), b = await box('coach-bubble'); check(p.y >= 0 && b.b <= 568 && p.b <= b.y, '작은 화면에 연습 카드와 말풍선이 모두 들어감', JSON.stringify([p, b]));
@@ -114,10 +114,10 @@ try {
     // The map's tiles and style never arrive at first.
     await a.page.route(/openfreemap/, () => {}); await trip('오사카 문제'); check(await says('지도를 펼치는 중', 30000), '지도 로딩 지연: 기다린다고 말하고 다음을 막음'); check(!/다음/.test(await bubble()) && /건너뛰기/.test(await bubble()), '지도가 없어도 건너뛰기는 가능', await bubble()); await shot(a, '지도지연');
     await a.page.unroute(/openfreemap/); await reopen(); check(await says('우리의 여행 지도야', 15000), '지도가 뜨면 이어짐'); await tap(a, '다음'); await tap(a, '건너뛰기');
-    await placeByTap(); await lit('여기가자!');
-    await a.page.route('**/v1/trips/*/actions', r => r.fulfill({ status: 503, body: '{}' })); await tap(a, '여기가자!', { after: 1500 }); await shot(a, '저장실패-팝업');
+    await placeByTap(); await lit('들를 곳에 추가');
+    await a.page.route('**/v1/trips/*/actions', r => r.fulfill({ status: 503, body: '{}' })); await tap(a, '들를 곳에 추가', { after: 1500 }); await shot(a, '저장실패-팝업');
     await tap(a, '확인'); check(await says('한 번 더 눌러 보거나'), '저장 실패: 넘어가지 않고 재시도 안내'); check(/4\/8/.test(await bubble()), '저장 실패: 단계 유지', await bubble()); check((await snapshot()).places.length === 0, '저장 실패: 데이터 없음'); await t.sleep(400); await shot(a, '저장실패');
-    await a.page.unroute('**/v1/trips/*/actions'); await tap(a, '여기가자!', { after: 1500 }); check(await says('5/8'), '다시 눌러 성공하면 다음 단계');
+    await a.page.unroute('**/v1/trips/*/actions'); await tap(a, '들를 곳에 추가', { after: 1500 }); check(await says('5/8'), '다시 눌러 성공하면 다음 단계');
     await a.context.setOffline(true); check(await says('연결이 끊겼어', 20000), '오프라인 안내'); await shot(a, '오프라인'); await tap(a, '건너뛰기'); check(await says('연습용이니까'), '오프라인에서도 건너뛰기'); await a.context.setOffline(false);
     // Another screen on top, then back.
     await tap(a, '건너뛰기'); await a.page.evaluate(() => globalThis.scrollTo(0, 0)); await lit('여행 일정'); await tap(a, '오사카 문제', { exact: false, after: 1500 }); await shot(a, '다른화면');

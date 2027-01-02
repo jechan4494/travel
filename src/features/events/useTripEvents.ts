@@ -5,9 +5,10 @@ import { feel } from '@/lib/haptics';
 import { read, remember } from '@/services/offline';
 import { useEffects } from '@/stores/effects';
 import type { Trip } from '@/features/trips/model';
-import { member, type Snapshot } from '@/types/adventure';
+import { member, placeName, type Snapshot } from '@/types/adventure';
+import type { Ask } from '../world/ask-api';
 import type { Proposal } from '../world/quest-api';
-import { answers, changes, look, type Seen } from './changes';
+import { answers, askAnswers, changes, look, type Seen } from './changes';
 import { specs, type Offer, type TripEvent } from './kinds';
 import { advance, finish, nextLook, overtaken, putBack } from './queue';
 import { change, emit, keep, noteAnswer, noteOffer, offered, openEvents, own, useEvents } from './store';
@@ -25,8 +26,8 @@ function useSettling(on: boolean, ms: number) {
   return on || busy;
 }
 
-export function useTripEvents({ data, trip, me, phase, today, proposals, hold, typing, now, react }: {
-  data: Snapshot | undefined; trip: Trip | undefined; me: string; phase: string; today: string; proposals: Proposal[];
+export function useTripEvents({ data, trip, me, phase, today, proposals, asks, hold, typing, now, react }: {
+  data: Snapshot | undefined; trip: Trip | undefined; me: string; phase: string; today: string; proposals: Proposal[]; asks: Ask[] | null | undefined;
   /** Busy: typing, moving the map, choosing, another card. */ hold: boolean; typing: boolean;
   /** Where we are and what goes on, for surprise quests; null when it is not the time to ask. */ now: () => Now | null;
   /** The characters and the map join in. */ react: (event: TripEvent) => void;
@@ -53,6 +54,9 @@ export function useTripEvents({ data, trip, me, phase, today, proposals, hold, t
   useEffect(() => {
     if (data && trip && me && proposals.length) emit(...answers(proposals, me, id => member(data, id)));
   }, [proposals, data, trip, me]);
+  useEffect(() => {
+    if (data && trip && me && asks?.length) emit(...askAnswers(asks, me, id => member(data, id), id => placeName(data, id)));
+  }, [asks, data, trip, me]);
 
   // One look a minute, only while travelling with the app in front of us.
   const surprises = useEffects(s => s.surprise);
