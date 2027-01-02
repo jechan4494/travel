@@ -140,7 +140,7 @@ export function tileRef(id: unknown, name: string, lat: number, lng: number) {
 }
 
 /** Older saves kept the raw tile id ("tile:35075456141"); read as the OSM object it stands for. */
-const plainRef = (ref: string) => /^tile:\d+$/.test(ref) ? fromTileId(Number(ref.slice(5))) ?? ref : ref;
+export const plainRef = (ref: string) => /^tile:\d+$/.test(ref) ? fromTileId(Number(ref.slice(5))) ?? ref : ref;
 /** The trip's own copy of a picked place, if it was saved before (by tapping or by searching). */
 export function savedMatch<T extends { osm_ref: string | null }>(places: T[], picked: Pick<Picked, 'osm_ref'>): T | undefined {
   if (!picked.osm_ref) return undefined;

@@ -3,7 +3,7 @@ import { Map as MapLibre, setWorkerUrl, type ExpressionSpecification, type GeoJS
   type FilterSpecification, type StyleSpecification } from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
 import type { Category } from '@/types/adventure';
-import { installIcons, picturePin } from './map-icons';
+import { installIcons, picturePin, stopIcon } from './map-icons';
 import { edgePoint } from './quest-flow';
 import { distanceLabel } from './quests';
 import { Puppet, glowMarker, injectPuppetCss, puppetScale, sparkMarker, twinkleMarker } from './map-puppets';
@@ -74,6 +74,7 @@ export default function WorldMap(props: WorldMapProps) {
       latest.current.onReady?.();
       // Nearby places merge into one numbered bubble when zoomed out; each opens on its own from street level (zoom 15).
       map.addSource('saved', { type: 'geojson', data: featureCollection([]), cluster: true, clusterRadius: 44, clusterMaxZoom: 14 });
+      map.addSource('next', { type: 'geojson', data: featureCollection([]) });
       map.addSource('draft', { type: 'geojson', data: featureCollection([]) });
       map.addSource('results', { type: 'geojson', data: featureCollection([]) });
       map.addSource('route', { type: 'geojson', data: line(null) });
@@ -135,7 +136,7 @@ export default function WorldMap(props: WorldMapProps) {
       // camera / cutlery / flag by kind, check when all done; a heart for places marked special. Hidden when zoomed
       // far out (clusters only), and the count of open quests shows from street level.
       map.addLayer({ id: 'saved-quests', type: 'symbol', source: 'saved', minzoom: 12,
-        filter: ['all', single, ['any', ['has', 'marker'], ['get', 'visited']]],
+        filter: ['all', single, ['any', ['has', 'marker'], ['all', ['get', 'visited'], ['!=', ['get', 'cleared'], true]]]],
         layout: { 'icon-image': ['coalesce', ['get', 'badge'], 'quest-done'], 'icon-size': pinSize,
           'icon-anchor': 'bottom', 'icon-offset': [21, -48], 'icon-allow-overlap': true,
           'symbol-sort-key': ['case', ['==', ['get', 'marker'], 'tracked'], 1, 0],
@@ -143,15 +144,14 @@ export default function WorldMap(props: WorldMapProps) {
           'text-font': ['Noto Sans Bold'], 'text-size': 10, 'text-offset': [3.1, -4.6], 'text-allow-overlap': true },
         paint: { 'text-color': '#25332E', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2 } });
       map.addLayer({ id: 'saved-heart', type: 'symbol', source: 'saved', filter: ['all', single, ['==', ['get', 'favorite'], true]],
-        layout: { 'icon-image': 'fav-heart', 'icon-size': 0.42, 'icon-anchor': 'bottom', 'icon-offset': [-50, -112],
-          'icon-allow-overlap': true } });
+        layout: { 'icon-image': 'wish-star', 'icon-anchor': 'bottom', 'icon-offset': [-20, -44], 'icon-allow-overlap': true } });
       // The stop's number on the day's plan, at the pin's upper left (the quest badge is at the upper right).
-      const numbered: FilterSpecification = ['all', single, ['has', 'order']] as FilterSpecification;
-      map.addLayer({ id: 'saved-order', type: 'circle', source: 'saved', minzoom: 12, filter: numbered, paint: { 'circle-radius': 10, 'circle-color': '#25332E',
-        'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 2, 'circle-translate': [-17, -44] } });
-      map.addLayer({ id: 'saved-order-number', type: 'symbol', source: 'saved', minzoom: 12, filter: numbered, layout: { 'text-field': ['to-string', ['get', 'order']],
-        'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-allow-overlap': true, 'text-ignore-placement': true },
-        paint: { 'text-color': '#FFFFFF', 'text-translate': [-17, -44] } });
+      const numbered: FilterSpecification = ['all', single, ['has', 'mark']] as FilterSpecification;
+      map.addLayer({ id: 'saved-order', type: 'symbol', source: 'saved', filter: numbered, layout: { 'icon-image': ['get', 'mark'], 'icon-anchor': 'bottom',
+        'icon-offset': [-18, -30], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['case', ['has', 'order'], ['-', 100, ['get', 'order']], 0] } });
+      // Where to go next keeps its number even when its pin is inside a group.
+      map.addLayer({ id: 'next-stop', type: 'symbol', source: 'next', layout: { 'icon-image': ['get', 'mark'], 'icon-anchor': 'bottom',
+        'icon-offset': [-18, -30], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
       map.addLayer({ id: 'draft-ring', type: 'circle', source: 'draft', paint: { 'circle-radius': 20, 'circle-color': 'rgba(255,153,85,0.22)',
         'circle-stroke-color': '#FF9955', 'circle-stroke-width': 3 } });
       map.addLayer({ id: 'draft-mark', type: 'symbol', source: 'draft', layout: { 'icon-image': ['get', 'icon'], 'icon-anchor': 'bottom',
@@ -187,7 +187,7 @@ export default function WorldMap(props: WorldMapProps) {
           .then(zoom => map.easeTo({ center: at, zoom: Math.max(zoom, 15), duration: 500 })).catch(() => {});
         return;
       }
-      const saved = pick(['saved-pins', 'stay-mark', 'saved-quests', 'saved-order'], e.point);
+      const saved = pick(['saved-pins', 'stay-mark', 'saved-quests', 'saved-order', 'next-stop'], e.point);
       if (saved) { lift(e.point.y); return p.onPickSaved(String(saved.properties.id)); }
       const result = pick(['results-pins'], e.point);
       if (result) { lift(e.point.y); return p.onPickPlace(JSON.parse(String(result.properties.raw)) as Picked); }
@@ -336,10 +336,12 @@ export default function WorldMap(props: WorldMapProps) {
     const p = latest.current;
     (map.getSource('saved') as GeoJSONSource).setData(featureCollection(p.places.map(place => ({
       type: 'Feature', geometry: { type: 'Point', coordinates: [place.lng, place.lat] },
-      properties: { ...place, order: place.order ?? undefined, selected: place.id === p.selected, marker: place.marker ?? undefined,
+      properties: { ...place, stop: undefined, order: place.order ?? undefined, mark: place.stop ? stopIcon(place.stop, place.order) : undefined, cleared: place.stop?.state === 'done', selected: place.id === p.selected, marker: place.marker ?? undefined,
         badge: place.marker ? 'qm-' + place.marker : undefined, stay: !!place.stay,
-        icon: picturePin(place.category, place.visited, place.photo, place.art) },
+        icon: picturePin(place.category, place.visited, place.photo, place.art, place.stop?.state === 'done') },
     }))));
+    (map.getSource('next') as GeoJSONSource).setData(featureCollection(p.places.filter(place => place.stop?.next).map(place => ({ type: 'Feature',
+      geometry: { type: 'Point', coordinates: [place.lng, place.lat] }, properties: { id: place.id, mark: stopIcon(place.stop!, place.order) } }))));
     (map.getSource('results') as GeoJSONSource).setData(featureCollection(p.results.map(r => ({
       type: 'Feature', geometry: { type: 'Point', coordinates: [r.lng, r.lat] },
       properties: { name: r.name, raw: JSON.stringify(r) },

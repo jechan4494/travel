@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { Band } from '@/features/itinerary/order';
 
-/** The day last looked at in the itinerary, per trip: the map numbers that day's stops. */
-export const usePlanDay = create<{ trip: string; day: string } | null>()(() => null);
+/** What the map shows of the itinerary, per trip: the day last looked at (or every day) and a time of day. */
+export const usePlanDay = create<{ trip: string; day: string | 'all'; band?: Band } | null>()(() => null);

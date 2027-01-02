@@ -12,15 +12,15 @@ import { useFooterHeight } from './ui';
 
 export function Toast({ bottom, sheet, top, place }: { /** What the sheet shows: a notice about the screen before does not cover the next one. */ place: string; /** Above the closed sheet or, with `sheet`, above the tab bar. */ bottom: number; sheet: boolean;
   /** The place below is taken: show it under the top bar. */ top: number | null }) {
-  const { message, at, action, clear } = useToast();
+  const { message, at, action, more, clear } = useToast();
   const footer = useFooterHeight(s => s.height);
   const keyboard = useKeyboard(s => s.overlap);
   const reduced = useCalm();
   useEffect(() => {
     if (!message) return;
-    const timer = setTimeout(clear, action ? 6500 : Math.max(3200, message.length * 90));
+    const timer = setTimeout(clear, more ? 9000 : action ? 6500 : Math.max(3200, message.length * 90));
     return () => clearTimeout(timer);
-  }, [message, at, action, clear]);
+  }, [message, at, action, more, clear]);
   useEffect(() => {
     const now = useToast.getState();
     // An undo stays until its time is over; a notice sent together with the change of screen belongs to the new one.
@@ -30,12 +30,12 @@ export function Toast({ bottom, sheet, top, place }: { /** What the sheet shows:
   return <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, right: sheet || top != null ? 12 : 72, alignItems: sheet || top != null ? 'center' : 'flex-start',
     ...(top != null ? { top } : { bottom: Math.max(bottom, keyboard) + (sheet ? footer : 0) + 12 }) }}>
     <Animated.View key={at} entering={reduced ? FadeIn : FadeInDown.duration(200)} exiting={FadeOut.duration(120)} testID="toast" pointerEvents={action ? 'auto' : 'none'}
-      style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(37,51,46,0.96)', borderRadius: radius.md, minHeight: 46, maxWidth: 520,
-        paddingLeft: 14, paddingRight: action ? 4 : 14, ...shadow.float }}>
-      <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ flexShrink: 1, color: '#FFFFFF', ...type.label, paddingVertical: 10 }}>{message}</Text>
-      {action && <Pressable accessibilityRole="button" accessibilityLabel={action.label} onPress={() => { clear(); action.run(); }}
-        style={{ minHeight: 44, minWidth: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ color: color.accent, ...type.label, fontWeight: '800' }}>{action.label}</Text></Pressable>}
+      style={{ flexDirection: more ? 'column' : 'row', alignItems: more ? 'flex-start' : 'center', backgroundColor: 'rgba(37,51,46,0.96)', borderRadius: radius.md, minHeight: 46, maxWidth: 520,
+        paddingLeft: 14, paddingRight: action && !more ? 4 : 14, ...shadow.float }}>
+      <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ flexShrink: 1, color: '#FFFFFF', ...type.label, paddingTop: 10, paddingBottom: more ? 0 : 10 }}>{message}</Text>
+      {action && <View style={more && { flexDirection: 'row', flexWrap: 'wrap', marginLeft: -12 }}>{[action, ...more ?? []].map(a => <Pressable key={a.label} accessibilityRole="button"
+        accessibilityLabel={a.label} onPress={() => { clear(); a.run(); }} style={{ minHeight: 44, minWidth: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ color: color.accent, ...type.label, fontWeight: '800' }}>{a.label}</Text></Pressable>)}</View>}
     </Animated.View>
   </View>;
 }

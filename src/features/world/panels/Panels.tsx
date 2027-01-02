@@ -14,6 +14,9 @@ import { MemoriesPanel } from './MemoriesPanel';
 import { AskSheet } from './PlaceAsk';
 import { PlacePanel } from './PlacePanel';
 import { SchedulePanel } from './SchedulePanel';
+import { BriefingPanel } from './Briefing';
+import { ExplorePanel } from './Explore';
+import { PlanView, StopPanel, StopsPanel, StylePanel } from './StopPanels';
 import { QuestEditor, QuestPanel } from './QuestPanel';
 import { RecordForm } from './RecordForm';
 import { SearchPanel } from './SearchPanel';
@@ -49,7 +52,13 @@ function titleOf(panel: Panel, game: Pick<Game, 'picking'>) {
     case 'quest-done': return '퀘스트 완료';
     case 'stay': return panel.picked ? '여기에서 묵을까요?' : '묵을곳';
     case 'ask': return '여기 어때?';
-    case 'schedule': return '일정에 추가';
+    case 'schedule': return panel.item ? '일정 변경' : '일정에 추가';
+    case 'stop': return '일정';
+    case 'stops': return '다른 목적지 선택';
+    case 'plan-view': return '지도에서 볼 일정';
+    case 'briefing': return '오늘의 여행 브리핑';
+    case 'explore': return '새로운 장소 탐험';
+    case 'style': return '여행 방식';
     case 'day-end': return '오늘의 모험';
     default: return '';
   }
@@ -110,7 +119,7 @@ export function Panels(props: Parameters<typeof PanelBody>[0]) {
   const { panel } = props;
   const key = panel.type + ('saved' in panel ? panel.saved ?? '' : '') + ('picked' in panel ? panel.picked?.lat ?? '' : '')
     + (panel.type === 'stay' ? panel.quests ?? '' : '') + (panel.type === 'record' ? panel.existing?.id ?? panel.quest?.id ?? '' : '') + (panel.type === 'quest-edit' ? panel.quest?.id ?? '' : '')
-    + (panel.type === 'person' || panel.type === 'quest' || panel.type === 'quest-done' ? panel.id : '')
+    + (panel.type === 'person' || panel.type === 'quest' || panel.type === 'quest-done' || panel.type === 'stop' ? panel.id : '') + (panel.type === 'schedule' ? panel.item ?? '' : '')
     + (panel.type === 'quest-quick' ? (panel.kind ?? '') + (panel.to ?? '') + (panel.name ?? '') : '');
   return <Animated.View key={key} entering={FadeIn.duration(180)} style={{ gap: spacing.lg }}><PanelBody {...props} /></Animated.View>;
 }
@@ -138,7 +147,13 @@ function PanelBody({ panel, ...live }: { panel: Panel; sharing: boolean; setShar
     case 'quest-done': return <QuestDone id={panel.id} />;
     case 'stay': return <StayPanel saved={panel.saved} picked={panel.picked} quests={panel.quests} />;
     case 'ask': return <AskSheet saved={panel.saved} />;
-    case 'schedule': return <SchedulePanel saved={panel.saved} />;
+    case 'schedule': return <SchedulePanel saved={panel.saved} item={panel.item} />;
+    case 'stop': return <StopPanel id={panel.id} />;
+    case 'stops': return <StopsPanel />;
+    case 'plan-view': return <PlanView />;
+    case 'briefing': return <BriefingPanel />;
+    case 'explore': return <ExplorePanel />;
+    case 'style': return <StylePanel />;
     case 'day-end': return <DayEnd day={panel.day} />;
   }
 }

@@ -39,7 +39,7 @@ export function quiet(now: Now, log: Entry[]): string | null {
   if (now.data.members.length && !now.data.members.some(m => m.user_id === now.me)) return '이 여행의 멤버가 아님';
   if (now.busy) return '이동 중이거나 다른 일을 하는 중';
   if (now.speed != null && now.speed > LIMITS.speed) return '빠르게 이동 중';
-  const plan = now.data.items.find(i => i.day === now.today && !i.done && minutesOf(i.starts) - LIMITS.before <= now.minutes && now.minutes < minutesOf(i.starts) + i.minutes);
+  const plan = now.data.items.find(i => i.day === now.today && i.starts && !i.done && i.state !== 'skipped' && minutesOf(i.starts) - LIMITS.before <= now.minutes && now.minutes < minutesOf(i.starts) + (i.minutes ?? 60));
   if (plan) return '곧 일정이 있음';
   if (now.data.quests.some(q => q.due === now.today && (q.activity === SURPRISE || q.activity === FOUND) && (q.status === 'NOT_STARTED' || q.status === 'IN_PROGRESS') && !q.done_by?.includes(now.me))) return '진행 중인 돌발 퀘스트가 있음';
   const last = log.at(-1);

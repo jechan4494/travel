@@ -13,7 +13,7 @@ const labels: Record<string, string> = {
   join: '여행 참여', invite: '초대 발급', remove_member: '멤버 제외', nickname: '별명 변경',
   options: '여행 설정', place: '장소 변경', visit: '체크인', quest_create: '퀘스트 등록',
   quest_edit: '퀘스트 편집', quest_delete: '퀘스트 삭제', quest_status: '퀘스트 상태 변경',
-  schedule: '일정 추가', reorder: '순서 변경', item_done: '일정 상태 변경', item_delete: '일정 삭제',
+  schedule: '일정 추가', reorder: '순서 변경', item_done: '일정 상태 변경', stop: '일정 방문 상태', item_delete: '일정 삭제',
   note: '일기 작성', note_delete: '일기 삭제', photo: '사진 등록', expense: '지출 기록', expense_delete: '지출 삭제',
 };
 export default function Overview() {

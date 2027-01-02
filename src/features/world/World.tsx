@@ -7,13 +7,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCoupleNews } from '@/features/character/couple';
 import { useExpedition, useHiddenQuest, useTraveler, useTravelerNews } from '@/features/traveler/api';
 import { pendingInvite } from '@/features/trips/invite';
-import { numberedDay, stopNumbers } from '@/features/itinerary/order';
+import { destination, isOpen as isAhead, numberedDay, remaining, stopMarkers } from '@/features/itinerary/order';
+import { useStops, type Gps } from '@/features/itinerary/useStops';
 import { usePlanDay } from '@/stores/planDay';
 import { useAdventure, type Ready } from '@/features/trips/useAdventure';
 import { useUser } from '@/features/auth/user';
 import { read, remember } from '@/services/offline';
 import { color } from '@/theme/tokens';
-import { member, type Quest } from '@/types/adventure';
+import { member, placeName, type Item, type Quest } from '@/types/adventure';
 import { blank } from '@/features/character/look';
 import { avatarOf } from './characters';
 import { backgroundUntil, type BackgroundState } from './background-policy';
@@ -22,10 +23,10 @@ import { locationPrefs, myRoute, socialProblem, tripCodes, useProfile } from '@/
 import { phaseOf as tripPhase, tripToday } from '@/features/trips/model';
 import { MapControls, SimControls, TabBar, TopBar, TAB_HEIGHT, type Hero } from './Chrome';
 import { doneQuests, lastSpot, located, openQuests, stamps } from './dex';
-import { GameContext, rootOf, tabAlias, tabSnap as snapFor, tabs, useReward, useToast, type Game, type Goal, type Panel, type Reward, type Tab, type Where } from './game';
+import { GameContext, rootOf, tabAlias, tabSnap as snapFor, tabs, useReward, useToast, type Game, type Goal, type Journey, type Panel, type Reward, type Tab, type Where } from './game';
 import { confirmAction, notify, useDialogs } from '@/lib/dialog';
 import { ago, clearLocation, isFresh, storeLocation, useMemberLocations, type Spot } from './locations';
-import { iga } from '@/lib/korean';
+import { iga, yeyo } from '@/lib/korean';
 import { useGps, useLiveShare } from './live';
 import type { MapPlace } from './map-types';
 import { measure, metres, type LngLat } from './motion';
@@ -35,6 +36,7 @@ import { knownCity } from './cities';
 import { PickBar } from './GuidePopup';
 import { openNights } from './guide';
 import { LocationChip } from './LocationChip';
+import { DayChip } from './StopCard';
 import { myLocation } from './location-state';
 import { laterKey, nextStep, prepare, preparing, type PrepId } from './prepare';
 import { Toast } from './Toast';
@@ -69,7 +71,7 @@ import { useTripNotices } from './useTripNotices';
 import { worldStyle, worldTime } from './style';
 import { PEEK, Sheet, type Snap } from './ui';
 import WorldMap from './WorldMap';
-import { EVENING, hourIn, nightsOf } from './stays';
+import { EVENING, hourIn, nightsOf, tripDays } from './stays';
 import { AskBanner } from './panels/PlaceAsk';
 import { ProposalBanner } from './panels/ProposalBanner';
 import { answerAsk, askPlace, cancelAsk, useAsks } from './ask-api';
@@ -86,7 +88,7 @@ const placeArt = { food: 'bowl', cafe: 'drink', sight: 'binoculars', shop: 'bag'
 const buzz = () => feel('success');
 const tap = () => feel('tick');
 /** Sheets with something half-written in them: no card slides over these. */
-const writing = new Set<Panel['type']>(['record', 'quest-edit', 'quest-quick', 'quest-done', 'stay', 'schedule', 'search', 'ask']);
+const writing = new Set<Panel['type']>(['record', 'quest-edit', 'quest-quick', 'quest-done', 'stay', 'schedule', 'search', 'ask', 'briefing']);
 /** Things any character might say when tapped. Not tied to who they are. */
 const lines = ['배고파… 뭐 먹으러 갈까?', '여기서 사진 하나 찍자!', '다리 아파… 조금만 쉬었다 가자', '오늘도 같이 와서 좋다',
   '다음 퀘스트 어디야?', '길 잃어도 괜찮아, 같이 있잖아', '우와 여기 너무 예쁘다!', '이거 같이 먹어볼래?', '사진 찍어줘~',
@@ -105,7 +107,7 @@ export default function World() {
   const { trip, data } = state;
   const insets = useSafeAreaInsets();
   const stage = useMemo(() => new Stage(), []);
-  const params = useLocalSearchParams<{ place?: string; tab?: string; at?: string }>();
+  const params = useLocalSearchParams<{ place?: string; stop?: string; tab?: string; at?: string }>();
   const reduced = useCalm();
   useEffect(() => stage.setReduced(reduced), [stage, reduced]);
   // Development-only handle for driving the stage from browser devtools (and exporting the style).
@@ -358,6 +360,8 @@ export default function World() {
   const myId = me || 'guest';
   const goalRef = useRef(goal);
   const stayIdsRef = useRef<Set<string>>(new Set());
+  /** Places of today's stops still ahead: being near one suggests clearing it, and never does it by itself. */
+  const stopsRef = useRef<Set<string>>(new Set());
   useEffect(() => { goalRef.current = goal; }, [goal]);
   // Nearby discovery reuses the GPS fixes already coming in: no extra location or Places requests.
   const heard = useRef<Heard>(new Map());
@@ -404,7 +408,7 @@ export default function World() {
     // Real travel: entering the check-in radius of the destination (or any open quest place) offers arrival.
     if (data && (fix.accuracy ?? 0) <= Math.max(60, data.radius)) {
       const open = openQuests(data);
-      const close = data.places.filter(located).filter(p => open.has(p.id) || p.id === goalRef.current?.saved || stayIdsRef.current.has(p.id))
+      const close = data.places.filter(located).filter(p => open.has(p.id) || stopsRef.current.has(p.id) || p.id === goalRef.current?.saved || stayIdsRef.current.has(p.id))
         .map(p => ({ p, d: metres(point, [p.lng, p.lat]) })).filter(x => x.d <= data.radius).sort((a, b) => a.d - b.d)[0];
       const id = close?.p.id ?? null;
       if (id && id !== nearby && stayIdsRef.current.has(id) && trip) {
@@ -606,6 +610,8 @@ export default function World() {
     stayDone.current = { trip: trip.id, done: required.done };
   }, [required, trip, toast]);
   const visited = useMemo(() => new Set(data ? stamps(data).filter(s => !s.simulated).map(s => s.place.id) : []), [data]);
+  /** Where I have been myself: a mate's visit does not clear a place on my map. */
+  const been = useMemo(() => new Set((data?.visits ?? []).filter(v => v.user_id === me && !v.simulated).map(v => v.saved_id)), [data?.visits, me]);
   const quests = useMemo(() => data ? openQuests(data) : new Map<string, number>(), [data]);
   const finished = useMemo(() => data ? doneQuests(data) : new Map<string, number>(), [data]);
   const byPlace = useMemo(() => {
@@ -617,37 +623,46 @@ export default function World() {
   const stayIds = useMemo(() => new Set([...(stays.data ?? []).map(s => s.saved_id),
     ...(data?.places ?? []).filter(p => p.category === 'stay').map(p => p.id)]), [stays.data, data?.places]);
   useEffect(() => { stayIdsRef.current = stayIds; }, [stayIds]);
+  useEffect(() => { stopsRef.current = new Set((data?.items ?? []).filter(i => i.day === today && isAhead(i)).map(i => i.saved_id)); }, [data?.items, today]);
   // The day's stops carry their number, and the plan line follows them; without a plan it follows the quests.
-  const chosenDay = usePlanDay(s => s && s.trip === trip?.id ? s.day : null);
-  const numbered = data ? numberedDay(data.items, today, chosenDay) : null;
-  const stops = useMemo(() => stopNumbers(data?.items ?? [], numbered), [data, numbered]);
+  const planView = usePlanDay(s => s && s.trip === trip?.id ? s : null);
+  const chosenDay = planView?.day ?? null, band = planView?.band ?? 'all';
+  const numbered = data && chosenDay !== 'all' ? numberedDay(data.items, today, chosenDay) : null;
+  const plans = useStops(state);
+  const current = data?.mine?.current ?? null;
+  const numbers = useMemo(() => remaining(data?.items ?? []), [data?.items]);
+  const stops = useMemo(() => numbered || chosenDay === 'all' ? stopMarkers(data?.items ?? [], numbered, band, current) : new Map<string, never>(), [data?.items, numbered, chosenDay, band, current]);
   const surprising = useCallback((place: string) => !!data?.quests.some(q => q.saved_id === place && (q.activity === SURPRISE || q.activity === FOUND || q.kind === 'HIDDEN')
     && (q.status === 'NOT_STARTED' || q.status === 'IN_PROGRESS')), [data]);
   const sparkling = useEffects(s => s.sparkle);
   // Twinkling: places with a surprise, and what a mate found that none of us has been to yet. Six at most, the newest.
   const special: LngLat[] = useMemo(() => !sparkling || !data || phase !== 'ACTIVE' ? [] : data.places.filter(located)
     .filter(p => surprising(p.id) || p.favorite && p.created_by !== me && !visited.has(p.id)).slice(-6).map(p => [p.lng, p.lat]), [sparkling, data, phase, surprising, visited, me]);
-  const places: MapPlace[] = useMemo(() => (data?.places ?? []).filter(located).map(p => {
+  const places: MapPlace[] = useMemo(() => (data?.places ?? []).filter(located)
+    // A time of day leaves the day's other stops out; what is not on the plan stays.
+    .filter(p => band === 'all' || stops.has(p.id) || !data!.items.some(i => i.saved_id === p.id && (!numbered || i.day === numbered))).map(p => {
+    const mark = stops.get(p.id);
     // The pin shows the place's photo once known, else the item of its first open (or any) quest.
     const quest = data!.quests.find(q => q.saved_id === p.id && isOpen(phaseOf(q, data!.visits)))
       ?? data!.quests.find(q => q.saved_id === p.id);
     return {
       id: p.id, name: p.label || p.name || categories[p.category].label, category: p.category,
-      lat: p.lat, lng: p.lng, visited: visited.has(p.id), quests: quests.get(p.id) ?? 0,
-      done: finished.get(p.id) ?? 0, favorite: p.favorite,
+      lat: p.lat, lng: p.lng, visited: been.has(p.id), quests: quests.get(p.id) ?? 0,
+      done: finished.get(p.id) ?? 0, favorite: p.favorite && !mark,
       photo: p.osm_ref ? read<string>(photoKey(p.osm_ref)) ?? null : null,
       art: quest ? questArt(quest.id, typeOf(quest, p)) : placeArt[p.category],
-      marker: tracked && data!.quests.find(q => q.id === tracked)?.saved_id === p.id || !surprising(p.id) ? markerOf(byPlace.get(p.id) ?? [], tracked, seen, data!, me) : 'special', stay: stayIds.has(p.id), order: stops.get(p.id),
+      marker: tracked && data!.quests.find(q => q.id === tracked)?.saved_id === p.id || !surprising(p.id) ? markerOf(byPlace.get(p.id) ?? [], tracked, seen, data!, me) : 'special', stay: stayIds.has(p.id), order: mark?.order,
+      stop: mark && { state: mark.state, next: !!mark.next, day: mark.day && trip ? tripDays(trip.start_date, trip.end_date).indexOf(mark.day) + 1 : undefined, waiting: plans.waiting.has(mark.item), more: mark.more ?? 0 },
     };
-  }), [data, stops, visited, quests, finished, photoTick, byPlace, tracked, seen, me, stayIds, surprising]); // eslint-disable-line react-hooks/exhaustive-deps -- photoTick re-reads stored photos
+  }), [data, stops, numbered, band, trip, plans.waiting, been, quests, finished, photoTick, byPlace, tracked, seen, me, stayIds, surprising]); // eslint-disable-line react-hooks/exhaustive-deps -- photoTick re-reads stored photos
   // Glow (a gentle pulse) on the destination and on the tracked quest's place.
   const trackedPoint: LngLat | null = trackedRow?.place && located(trackedRow.place) ? [trackedRow.place.lng, trackedRow.place.lat] : null;
   const active: LngLat[] = useMemo(() => [...(goal ? [goal.point] : []),
     ...(trackedPoint && (!goal || metres(goal.point, trackedPoint) > 5) ? [trackedPoint] : [])], [goal, trackedPoint?.[0], trackedPoint?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
   const plan = useMemo(() => {
     if (!data) return [];
-    const line = data.items.filter(i => i.day === numbered).map(i => data.places.find(p => p.id === i.saved_id)).flatMap(p => p && located(p) ? [[p.lng, p.lat] as LngLat] : []);
-    return line.length > 1 ? line : planLine(data);
+    const line = data.items.filter(i => i.day === numbered && isAhead(i)).map(i => data.places.find(p => p.id === i.saved_id)).flatMap(p => p && located(p) ? [[p.lng, p.lat] as LngLat] : []);
+    return line.length > 1 || data.items.some(i => i.day === numbered) ? line : planLine(data);
   }, [data, numbered]);
 
   // Deep link from other screens (e.g. the itinerary) shows that place until the player opens something else.
@@ -767,7 +782,80 @@ export default function World() {
     if (xp) stage.pop(myId, `+${xp}점`);
   };
 
+  // ---- Today's stops, as I am clearing them.
+  const myGps = (): Gps | undefined => gps.fix && gps.state === 'on' ? { lat: gps.fix.latitude, lng: gps.fix.longitude, ...(gps.fix.accuracy != null && { accuracy: gps.fix.accuracy }) } : undefined;
+  const days = trip ? tripDays(trip.start_date, trip.end_date) : [];
+  const todays = data?.items.filter(i => i.day === today) ?? [];
+  const heading = phase === 'ACTIVE' ? destination(data?.items ?? [], today, current) : null;
+  const dayName = (day: string) => day === today ? '오늘의 여행' : `DAY ${days.indexOf(day) + 1}`;
+  const nameOfStop = (item: Item) => placeName(dataRef.current ?? data!, item.saved_id);
+  const toMap = () => { setTabState('map'); open({ type: 'home' }, 'peek'); };
+  const addDay = phase === 'COMPLETED' || phase === 'CANCELLED' ? null
+    : chosenDay && chosenDay !== 'all' && days.includes(chosenDay) && chosenDay >= today ? chosenDay : days.find(d => d >= today) ?? null;
+  const journey: Journey = {
+    on: plans.on, today, addDay, shown: numbered, band, items: todays, heading, chosen: !!heading && heading.id === current, numbers, waiting: plans.waiting,
+    style: data?.mine?.style ?? null, marks: data?.mine?.days[today] ?? { briefed: false, started: false, ended: false },
+    async clear(item) {
+      const result = await plans.set(item, 'done', myGps());
+      if (!result) return;
+      const left = (dataRef.current ?? data!).items.filter(i => i.day === item.day && i.id !== item.id && isAhead(i));
+      const next = destination(left, item.day, null), all = !next && todays.length > 0 && item.day === today;
+      pop([myId], result.delta);
+      buzz();
+      const words = ['장소 클리어!', result.delta ? `+${result.delta}점` : '', all ? '오늘의 여행 일정을 클리어했어요!' : next && item.day === today ? `다음 목적지는 ${yeyo(nameOfStop(next))}.` : '',
+        result.queued ? '연결되면 저장돼요.' : ''];
+      toast(words.filter(Boolean).join(' '), { label: '실행 취소', run: () => void journey.reopen({ ...item, state: 'done' }) },
+        [{ label: '사진·메모 남기기', run: () => open({ type: 'record', saved: item.saved_id, kind: categories[data!.places.find(p => p.id === item.saved_id)?.category ?? 'other'].record }, 'full') }]);
+    },
+    async skip(item) {
+      if (await plans.set(item, 'skipped')) toast(`건너뛰었어요: ${nameOfStop(item)}`, { label: '실행 취소', run: () => void journey.reopen({ ...item, state: 'skipped' }) });
+    },
+    async reopen(item) {
+      if (!await plans.set(item, 'open')) return;
+      toast(item.state === 'done' ? '완료를 취소했어요. 도착 기록과 받은 점수는 그대로예요' : '다시 일정에 넣었어요');
+    },
+    async head(item) {
+      if (!await plans.head(item?.id ?? null)) return;
+      toMap();
+      const place = item && data?.places.find(p => p.id === item.saved_id);
+      if (place && located(place)) { setFollow(false); focusOn([place.lng, place.lat], 16); }
+    },
+    async add(saved, placing = {}) {
+      const day = placing.day ?? addDay;
+      if (!day) { toast('여행이 끝나서 일정을 더할 수 없어요'); return null; }
+      // A stop is there already: whether to go to it or to visit twice is asked, never guessed.
+      if (!placing.again && data?.items.some(i => i.day === day && i.saved_id === saved)) { open({ type: 'schedule', saved }, 'half'); return null; }
+      const result = await plans.add(saved, { ...placing, day });
+      if (!result?.id) return null;
+      if (planView?.day !== 'all') usePlanDay.setState({ trip: trip!.id, day, band: 'all' }, true);
+      const id = result.id;
+      toMap();
+      if (result.existing) toast('이미 일정에 있는 곳이에요');
+      else toast(`${dayName(day)} 일정에 추가했어요.`, { label: '실행 취소', run: () => void state.act('item_delete', { id }).then(ok => { if (ok) toast('일정에서 뺐어요'); }) },
+        [{ label: '수정', run: () => open({ type: 'schedule', saved, item: id }, 'half') }]);
+      buzz();
+      return id;
+    },
+    async visitNow(saved) {
+      const here = todays.filter(i => i.saved_id === saved), ahead = here.find(isAhead);
+      if (ahead) { await journey.head(ahead); return; }
+      const go = async (again: boolean) => {
+        const added = await plans.add(saved, { day: today, again });
+        if (!added?.id || !await plans.head(added.id)) return;
+        toMap();
+        toast(`${placeName(dataRef.current ?? data!, saved)}로 떠나요. 도착하면 방문 완료를 눌러 주세요`);
+      };
+      if (here.length) confirmAction('한 번 더 방문할까요?', '오늘 이미 다녀왔거나 건너뛴 곳이에요. 앞의 기록은 그대로 두고 새 방문으로 넣어요.', () => void go(true), '한 번 더 방문');
+      else await go(false);
+    },
+    async setStyle(style) { if (await plans.style(style)) toast(style === 'plan' ? '계획형으로 여행해요. 일정은 그대로예요' : '자유형으로 여행해요. 일정은 그대로예요'); },
+    async mark(mark) { await plans.mark(today, mark); },
+    dayName: day => day === today ? '오늘' : `DAY ${days.indexOf(day) + 1}`,
+    view: (day, hours) => usePlanDay.setState({ trip: trip!.id, day, band: hours }, true),
+  };
+
   const game: Game = {
+    journey,
     state, ready, me, stage, center, tab, goal, live: gpsOn,
     where, chooseWhere, sharing, setSharing, hide, phase, background, setBackground, setSaver, partners: live.partners, spots: watching ? spots.data ?? [] : [], heardAt: live.heardAt, sending, stayQuest: required,
     open, setTab, focus: focusOn, toast, results,
@@ -820,7 +908,8 @@ export default function World() {
     },
     back() {
       const at = shownPanel;
-      if ((at.type === 'quest-quick' || at.type === 'quest-edit' || at.type === 'schedule' || at.type === 'ask') && at.saved) open({ type: 'place', saved: at.saved });
+      if (at.type === 'stop' || at.type === 'schedule' && at.item) open({ type: 'home' }, tab === 'map' ? 'peek' : snapFor[tab]);
+      else if ((at.type === 'quest-quick' || at.type === 'quest-edit' || at.type === 'schedule' || at.type === 'ask') && at.saved) open({ type: 'place', saved: at.saved });
       else if (at.type === 'quest-quick' && at.picked) open({ type: 'place', picked: at.picked });
       else open(rootOf[tab], snapFor[tab]);
     },
@@ -910,6 +999,9 @@ export default function World() {
       if (!simulated && !checked && data.quests.some(q => q.saved_id === saved && isOpen(phaseOf(q, data.visits))))
         toast(gps.state === 'on' ? '아직 장소 반경 밖이에요. 방문 도장만 찍었고, 퀘스트는 가까이 가서 도착을 누르면 완료할 수 있어요'
           : '위치 확인 없이 방문 도장만 찍었어요. 퀘스트를 완료하려면 위치를 켜고 장소 근처에서 도착을 눌러 주세요');
+      // Today's stop here is cleared by the same arrival. The place pays once, however it is said.
+      const stop = simulated ? undefined : todays.filter(i => i.saved_id === saved && isAhead(i)).sort((a, b) => Number(b.id === current) - Number(a.id === current))[0];
+      if (stop && plans.on) void plans.set(stop, 'done', myGps());
       const pair = stage.frame().actors.map(a => a.id);
       if (!stage.busy && located(place)) stage.place(pair.filter(id => stage.get(id)?.mode !== 'gps'), [place.lng, place.lat]);
       pop(pair, xp);
@@ -1290,6 +1382,20 @@ export default function World() {
     if (picking === 'stay') { open(existing ? { type: 'stay', saved: existing.id } : { type: 'stay', picked }); return; }
     open(existing ? { type: 'place', saved: existing.id } : { type: 'place', picked });
   };
+  // The day's briefing, once for each person and day: as soon as the map is there and nothing else is asking.
+  const brief = plans.on && phase === 'ACTIVE' && days.includes(today) && !journey.marks.briefed && onMap && snap === 'peek' && front && focused && mapDrawn && !picking && !teaching && !due && !reward && !event && !gpsWorking && !params.place;
+  const briefedFor = useRef('');
+  useEffect(() => {
+    if (!brief || briefedFor.current === tripKey + today) return;
+    const timer = setTimeout(() => { briefedFor.current = tripKey + today; open({ type: 'briefing' }, 'full'); }, 600);
+    return () => clearTimeout(timer);
+  }, [brief, tripKey, today, open]);
+  // The itinerary page sends a stop here to be changed in detail.
+  useEffect(() => {
+    const item = params.stop ? data?.items.find(i => i.id === params.stop) : undefined;
+    // A navigation request, not derived state: it runs once per request (params.at).
+    if (item) { setTabState('map'); open({ type: 'schedule', saved: item.saved_id, item: item.id }, 'full'); } // eslint-disable-line react-hooks/set-state-in-effect
+  }, [params.stop, params.at]); // eslint-disable-line react-hooks/exhaustive-deps
   useBack(!!picking || !root, () => {
     if (!root) game.back();
     else stopPick();
@@ -1318,7 +1424,7 @@ export default function World() {
           onTapEmpty={(lat, lng) => {
             // Choosing: any building will do. Its name and address are looked up in the sheet that opens.
             if (picking) { tap(); choose({ name: '', category: picking === 'stay' ? 'stay' : 'other', lat, lng, osm_ref: null }); return; }
-            if (!root && (panel.type === 'place' || panel.type === 'search' || panel.type === 'quest' || panel.type === 'quest-quick' || panel.type === 'schedule' || panel.type === 'ask')) {
+            if (!root && (panel.type === 'place' || panel.type === 'search' || panel.type === 'quest' || panel.type === 'quest-quick' || panel.type === 'schedule' || panel.type === 'ask' || panel.type === 'stop' || panel.type === 'stops' || panel.type === 'plan-view')) {
               open(rootOf[tab], snapFor[tab]);
               return;
             }
@@ -1332,7 +1438,7 @@ export default function World() {
             inset: { top: topBar + 64, right: 76, left: 24, bottom: tabBar + PEEK + 24 + (invited || questioned ? 150 : 0) } } : null} />
 
         <TopBar top={insets.top} trip={trip} heroes={heroes} level={traveler.data?.level ?? null} unread={profile.data?.unread ?? 0}
-          below={ready && shownSnap === 'peek' && !picking ? <LocationChip /> : undefined} />
+          below={ready && shownSnap === 'peek' && !picking ? <View pointerEvents="box-none" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}><LocationChip /><DayChip /></View> : undefined} />
         {snap === 'peek' && <MapControls bottom={tabBar + PEEK + 12} follow={follow} gps={gps.state} accuracy={gps.fix?.accuracy ?? null}
           onSearch={() => { setResults([]); open({ type: 'search' }, 'half'); }}
           onGps={() => {

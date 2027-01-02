@@ -1,10 +1,10 @@
 import type { Map as MapLibre } from 'maplibre-gl';
 import { Asset } from 'expo-asset';
-import { heartUrl } from './map-puppets';
 import { extras, type Extra } from './sprite-assets';
 import { iconPaths } from '@/components/Icon';
 import { categories } from './places';
 import type { Category } from '@/types/adventure';
+import type { MapPlace } from './map-types';
 
 const RATIO = 2;
 const INK = '#25332E';
@@ -130,6 +130,38 @@ function questBadge(state: string) {
   return c;
 }
 
+/**
+ * A stop of the day: red with how many are left up to it, green with a check, or grey with a skip sign. The next one has a second ring.
+ * Id: "stop|<open|done|skipped>|<number>|<1 next>|<day number when every day shows>|<1 not sent yet>".
+ */
+export const stopIcon = (stop: NonNullable<MapPlace['stop']>, order?: number) => `stop|${stop.state}|${order ?? ''}|${stop.next ? 1 : 0}|${stop.day ?? ''}|${stop.waiting ? 1 : 0}`;
+function stopBadge(id: string) {
+  const [, state, order, next, day, waiting] = id.split('|') as [string, 'open' | 'done' | 'skipped', string, string, string, string];
+  const { c, ctx } = canvas(44, 44), r = next === '1' ? 13.5 : 12;
+  if (next === '1') { ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = '#D33F3A'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(22, 22, 19, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+  ctx.fillStyle = state === 'open' ? '#D33F3A' : state === 'done' ? '#2F8F5B' : '#7C8782'; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.arc(22, 22, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  if (state === 'open') {
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `800 ${order!.length > 1 ? 13 : 16}px Pretendard, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(order!, 22, 22.8);
+  } else glyph(ctx, state === 'done' ? 'check' : 'skip', 22, 22, 15, '#FFFFFF');
+  if (day) {
+    ctx.fillStyle = INK; ctx.beginPath(); ctx.roundRect(5, 31, 34, 13, 6); ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = '800 9px Pretendard, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('DAY ' + day, 22, 38);
+  }
+  if (waiting === '1') { ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = INK; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(36, 9, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); glyph(ctx, 'sync', 36, 9, 10, INK); }
+  return c;
+}
+
+/** 가고 싶은 곳: a yellow star. */
+function wishStar() {
+  const { c, ctx } = canvas(28, 28);
+  ctx.fillStyle = '#FFC93C'; ctx.strokeStyle = '#7A5200'; ctx.lineWidth = 1.8; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) { const r = i % 2 ? 5.4 : 11.5, a = -Math.PI / 2 + i * Math.PI / 5; ctx.lineTo(14 + r * Math.cos(a), 14.5 + r * Math.sin(a)); }
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  return c;
+}
+
 /** The 묵을곳: a little lodge with a roof, chimney and lit door, unlike any place pin. */
 function stayMark() {
   const { c, ctx } = canvas(56, 60);
@@ -197,6 +229,8 @@ function draw(id: string): HTMLCanvasElement | null {
   if (id === 'search-pin') return searchPin();
   if (id === 'stay-mark') return stayMark();
   if (id === 'draft-pin') return draftPin();
+  if (id === 'wish-star') return wishStar();
+  if (id.startsWith('stop|')) return stopBadge(id);
   if (id.startsWith('qm-')) return questBadge(id.slice(3));
   const poiMatch = id.match(/^poi-(\w+)$/);
   if (poiMatch && cats.includes(poiMatch[1] as Category)) return poi(poiMatch[1] as Category);
@@ -210,8 +244,9 @@ function draw(id: string): HTMLCanvasElement | null {
  * item) on a short stem. The ring takes the category colour; visited places turn gold with a check.
  * Id: "pic|<category>|<0|1 visited>|<photo URL or art:<item>>", so every feature names its own image.
  */
-export const picturePin = (category: Category, visited: boolean, photo: string | null, art: string) =>
-  `pic|${category}|${visited ? 1 : 0}|${photo ?? 'art:' + art}`;
+/** `cleared`: its badge already carries the green check. */
+export const picturePin = (category: Category, visited: boolean, photo: string | null, art: string, cleared = false) =>
+  `pic|${category}|${cleared ? 2 : visited ? 1 : 0}|${photo ?? 'art:' + art}`;
 
 function loadImage(src: string) {
   return new Promise<HTMLImageElement>((resolve, reject) => {
@@ -229,7 +264,7 @@ async function drawPicturePin(id: string) {
   const visited = parts[2];
   const source = parts.slice(3).join('|'); // a URL may itself contain "|"
   if (!categories[cat] || !source) return null;
-  const done = visited === '1';
+  const done = visited !== '0', check = visited === '1';
   const art = source.startsWith('art:') ? source.slice(4) : null;
   const src = art ? (art in extras ? Asset.fromModule(extras[art as Extra]).uri : null) : source;
   let picture: HTMLImageElement | null = null;
@@ -261,7 +296,7 @@ async function drawPicturePin(id: string) {
     glyph(ctx, categories[cat].icon, 27, 26, 20, done ? '#9AA3A0' : categories[cat].color);
   }
   ctx.restore();
-  if (done) {
+  if (check) {
     ctx.fillStyle = GREEN; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(45, 9, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -274,12 +309,6 @@ async function drawPicturePin(id: string) {
 export function installIcons(map: MapLibre) {
   map.setMissingStyleImageResolver(async id => {
     if (map.hasImage(id)) return;
-    if (id === 'fav-heart') {
-      // The heart from the couple's own effect sheet marks special places.
-      const image = await map.loadImage(heartUrl());
-      if (!map.hasImage(id)) map.addImage(id, image.data);
-      return;
-    }
     const image = id.startsWith('pic|') ? await drawPicturePin(id) : draw(id);
     if (!image || map.hasImage(id)) return;
     const ctx = image.getContext('2d')!;

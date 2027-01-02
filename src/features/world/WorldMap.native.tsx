@@ -11,6 +11,7 @@ import { indexPins, visiblePins, type Bubble, type Region } from './cluster';
 import type { MapPlace, WorldMapProps } from './map-types';
 import { metres, type LngLat } from './motion';
 import { pace } from './pace';
+import { StopNumber, stopColor } from '@/features/itinerary/Stops';
 import { categories, type Picked } from './places';
 import type { Actor, Frame, Spark, Stage } from './stage';
 import { Burst } from './Burst';
@@ -182,7 +183,7 @@ const Pins = memo(function Pins({ places, selected, region, width, onPick, onOpe
     const cat = categories[p.category];
     const on = selected === p.id;
     return (
-      <Marker key={p.id + (on ? 's' : '') + p.quests + p.done + (p.visited ? 'v' : '') + (p.stay ? 'b' : '') + (p.order ?? '') + (p.marker ?? '')} coordinate={{ latitude: p.lat, longitude: p.lng }}
+      <Marker key={p.id + (on ? 's' : '') + p.quests + p.done + (p.visited ? 'v' : '') + (p.stay ? 'b' : '') + (p.order ?? '') + (p.stop ? p.stop.state + p.stop.next + p.stop.waiting + (p.stop.day ?? '') : '') + (p.favorite ? 'f' : '') + (p.marker ?? '')} coordinate={{ latitude: p.lat, longitude: p.lng }}
         anchor={{ x: 0.5, y: 1 }} tracksViewChanges={false} onPress={() => onPick(p.id)}>
         <View style={{ alignItems: 'center' }}>
           {p.marker && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: badges[p.marker].bg, borderWidth: 2, borderColor: '#FFFFFF',
@@ -190,8 +191,11 @@ const Pins = memo(function Pins({ places, selected, region, width, onPick, onOpe
             {badges[p.marker].icon ? <Icon name={badges[p.marker].icon!} size={14} color={badges[p.marker].fg} active /> : <Text style={{ fontWeight: '900', color: badges[p.marker].fg, fontSize: 14 }}>!</Text>}
             {p.quests > 1 && <Text style={{ fontWeight: '900', color: badges[p.marker].fg, fontSize: 11 }}>{p.quests}</Text>}
           </View>}
-          {p.order != null && <View style={{ backgroundColor: color.text, borderRadius: 9, minWidth: 18, height: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 2 }}>
-            <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>{p.order}</Text></View>}
+          {p.stop ? <View style={{ alignItems: 'center', marginBottom: 2 }}>
+            <View style={p.stop.next ? { borderWidth: 3, borderColor: stopColor.open, borderRadius: 20, padding: 2, backgroundColor: '#FFFFFF' } : { borderWidth: 2, borderColor: '#FFFFFF', borderRadius: 16 }}>
+              <StopNumber state={p.stop.state} order={p.order} waiting={p.stop.waiting} size={26} /></View>
+            {p.stop.day != null && <Text style={{ color: '#FFFFFF', backgroundColor: color.text, fontSize: 10, fontWeight: '800', borderRadius: 6, overflow: 'hidden', paddingHorizontal: 5 }}>DAY {p.stop.day}</Text>}
+          </View> : p.favorite && <View style={{ marginBottom: 1 }}><Icon name="star" size={22} color="#E5A50A" active filled /></View>}
           <View style={{ backgroundColor: p.stay ? '#D9694A' : p.visited ? color.accent : cat.color, borderRadius: p.stay ? 10 : 20, padding: p.stay ? 8 : 6,
             borderWidth: on ? 3 : 2, borderColor: on ? color.primary : '#FFFFFF' }}>
             <Icon name={p.stay ? 'bed' : cat.icon} size={p.stay ? 22 : 18} color={p.visited && !p.stay ? color.text : '#FFFFFF'} active />

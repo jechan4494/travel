@@ -1,5 +1,6 @@
 import { File, Paths } from 'expo-file-system';
 import type { Command } from '@/types/adventure';
+import { queued } from './queue';
 
 const file = (key: string) => new File(Paths.document, 'tq-' + key + '.json');
 
@@ -30,13 +31,7 @@ export function pending(key: string) {
   return read<Command[]>('queue-' + key) ?? [];
 }
 
-export function enqueue(key: string, command: Command) {
-  const list = pending(key);
-  // A quest waits once (its latest completion); a new record waits under its own request id.
-  const same = (item: Command) => command.payload.id != null ? item.payload.id === command.payload.id
-    : item.request_id === command.request_id;
-  if (!list.some(same)) write('queue-' + key, [...list, command]);
-}
+export const enqueue = (key: string, command: Command) => write('queue-' + key, queued(pending(key), command));
 
 export function discard(key: string, request: string) {
   write('queue-' + key, pending(key).filter(command => command.request_id !== request));

@@ -14,6 +14,9 @@ export type MapPlace = {
   marker?: 'tracked' | 'ready' | 'new' | 'photo' | 'food' | 'goal' | 'done' | 'special' | null;
   /** Its number among the stops of the day being planned or travelled. */
   order?: number;
+  /** Mine: a stop still ahead (numbered), cleared or skipped; the one I go to next; its day when every day shows; not sent yet;
+   *  and how many other stops this place has. */
+  stop?: { state: 'open' | 'done' | 'skipped'; next: boolean; day?: number; waiting: boolean; more: number };
   /** A 묵을곳 (basecamp): drawn as a building, not an ordinary pin. */
   stay?: boolean;
 };

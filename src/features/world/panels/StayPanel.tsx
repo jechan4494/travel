@@ -20,6 +20,9 @@ import { measure, metres } from '../motion';
 import { searchPlaces } from '../network';
 import { savedMatch, type Picked } from '../places';
 import { openNights, openRange } from '../guide';
+import { isOpen as isAhead, stateOf } from '@/features/itinerary/order';
+import { planItem } from '@/features/itinerary/api';
+import { StopLine } from './StopPanels';
 import { clearDrafts, useDraft } from '../drafts';
 import { useSpot } from '../useSpot';
 import { deleteStay, questProblem, saveStay, useDaySummary } from '../quest-api';
@@ -302,7 +305,7 @@ function DayPlan({ stays, name }: { stays: Stay[]; name: (stay: Stay | undefined
 /** "오늘의 모험을 마칠까요?": what today held, tomorrow's plan, and one line to remember it by. */
 export function DayEnd({ day }: { day?: string }) {
   const game = useGame();
-  const ready = game.ready;
+  const ready = game.ready, client = useQueryClient();
   const today = day ?? (ready ? tripToday(ready.trip) : '');
   const summary = useDaySummary(ready?.trip.id, today, !!ready);
   const [line, setLine] = useState('');
@@ -314,12 +317,13 @@ export function DayEnd({ day }: { day?: string }) {
   const next = tomorrow ? data.quests.filter(q => q.due === tomorrow && q.status !== 'COMPLETED') : [];
   const walked = (() => { const trail = game.stage.frame().trail; return trail && trail.length > 1 ? measure(trail).at(-1) ?? 0 : 0; })();
   const stay = stayFor(game.stays, today);
-  const s = summary.data;
+  const s = summary.data, { journey } = game, mine = journey.on && today === journey.today ? journey.items : [], cleared = mine.filter(i => stateOf(i) === 'done'), skipped = mine.filter(i => stateOf(i) === 'skipped'), left = mine.filter(isAhead);
   const rest = async () => {
     setBusy(true);
     try {
       if (line.trim()) await act('record', { kind: 'other', together: data.members.length > 1, title: null, body: line.trim(), rating: null,
         amount: null, currency: null, visited_at: new Date().toISOString(), saved_id: stay?.saved_id ?? null, quest_id: null, manual: true, simulated: false });
+      if (journey.on && today === journey.today) await journey.mark('ended');
       game.stage.perform(game.stage.frame().actors.map(a => a.id), 'sleep', 4000);
       emit({ key: 'day-end:' + today, kind: 'day_end', at: Date.now(), scope: 'me', again: 60_000, title: '오늘의 모험 끝!', who: data.members.map(m => m.user_id),
         lines: [s ? `다녀온 곳 ${s.places.length} · 완료한 퀘스트 ${s.quests.length}` : `Day ${days.indexOf(today) + 1}`, tomorrow ? '푹 쉬고 내일 또 떠나요' : '마지막 밤이에요. 푹 쉬어요'] });
@@ -349,13 +353,27 @@ export function DayEnd({ day }: { day?: string }) {
     </View>}
     {s && s.places.length > 0 && <P soft>오늘 간 곳: {s.places.map(p => p.name).join(', ')}</P>}
     {s && s.quests.length > 0 && <P soft>완료한 퀘스트: {s.quests.join(', ')}</P>}
+    {mine.length > 0 && <Section title={`오늘의 일정 · 방문 완료 ${cleared.length}/${mine.length}`}>
+      <View>{[...cleared, ...skipped].map(i => <StopLine key={i.id} item={i} onPress={() => game.open({ type: 'stop', id: i.id }, 'half')} />)}</View>
+      {cleared.length > 0 && <Btn small tone="mint" icon="map" label="오늘 다녀온 지도 보기" onPress={() => { journey.view(today, 'all'); game.open({ type: 'home' }, 'peek'); }} />}
+    </Section>}
+    {left.length > 0 && <Section title={`아직 가지 않은 곳 ${left.length}`}>
+      <P soft>그대로 두어도 괜찮아요. 자동으로 옮기지 않아요.</P>
+      {left.map(i => <View key={i.id} style={{ gap: 4, backgroundColor: color.surface, borderRadius: radius.md, padding: spacing.md }}>
+        <P bold>{placeName(data, i.saved_id)}</P>
+        <Row>
+          {tomorrow && !i.fixed && <Btn small tone="mint" label="내일로 옮기기" disabled={busy || ready.busy} onPress={() => void planItem(client, trip.id, i, { day: tomorrow })} />}
+          <Btn small tone="plain" icon="skip" label="건너뛰기" disabled={busy || ready.busy} onPress={() => void journey.skip(i)} />
+        </Row></View>)}
+      {data.members.length > 1 && !!tomorrow && <P soft>함께 가는 일정을 옮기면 메이트의 일정도 함께 바뀌어요. 건너뛰기는 나에게만 적용돼요.</P>}
+    </Section>}
     <Section title="내일의 계획">
       {next.length ? next.slice(0, 4).map(q => <P key={q.id}>· {q.name}</P>) : <P soft>{tomorrow ? '아직 정한 퀘스트가 없어요.' : '내일은 여행이 끝나요. 체크아웃을 잊지 마세요!'}</P>}
     </Section>
     <Input label="오늘의 한 줄 후기 (선택)" value={line} onChangeText={setLine} maxLength={300} placeholder="예: 라멘 줄 기다린 보람이 있었다" />
     <Row>
-      <Btn grow label="오늘의 모험 마치기" icon="moon" disabled={busy} onPress={() => void rest()} />
-      <Btn tone="plain" label="아직이에요" onPress={() => game.open({ type: 'home' }, 'peek')} />
+      <Btn grow label="오늘의 여행 마무리" icon="moon" disabled={busy} onPress={() => void rest()} />
+      <Btn tone="plain" label="계속 여행하기" onPress={() => { if (journey.marks.ended) void journey.mark('resumed'); game.open({ type: 'home' }, 'peek'); }} />
     </Row>
   </>;
 }

@@ -10,9 +10,9 @@ export type Bubble = { id: number; count: number; lat: number; lng: number; zoom
 /** The map zoom (as MapLibre counts it) that a region of this width on screen shows. */
 export const zoomOf = (region: Region, width: number) => Math.log2(width * 360 / (region.longitudeDelta * TILE));
 
-/** The selected place and the 묵을곳 always stand on their own. */
+/** The selected place, the next stop and the 묵을곳 always stand on their own. */
 export function indexPins(places: MapPlace[], selected: string | null) {
-  const alone = places.filter(p => p.id === selected || p.stay);
+  const alone = places.filter(p => p.id === selected || p.stay || p.stop?.next);
   const index = new Supercluster<{ place: MapPlace }>({ radius: RADIUS, extent: TILE, maxZoom: CLOSE });
   index.load(places.filter(p => !alone.includes(p)).map(place => ({ type: 'Feature', properties: { place },
     geometry: { type: 'Point', coordinates: [place.lng, place.lat] } })));

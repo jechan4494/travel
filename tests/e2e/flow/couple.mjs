@@ -62,7 +62,7 @@ try {
     await a.page.goto(t.BASE + '/?place=' + spots[0].id); await a.page.waitForSelector('.tqc-sprite', { timeout: 40000 }); await t.sleep(2500);
     step(a, '여기 어때'); await tap(a, '여기 어때?', { exact: false, timeout: 20000, after: 1000 }); await sees(a, '날짜는 나중에'); await days('여기 어때?'); await shot(a, '여기어때');
     await a.page.goto(t.BASE + '/?place=' + spots[1].id); await a.page.waitForSelector('.tqc-sprite', { timeout: 40000 }); await t.sleep(2500);
-    step(a, '일정에 추가'); await tap(a, '일정에 추가', { timeout: 20000, after: 1000 }); await sees(a, '며칠째에 갈까요?'); await days('일정에 추가');
+    step(a, '일정에 추가'); await tap(a, '날짜·시간 정해서 추가', { timeout: 20000, after: 1000 }); await sees(a, '며칠째에 갈까요?'); await days('일정에 추가');
     await tap(a, label(1), { exact: false }); await shot(a, '일정'); await a.page.locator('[data-testid="field-시간"]').click(); await t.sleep(700); check(await sees(a, '10시로 정하기'), '휠이 열림'); await shot(a, '휠'); check(await fits(a), '휠이 넘치지 않음');
     check(await a.page.locator('[data-testid="wheel-분"] [role=radio]').count() === 2, '분은 00과 30만');
     { const at = await a.page.locator('[data-testid="wheel-시"]').boundingBox(); await a.page.mouse.move(at.x + at.width / 2, at.y + 110); await a.page.mouse.wheel(0, 5 * 44); await t.sleep(900); } check(await sees(a, '15시로 정하기', 4000), '굴려서 15시'); await tap(a, '30분', { role: 'radio', after: 700 }); check(await sees(a, '15시 30분으로 정하기', 4000), '눌러서 30분'); await shot(a, '휠-15시반');

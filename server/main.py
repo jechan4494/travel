@@ -205,6 +205,7 @@ class Command(Input):
         "expense", "expense_delete", "avatar", "spot", "spot_delete", "record",
         "record_edit", "record_delete", "comment", "quest_reorder", "place_plan", "vote",
         "place_comment", "place_comment_delete", "item_edit", "quest_done", "cover_clear",
+        "stop", "mine",
     ]
     payload: dict[str, Any] = Field(max_length=32)
 

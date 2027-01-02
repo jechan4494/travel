@@ -43,6 +43,19 @@ do $f$ declare t record; begin
 end $f$;
 `;
 
+// A travel day opens with its briefing once. Flows about other things start with it seen; a trip with 브리핑 in its name does not.
+const seen = `
+create or replace function public.e2e_seen() returns trigger language plpgsql security definer as $f$
+begin
+  insert into public.trip_days(trip_id,user_id,day,briefed_at)
+   select t.id,new.user_id,d::date,now() from public.trips t,generate_series(t.start_date,t.end_date,interval '1 day') d
+   where t.id=new.trip_id and t.name not like '%브리핑%' on conflict do nothing;
+  return null;
+end $f$;
+revoke all on function public.e2e_seen() from public, anon, authenticated;
+create trigger e2e_seen after insert on public.trip_members for each row execute function public.e2e_seen();
+`;
+
 async function setup() {
   const c = await pool.connect();
   try {
@@ -56,6 +69,7 @@ async function setup() {
       catch (e) { console.error('MIGRATION FAILED', file, e.message); process.exit(1); }
     }
     await c.query(feed);
+    await c.query(seen);
     log('database built from', readdirSync(dir).length, 'migrations');
   } finally { c.release(); }
 }

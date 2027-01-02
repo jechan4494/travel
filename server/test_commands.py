@@ -55,6 +55,16 @@ class Commands(TestCase):
             ("quest_reorder", {"before": [A], "ids": [B]}),
             ("record", {"kind": "sight", "together": False, "revisit": "yes"}),
             ("record", {"kind": "sight", "together": False, "activity": "x" * 121}),
+            ("stop", {"id": A, "status": "maybe"}),
+            ("stop", {"id": A, "status": "done", "delta": 30}),
+            ("stop", {"id": A, "status": "done", "at": "2027-01-02T10:00:00"}),
+            ("stop", {"id": A, "status": "done", "gps": {"lat": 91, "lng": 0}}),
+            ("mine", {}),
+            ("mine", {"style": "lazy"}),
+            ("mine", {"mark": "started"}),
+            ("mine", {"id": "nope"}),
+            ("schedule", {"saved_id": A, "day": "2028-02-29", "at": "first"}),
+            ("schedule", {"saved_id": A, "day": "2028-02-29", "once": "yes"}),
         ]:
             with self.subTest(action=action), self.assertRaises(ValueError):
                 validate_action(action, data)
@@ -64,6 +74,11 @@ class Commands(TestCase):
         validate_action("options", {"budget": 0, "radius": 100})
         validate_action("schedule", {"saved_id": A, "minutes": 60, "day": "2028-02-29", "starts": "09:00"})
         validate_action("reorder", {"before": [A, B], "ids": [B, A], "day": "2028-02-29"})
+        validate_action("schedule", {"saved_id": A, "day": "2028-02-29", "once": True, "at": "next", "private": False})
+        validate_action("item_edit", {"id": A, "revision": 1, "starts": None, "minutes": None})
+        validate_action("stop", {"id": A, "status": "done", "at": "2027-01-02T10:00:00+00:00", "gps": {"lat": 34.67, "lng": 135.5}})
+        validate_action("mine", {"id": None})
+        validate_action("mine", {"day": "2028-02-29", "mark": "briefed"})
         validate_action("expense", {"amount": "1.55", "rate": "1300.5", "currency": "USD", "category": "A"})
         validate_action("spot", {"name": "도톤보리", "category": "sight", "lat": 34.6687, "lng": 135.5013,
                                  "osm_ref": "osm:N:4029007869"})
