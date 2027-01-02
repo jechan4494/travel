@@ -1,15 +1,18 @@
 import { feel } from '@/lib/haptics';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
+import { Image, Pressable, ScrollView, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { CharacterSprite } from '@/features/world/CharacterSprite';
+import type { Action, Facing } from '@/features/world/character-anim';
 import { color, radius, spacing, type } from '@/theme/tokens';
 import { accents, catalog, valueOf, type Slot } from './catalog';
-import { ChibiFace, type ChibiAction } from './ChibiView';
+import { ChibiFace } from './ChibiView';
 import { characterSvg } from './svg';
 import { clean, complete, presets, randomLook, savable, type Known, type Look } from './look';
+import { characters } from './travel/assets';
+import { appearanceOf, characterIds, getAppearance } from './travel/appearance';
 
 type Group = { title: string; slots: { slot: Slot; label: string }[] };
 const parts: Group[] = [
@@ -27,7 +30,7 @@ const floor = '#E6EFEA', ground = '#D5E4DC';
 
 /** Touched, the character hops, then cheers. */
 function usePoke() {
-  const [poke, setPoke] = useState<ChibiAction | null>(null);
+  const [poke, setPoke] = useState<'jump' | 'celebrate' | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const react = () => {
@@ -57,7 +60,18 @@ export function Preview({ look, name, size = 1.3, cheer }: { look: Look; name?: 
   </Pressable>;
 }
 
-const turns = ['front', 'right', 'back', 'left'] as const;
+const turns: [Facing, string][] = [['front', '정면'], ['right', '오른쪽'], ['back', '뒤'], ['left', '왼쪽']];
+const moves: [Action, string][] = [['idle', '대기'], ['walk', '걷기'], ['jump', '점프'], ['celebrate', '환호']];
+
+/** A row of a few choices, one of them on. */
+function Segments<T extends string>({ items, value, onPick, height = 36, size = 12, name }: { items: [T, string][]; value: T; onPick: (value: T) => void; height?: number; size?: number; name: string }) {
+  return <View accessibilityRole="radiogroup" accessibilityLabel={name} style={{ flex: 1, flexDirection: 'row', backgroundColor: color.sunken, borderRadius: radius.md, padding: 2 }}>
+    {items.map(([id, label]) => <Pressable key={id} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: value === id }} onPress={() => onPick(id)} hitSlop={{ top: 6, bottom: 6 }}
+      style={{ flex: 1, height, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md - 2, backgroundColor: value === id ? color.surface : 'transparent' }}>
+      <Text numberOfLines={1} style={{ fontSize: size, fontWeight: value === id ? '800' : '600', color: value === id ? color.primaryInk : color.muted }}>{label}</Text>
+    </Pressable>)}
+  </View>;
+}
 
 /** A round control on the stage, always with its word under it. */
 function Control({ icon, label, onPress, on = false, off = false }: { icon: string; label: string; onPress: () => void; on?: boolean; off?: boolean }) {
@@ -106,25 +120,35 @@ function Thumb({ look, slot, id }: { look: Look; slot: Slot; id: string }) {
 export function Builder({ look, onChange, name, cheer, known = null }: { look: Look; onChange: (look: Look) => void; name?: string; cheer?: boolean;
   /** What the server can save; anything else is not offered. */ known?: Known }) {
   const window = useWindowDimensions();
-  const [tab, setTab] = useState('추천');
+  const [tab, setTab] = useState('캐릭터');
   const [history, setHistory] = useState<Look[]>([]);
-  const [turn, setTurn] = useState(0);
-  const [walking, setWalking] = useState(false);
+  const [turn, setTurn] = useState<Facing>('front');
+  const [move, setMove] = useState<Action>('idle');
+  const [again, setAgain] = useState(0);
   const [poke, react] = usePoke();
   const list = useRef<ScrollViewInstance>(null);
   const chibi = look.base === 'chibi';
-  const full = complete(look);
+  const travel = look.base === 'travel';
+  const full = complete(look), worn = appearanceOf(look);
   // Every change remembers the look before it, so a regretted tap is one undo away.
   const change = (next: Look) => { tick(); setHistory(h => [...h.slice(-19), look]); onChange(next); };
   const offered = (slot: Slot) => known ? catalog[slot].filter(p => known[slot]?.includes(p.id)) : catalog[slot];
   const mine = (slot: Slot) => offered(slot).length > 0 && !(full.kind === 'human' ? animal : human).includes(slot);
   const groups = chibi ? parts.map(g => ({ ...g, slots: g.slots.filter(s => mine(s.slot)) })).filter(g => g.slots.length > 0) : [];
-  const tabs = ['추천', ...groups.map(g => g.title), '이름표'];
-  const shown = tabs.includes(tab) ? tab : '추천';
+  const travellers = offered('base').some(b => b.id === 'travel') ? offered('characterId').map(c => characterIds.find(id => id === c.id)!) : [];
+  const tabs = ['캐릭터', ...(chibi ? ['추천'] : []), ...groups.map(g => g.title), '이름표'];
+  const shown = tabs.includes(tab) ? tab : '캐릭터';
   const group = groups.find(g => g.title === shown);
   // Another animal comes in its own coat.
   const set = (slot: Slot, id: string) => change({ ...full, ...look, base: 'chibi', [slot]: id, ...(slot === 'kind' ? { fur: undefined } : {}) });
   const ready = presets.filter(p => Object.keys(savable(p.look, known)).length === Object.keys(clean(p.look)).length);
+  // Only the picture changes: what was dressed on the other characters stays with the look.
+  const wear = (id: typeof worn.id, gender: typeof worn.gender) => change({ ...look, base: 'travel', characterId: id, appearanceGender: gender });
+  const surprise = () => {
+    if (!travel) { change(savable(randomLook(look), known)); return; }
+    const others = travellers.filter(id => id !== worn.id);
+    if (others.length) wear(others[Math.floor(Math.random() * others.length)]!, Math.random() < 0.5 ? 'male' : 'female');
+  };
   const undo = () => { const prev = history[history.length - 1]; if (!prev) return; tick(); setHistory(h => h.slice(0, -1)); onChange(prev); };
   const open = (title: string) => { setTab(title); list.current?.scrollTo({ y: 0, animated: false }); };
 
@@ -138,18 +162,16 @@ export function Builder({ look, onChange, name, cheer, known = null }: { look: L
       <View style={{ height: stage, backgroundColor: floor, alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden' }}>
         <View style={{ position: 'absolute', bottom: -stage * 0.35, width: 520, height: stage * 0.72, borderRadius: 260, backgroundColor: ground }} />
         <Pressable accessibilityRole="button" accessibilityLabel="캐릭터 쓰다듬기" onPress={react} style={{ alignItems: 'center', paddingBottom: 10 }}>
-          <CharacterSprite who={look.base === 'girl' ? 'girl' : 'boy'} look={look} action={cheer ? 'celebrate' : poke ?? (walking ? 'walk' : 'idle')}
-            facing={turns[turn]!} scale={(stage - 44) / 128} />
+          <CharacterSprite key={again} who={look.base === 'girl' ? 'girl' : 'boy'} look={look} action={cheer ? 'celebrate' : poke ?? move} facing={turn} scale={(stage - 44) / 128} />
           {!!name && <NameTag name={name} accent={look.accent ?? accents[0]!} />}
         </Pressable>
-        <View style={{ position: 'absolute', left: 6, top: 8, bottom: 8, justifyContent: 'space-between' }}>
-          <Control icon="undo" label="되돌리기" off={!history.length} onPress={undo} />
-          <Control icon="turn" label="돌려 보기" onPress={() => { tick(); setTurn((turn + 1) % turns.length); }} />
-        </View>
-        <View style={{ position: 'absolute', right: 6, top: 8, bottom: 8, justifyContent: 'space-between' }}>
-          <Control icon="shuffle" label="랜덤 코디" onPress={() => change(savable(randomLook(look), known))} />
-          <Control icon={walking ? 'pause' : 'play'} label="걷기" on={walking} onPress={() => { tick(); setWalking(!walking); }} />
-        </View>
+        <View style={{ position: 'absolute', left: 6, top: 8 }}><Control icon="undo" label="되돌리기" off={!history.length} onPress={undo} /></View>
+        <View style={{ position: 'absolute', right: 6, top: 8 }}><Control icon="shuffle" label={travel ? '랜덤' : '랜덤 코디'} onPress={surprise} /></View>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 6, paddingHorizontal: spacing.sm, paddingTop: spacing.sm, width: '100%', maxWidth: 600, alignSelf: 'center' }}>
+        <Segments name="방향" items={turns} value={turn} onPick={to => { tick(); setTurn(to); }} />
+        {/* A jump or cheer plays once; tapping it again plays it again. */}
+        <Segments name="동작" items={moves} value={move} onPick={to => { tick(); setMove(to); if (to === move) setAgain(again + 1); }} />
       </View>
 
       <View style={{ borderBottomWidth: 1, borderColor: color.line, backgroundColor: color.bg }}>
@@ -165,30 +187,39 @@ export function Builder({ look, onChange, name, cheer, known = null }: { look: L
       </View>
 
       <ScrollView ref={list} style={{ flex: 1 }} contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg, width: '100%', maxWidth: 600, alignSelf: 'center' }}>
+        {shown === '캐릭터' && <>
+          {travellers.length > 0 && <View style={{ gap: spacing.sm }}>
+            {heading('누구와 여행할까요?')}
+            <Segments name="외형" height={40} size={15} items={[['male', '남자'], ['female', '여자']]} value={worn.gender} onPick={gender => wear(worn.id, gender)} />
+            <View style={grid}>{travellers.map(id => <Tile key={id} label={characters[id].name} say={`${characters[id].name}, ${characters[id].concept}`} width={tile}
+              on={travel && worn.id === id} onPress={() => wear(id, worn.gender)}>
+              <Image source={getAppearance(id, worn.gender).portrait} resizeMode="contain" style={{ width: tile - 16, height: 76 }} /></Tile>)}</View>
+            <Text style={{ color: color.muted, ...type.caption }}>모습만 바뀌어요. 레벨, 경험치, 업적은 그대로예요.</Text>
+          </View>}
+          <View style={{ gap: spacing.sm }}>
+            {heading('다른 캐릭터')}
+            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+              {(['boy', 'girl', 'chibi'] as const).map(base => { const label = catalog.base.find(b => b.id === base)!.label; return <Tile key={base} label={base === 'chibi' ? '직접 꾸미기' : label} say={label}
+                width={Math.floor((room - spacing.sm * 2) / 3)} on={look.base === base} onPress={() => { change({ ...look, base }); if (base === 'chibi') open('추천'); }}>
+                {base === 'chibi' ? <ChibiFace look={{ ...full, base }} size={56} />
+                  : <CharacterSprite who={base} action="idle" facing="front" scale={0.44} shadow={false} />}
+              </Tile>; })}
+            </View>
+          </View>
+        </>}
         {shown === '추천' && <>
           {ready.length > 0 && <View style={{ gap: spacing.sm }}>
             {heading('바로 고르기')}
             <View style={grid}>{ready.map(p => <Tile key={p.label} role="button" label={p.label} say={p.label + ' 고르기'} width={tile}
-              on={chibi && JSON.stringify(complete(p.look)) === JSON.stringify(full)} onPress={() => change({ ...p.look, accent: look.accent })}><ChibiFace look={p.look} size={60} /></Tile>)}</View>
+              on={chibi && JSON.stringify(complete(p.look)) === JSON.stringify(full)} onPress={() => change({ ...look, ...complete(p.look), accent: look.accent })}><ChibiFace look={p.look} size={60} /></Tile>)}</View>
           </View>}
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             <Pressable accessibilityRole="button" onPress={() => change({ ...savable(randomLook(look, Math.random, true), known), accent: look.accent })}
               style={{ flex: 1, height: 48, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: color.primarySoft }}>
               <Text style={{ fontWeight: '800', color: color.primaryInk }}>새 친구 뽑기</Text></Pressable>
-            <Pressable accessibilityRole="button" onPress={() => change({ base: 'chibi', accent: look.accent })}
+            <Pressable accessibilityRole="button" onPress={() => change({ ...look, ...complete(null), accent: look.accent })}
               style={{ flex: 1, height: 48, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: color.lineStrong }}>
               <Text style={{ fontWeight: '700', color: color.text }}>처음 모습으로</Text></Pressable>
-          </View>
-          <View style={{ gap: spacing.sm }}>
-            {heading('그림체')}
-            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-              {catalog.base.map(b => <Tile key={b.id} label={b.id === 'chibi' ? '직접 꾸미기' : b.label} say={b.label} width={Math.floor((room - spacing.sm * 2) / 3)} on={look.base === b.id}
-                onPress={() => change(b.id === 'chibi' ? { ...full, base: 'chibi', accent: look.accent } : { base: b.id as 'boy' | 'girl', accent: look.accent })}>
-                {b.id === 'chibi' ? <ChibiFace look={{ ...full, base: 'chibi' }} size={56} />
-                  : <CharacterSprite who={b.id as 'boy' | 'girl'} action="idle" facing="front" scale={0.44} shadow={false} />}
-              </Tile>)}
-            </View>
-            {!chibi && <Text style={{ color: color.muted, ...type.caption }}>기본 캐릭터는 그림체가 고정이에요. 옷과 머리를 바꾸려면 ‘직접 꾸미기’를 골라요.</Text>}
           </View>
         </>}
         {group?.slots.map(({ slot, label }) => <View key={slot} style={{ gap: spacing.sm }}>

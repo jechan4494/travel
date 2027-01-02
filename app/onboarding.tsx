@@ -9,7 +9,7 @@ import { Icon } from '@/components/Icon';
 import { wholeWords } from '@/components/Screen';
 import { useUser } from '@/features/auth/user';
 import { Builder } from '@/features/character/Builder';
-import { savable, type Look } from '@/features/character/look';
+import { blank, savable, type Look } from '@/features/character/look';
 import { saveProfile, socialProblem, styles, useCharacterItems, useProfile, type Gender, type Style } from '@/features/social/api';
 import { AddFriend } from '@/features/social/Friends';
 import { CodeCard, codeLink, copy, shareText } from '@/features/social/Share';
@@ -60,7 +60,7 @@ export default function Onboarding() {
   const name = nickname ?? p?.nickname ?? '';
   const chosenGender = gender ?? p?.gender ?? 'none';
   const chosenStyle = style ?? p?.travel_style ?? null;
-  const chosenLook = look ?? p?.look ?? { base: 'chibi' as const };
+  const chosenLook = look ?? p?.look ?? blank;
 
   async function save(changes: Parameters<typeof saveProfile>[2], next: number) {
     setBusy(true);

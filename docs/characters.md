@@ -1,11 +1,23 @@
 # 꾸미기 캐릭터
 
-대부분의 사람이 쓰는 캐릭터다. 이미지 파일 없이 `src/features/character/svg.ts`가 부위별로 그린다. 외부 그림이나 모델은 쓰지 않는다. 윤곽선 없는 단순한 면과 2.6등신 비율은 DiceBear(https://github.com/dicebear/dicebear)의 Personas, Toon Head 같은 공개 아바타 세트의 방향을 참고했다.
+옷과 머리를 직접 고르는 캐릭터다. 이미지 파일 없이 `src/features/character/svg.ts`가 부위별로 그린다. 외부 그림이나 모델은 쓰지 않는다. 윤곽선 없는 단순한 면과 2.6등신 비율은 DiceBear(https://github.com/dicebear/dicebear)의 Personas, Toon Head 같은 공개 아바타 세트의 방향을 참고했다.
 
 - 면마다 그림자 한 단계만 쓴다. 그라데이션, 필터, 마스크는 쓰지 않는다.
 - 색의 `value`는 앱이 정한다. DB는 id만 검사하므로 색조를 바꿀 때 마이그레이션이 필요 없다.
 - 방향: `front`, `side`(오른쪽. 왼쪽은 반전), `back`
 - `characterLayers()`는 팔, 다리, 몸, 머리, 눈을 관절 위치와 함께 따로 돌려준다. `characterSvg()`는 정지 그림 한 장이다.
+
+## 여행 캐릭터 20종 × 남녀 (에셋 팩)
+
+처음 고르는 기본 캐릭터다. 그림은 사용자가 준 `Travel_RPG_40_Character_Asset_Pack` v2.0에서 왔다.
+
+- 저장: 계정의 캐릭터(`user_characters.look`)에 `base: 'travel'`, `characterId`, `appearanceGender`(`male`/`female`)를 따로 둔다. 프로필의 성별, 레벨, XP, 업적과는 관계없다. 꾸며 둔 옷도 같은 값 안에 남아 있어 다른 그림체로 돌아가면 그대로다. 외형이 없으면 팩의 `defaultGender`를 쓴다.
+- 파일: `assets/characters/travel/<id>-<gender>.webp`(자세 아틀라스 960×768, 행 정면/오른쪽/뒤/왼쪽, 열 idle/walk_a/walk_b/jump/cheer)와 `-portrait.webp`. 원본 팩은 저장소에 넣지 않는다.
+- 팩의 모션 스트립 640개는 자세 20개를 정해진 순서로 놓고 몇 픽셀 올린 것과 픽셀까지 같다. 그래서 스트립(54MB) 대신 아틀라스 한 장을 쓰고 `travel/motions.ts`의 표로 재생한다. 색은 255단계 중 최대 4만큼 다르고 투명도는 같다.
+- 다시 가져오기: `python scripts/characters/import_pack.py <압축을 푼 폴더>`. 640개를 모두 비교하고 `travel/assets.ts`를 새로 쓴다.
+- 재생: 대기·걷기는 반복, 점프·환호는 한 번 재생한 뒤 대기. 달리기는 걷기를 빠르게, 하트는 환호로 보여 준다. 먹기·사진·휴식은 그림이 없어 대기로 선다. 앱 화면은 `TravelSprite`, 웹 지도는 `map-puppets.ts`의 CSS가 같은 표를 쓴다.
+
+시험: `RUN=lab|pair|old node tests/e2e/flow/travel.mjs` (`lab`은 40종 × 4방향 × 4모션을 모두 재생해 비교)
 
 ## 움직임
 

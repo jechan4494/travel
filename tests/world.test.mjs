@@ -201,8 +201,8 @@ test('추출한 프레임과 아틀라스 파일이 존재한다', () => {
 });
 
 test('캐릭터: 계정 캐릭터가 우선이고, 순서로 성별이나 캐릭터를 정하지 않는다', () => {
-  // No saved look: the neutral layered character, whoever comes first or second.
-  assert.equal(avatarOf(undefined).look.base, 'chibi');
+  // No saved look: the same starting traveller, whoever comes first or second.
+  assert.equal(avatarOf(undefined).look.base, 'travel');
   assert.deepEqual(avatarOf({ avatar: null }).look, avatarOf({ avatar: null, look: null }).look);
   // An old per-trip pick (before characters moved to the account) still shows.
   assert.equal(avatarOf({ avatar: { body: '#FFFFFF', accent: '#123456', hat: 'none', model: 'girl' } }).model, 'girl');
@@ -211,7 +211,7 @@ test('캐릭터: 계정 캐릭터가 우선이고, 순서로 성별이나 캐릭
   assert.equal(avatarOf({ avatar: { body: '#FFFFFF', accent: '#123456', hat: 'none', model: 'girl' },
     look: { base: 'boy' } }).model, 'boy');
   assert.equal(avatarOf({ avatar: { body: 'x', accent: 'y', hat: 'none', model: 'cat' } }).accent, '#7FB3D5');
-  assert.equal(avatarOf({ avatar: null, look: { base: 'dragon' } }).look.base, 'chibi');
+  assert.equal(avatarOf({ avatar: null, look: { base: 'dragon' } }).look.base, 'travel');
 });
 
 test('GPS 오차 범위 안의 작은 움직임은 떨림으로 보고 무시한다', () => {

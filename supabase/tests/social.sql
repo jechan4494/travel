@@ -347,6 +347,18 @@ do $$ declare p jsonb; bad text; begin
    exception when sqlstate 'PT422' then null; end;
  end loop;
 end $$;
+-- A ready-drawn traveller and its appearance are saved side by side; one nobody drew is not (202701040001). Nothing but the look changes.
+do $$ declare p jsonb; before jsonb; bad text; begin
+ before:=public.save_profile('{"look":{"base":"boy"}}');
+ p:=public.save_profile('{"look":{"base":"travel","characterId":"popo","appearanceGender":"female","hair":"bob"}}');
+ if p#>>'{look,characterId}'<>'popo' or p#>>'{look,appearanceGender}'<>'female' or p#>>'{look,hair}'<>'bob' then raise exception 'traveller %',p; end if;
+ if (p-'look'-'updated_at') is distinct from (before-'look'-'updated_at') then raise exception 'more than the look changed: % / %',before,p; end if;
+ if (select count(*) from public.character_items where slot='characterId')<>20 then raise exception 'travellers'; end if;
+ foreach bad in array array['{"look":{"base":"travel","characterId":"unicorn"}}','{"look":{"base":"travel","characterId":"popo","appearanceGender":"none"}}'] loop
+   begin perform public.save_profile(bad::jsonb); raise exception 'saved %',bad;
+   exception when sqlstate 'PT422' then null; end;
+ end loop;
+end $$;
 -- Blocking removes the friendship and hides the person from code lookups.
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-0000000000a1',true);
 do $$

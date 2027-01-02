@@ -4,7 +4,6 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 import { Failed, Loading } from '@/features/world/ui';
 import { Text, TextInput } from '@/components/Text';
 import { Icon } from '@/components/Icon';
-import { ChibiFace } from '@/features/character/ChibiView';
 import { Portrait } from '@/features/world/panels/AvatarView';
 import { useUser } from '@/features/auth/user';
 import { confirmAction, notify } from '@/lib/dialog';
@@ -20,7 +19,7 @@ export function Face({ person, size = 44 }: { person: Pick<Person, 'look'> & { p
   const look = person.look;
   return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color.accentSoft, overflow: 'hidden',
     alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: look?.accent ?? color.line }}>
-    {look?.base === 'boy' || look?.base === 'girl' ? <Portrait look={look} size={size - 4} /> : <ChibiFace look={look} size={size - 2} />}
+    <Portrait look={look} size={size - 4} />
     {/* A profile photo, when set and visible to me, covers the character face. */}
     {!!person.photo && <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><PhotoCircle path={person.photo} size={size - 4} /></View>}
   </View>;

@@ -1,6 +1,6 @@
 // How each trip member is drawn. A person's character belongs to their account (public.user_characters) and is
 // the same on every trip and every phone. No value imports outside the character folder, so Node tests load it.
-import { accentOf, lookOf, type Look } from '../character/look';
+import { accentOf, blank, lookOf, type Look } from '../character/look';
 import type { Avatar, Member } from '../../types/adventure';
 
 export type Model = 'boy' | 'girl';
@@ -15,7 +15,7 @@ export { accents } from '../character/catalog';
 export function avatarOf(member: Pick<Member, 'avatar' | 'look'> | undefined): Avatar & { model: Model; look: Look } {
   const own = lookOf(member?.look);
   const old = member?.avatar;
-  const look: Look = own ?? (old?.model === 'boy' || old?.model === 'girl' ? { base: old.model, accent: old.accent } : { base: 'chibi' });
+  const look: Look = own ?? (old?.model === 'boy' || old?.model === 'girl' ? { base: old.model, accent: old.accent } : blank);
   return {
     body: '#FFD6A5', accent: accentOf(look, old?.accent && /^#[0-9A-Fa-f]{6}$/.test(old.accent) ? old.accent : undefined),
     hat: 'none', model: look.base === 'girl' ? 'girl' : 'boy', look,

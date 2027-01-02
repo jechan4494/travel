@@ -4,6 +4,8 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { actions, clip, facings, missingArt, type Action, type Facing } from './character-anim';
+import { characters } from '@/features/character/travel/assets';
+import { characterIds } from '@/features/character/travel/appearance';
 import { CharacterSprite } from './CharacterSprite';
 import { Chip, P, Row, font, g } from './ui';
 
@@ -39,6 +41,14 @@ export default function CharacterLab() {
         <Row>{facings.map(f => <Chip key={f} label={facingLabel[f]} active={f === facing} onPress={() => setFacing(f)} />)}</Row>
         <P soft>크기 (지도에서는 약 0.5배)</P>
         <Row>{[0.5, 0.75, 1, 1.5].map(s => <Chip key={s} label={s + '×'} active={s === scale} onPress={() => setScale(s)} />)}</Row>
+
+        <Text style={{ fontFamily: font, fontSize: 18, color: g.ink }}>여행 캐릭터 40종</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+          {characterIds.flatMap(id => (['male', 'female'] as const).map(gender => <View key={id + gender} testID={`lab-${id}-${gender}`} style={{ alignItems: 'center', width: 84 }}>
+            <CharacterSprite who="boy" look={{ base: 'travel', characterId: id, appearanceGender: gender }} action={action} facing={facing} scale={0.6} />
+            <Text style={{ fontSize: 10, color: g.soft }}>{characters[id].name} {gender === 'male' ? '남' : '여'}</Text>
+          </View>))}
+        </View>
 
         <Text style={{ fontFamily: font, fontSize: 18, color: g.ink }}>전체 조합</Text>
         {actions.map(a => (

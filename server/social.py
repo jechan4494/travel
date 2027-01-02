@@ -27,7 +27,7 @@ class Input(BaseModel):
 
 class Look(Input):
     """Item ids are checked against public.character_items by the database; here only their shape."""
-    base: Literal["chibi", "boy", "girl"]
+    base: Literal["chibi", "boy", "girl", "travel"]
     hair: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{0,23}$")
     hairColor: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{0,23}$")
     skin: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{0,23}$")
@@ -42,6 +42,8 @@ class Look(Input):
     bag: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{0,23}$")
     kind: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{0,23}$")
     fur: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{0,23}$")
+    characterId: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{0,23}$")
+    appearanceGender: Literal["male", "female"] | None = None
     accent: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
 
 

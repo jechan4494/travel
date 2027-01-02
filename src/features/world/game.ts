@@ -195,7 +195,7 @@ export function joinRewards(now: Reward, next: Reward): Reward {
   if (rank(now) === 2 && rank(next) === 2) return next;
   // My own XP leads a badge, so its number is never lost under one.
   const [lead, rest] = rank(next) > rank(now) ? [next, now] : [now, next];
-  return { ...lead, levelUp: lead.levelUp || rest.levelUp, lines: [...new Set([...lead.lines, ...(rest.kind === 'badge' ? rest.lines.map(l => '배지 · ' + l) : rest.lines)])] };
+  return { ...lead, who: lead.who ?? rest.who, levelUp: lead.levelUp || rest.levelUp, lines: [...new Set([...lead.lines, ...(rest.kind === 'badge' ? rest.lines.map(l => '배지 · ' + l) : rest.lines)])] };
 }
 export const useReward = create<{ reward: Reward | null; show: (reward: Reward) => void; clear: () => void }>(set => ({
   reward: null,

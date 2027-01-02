@@ -5,6 +5,8 @@ import { Asset } from 'expo-asset';
 import { Marker, type Map as MapLibre } from 'maplibre-gl';
 import { RUN_MS, WALK_MS, raised, stride, type Joint } from '@/features/character/move';
 import { characterLayers, layerSvg, type View } from '@/features/character/svg';
+import { appearanceOf, getAppearance } from '@/features/character/travel/appearance';
+import { RUN_PACE, TRAVEL_CELL, directionFor, directions, frameSize, groundAnchor, motionFor, motions, poseCount, type Motion } from '@/features/character/travel/motions';
 import { clip, facingFor, rowOf, type Clip, type Facing } from './character-anim';
 import { extras, sheets } from './sprite-assets';
 import { BASELINE, CELL, atlas } from './sprite-frames';
@@ -26,6 +28,18 @@ function gait() {
     const where = view === 'side' ? '.v-side' : ':is(.v-front,.v-back)';
     return `${where}.act-${run ? 'run' : 'walk'} .tqx-${joint}{animation:${name} ${run ? RUN_MS : WALK_MS}ms linear infinite both}@keyframes ${name}{${frames}}`;
   }))).join('\n');
+}
+
+/** The travellers' frames as keyframes. They only move across the atlas, so turning (another row) never breaks the step. */
+const travelFrames = (Object.keys(motions) as Motion[]).map(name => {
+  const { frames } = motions[name];
+  const at = ([pose, dy]: [number, number]) => `background-position-x:${-pose * TRAVEL_CELL}px;transform:translateY(${(dy * TRAVEL_CELL / frameSize).toFixed(2)}px)`;
+  return `@keyframes tqt-${name}{${frames.map((f, i) => `${i / frames.length * 100}%{${at(f)}}`).join('')}100%{${at(frames[frames.length - 1]!)}}}`;
+}).join('\n');
+/** A jump or a cheer plays once and is followed by standing idle. */
+function travelPlay(motion: Motion, pace: number) {
+  const run = (name: Motion, delay = 0) => `tqt-${name} ${Math.round(motions[name].frames.length * motions[name].frameMs * (name === 'walk' ? pace : 1))}ms step-end ${delay}ms ${motions[name].loop ? 'infinite' : '1 both'}`;
+  return motions[motion].loop ? run(motion) : `${run(motion)}, ${run('idle', motions[motion].frames.length * motions[motion].frameMs)}`;
 }
 
 /** One change of movement melts into the next over this time. */
@@ -104,11 +118,15 @@ ${gait()}
 @keyframes tqx-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.006,.985)}}
 @keyframes tqx-tilt{0%,100%{transform:rotate(0)}30%{transform:rotate(-1.8deg)}65%{transform:rotate(1.4deg)}}
 @keyframes tqx-hop{0%,100%{transform:scale(1.03,.95);animation-timing-function:cubic-bezier(.2,.7,.4,1)}45%{transform:translateY(-11px) scale(.985,1.02);animation-timing-function:cubic-bezier(.6,0,.8,.4)}}
+${travelFrames}
+.tqc-sprite.travel{left:${(CELL - TRAVEL_CELL) / 2}px;top:${(BASELINE - groundAnchor.y / frameSize * TRAVEL_CELL).toFixed(2)}px;width:${TRAVEL_CELL}px;height:${TRAVEL_CELL}px;pointer-events:none}
+/* Only the body is touched: the empty corners of its cell lie over places people tap. */
+.tqc-sprite.travel i{position:absolute;left:24%;right:24%;top:16%;bottom:12%;pointer-events:auto}
 .tqc-me{position:absolute;left:50%;top:-12px;transform:translateX(-50%);font:800 11px/1 Pretendard,-apple-system,system-ui,sans-serif;
  color:#fff;background:#397D67;border:2px solid #fff;border-radius:9px;padding:3px 7px;white-space:nowrap;
  box-shadow:0 2px 5px rgba(0,0,0,.2)}
 .tqc-me:after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-4px;border:4px solid transparent;border-top-color:#397D67}
-@media (prefers-reduced-motion: reduce){.tqx *{animation:none!important}.tqc-shift{transition:none}}
+@media (prefers-reduced-motion: reduce){.tqx *,.tqc-sprite.travel{animation:none!important}.tqc-shift{transition:none}}
 @media (prefers-reduced-motion: reduce){.aux-bob,.aux-bob-fast,.aux-float,.aux-breathe,.tq-glow i,.tqc-fx,.tqc-say.mark,.tq-spark img,.tq-twinkle img{animation:none!important}}
 ${[1, 2, 3, 4, 5, 6, 8].map(n => `@keyframes tqc-steps-${n}{from{background-position-x:0}to{background-position-x:-${n * CELL}px}}`).join('\n')}
 `;
@@ -136,6 +154,8 @@ export class Puppet {
   private tail: HTMLDivElement | null = null;
   private float: HTMLDivElement | null = null;
   private key = '';
+  /** How it is drawn: 'travel', 'chibi', or '' for the pixel sheets. */
+  private style = '';
   /** The layered character: its figure, what is drawn on it, what it is doing and which way it looks. */
   private figure: HTMLDivElement | null = null;
   private drawn = '';
@@ -176,26 +196,48 @@ export class Puppet {
   update(actor: Actor, mapBearing: number) {
     const facing = this.facing = facingFor(actor.heading, mapBearing, this.facing);
     const c: Clip = clip(actor.who, actor.action, facing);
-    const look = actor.avatar.look?.base === 'chibi' ? actor.avatar.look : null;
-    if (look) {
+    const worn = actor.avatar.look, look = worn?.base === 'chibi' ? worn : null;
+    // Leaving one way of drawing for another starts from an empty figure.
+    const style = worn?.base === 'travel' ? 'travel' : look ? 'chibi' : '';
+    if (style !== this.style) {
+      this.style = style;
+      this.sprite.className = 'tqc-sprite' + (style && ' ' + style);
+      this.sprite.innerHTML = style === 'travel' ? '<i></i>' : '';
+      this.sprite.removeAttribute('style');
+      this.flip.className = 'tqc-flip';
+      this.aux.className = 'tqc-aux';
+      this.figure = null; this.drawn = this.act = this.key = '';
+    }
+    if (worn && style === 'travel') {
+      const { id, gender } = appearanceOf(worn), motion = motionFor(actor.action);
+      const s = this.sprite.style, act = actor.action + c.fx, row = directions.indexOf(directionFor(facing));
+      const picture = id + gender;
+      if (picture !== this.drawn) {
+        this.drawn = picture;
+        s.backgroundImage = `url("${url(getAppearance(id, gender).atlas)}")`;
+        s.backgroundSize = `${TRAVEL_CELL * poseCount}px ${TRAVEL_CELL * directions.length}px`;
+      }
+      s.backgroundPositionY = `${-row * TRAVEL_CELL}px`;
+      if (act !== this.act) {
+        this.act = act;
+        // What shows when movement is turned off: the pose itself, still.
+        s.backgroundPositionX = `${-motions[motion].frames[2]![0] * TRAVEL_CELL}px`;
+        s.animation = 'none';
+        void this.sprite.offsetWidth;
+        s.animation = travelPlay(motion, actor.action === 'run' ? RUN_PACE : 1);
+        this.effect(c.fx);
+      }
+    } else if (look) {
       const key = 'chibi' + JSON.stringify(look) + actor.action + c.fx + facing;
       if (key !== this.key) {
         this.key = key;
         this.wear(look, actor.action, facing);
-        this.fx.forEach(img => {
-          img.style.display = c.fx === 'none' ? 'none' : '';
-          if (c.fx !== 'none') img.src = url(fxIcon[c.fx]);
-        });
+        this.effect(c.fx);
       }
-    } else if (this.sprite.classList.contains('chibi')) {
-      this.sprite.className = 'tqc-sprite';
-      this.sprite.innerHTML = '';
-      this.figure = null; this.drawn = this.act = '';
-      this.key = '';
     }
     this.mark(actor.me);
     const key = actor.who + c.row + c.flip + c.aux + c.fx;
-    if (!look && key !== this.key) {
+    if (!style && key !== this.key) {
       this.key = key;
       const [width, height] = atlas[actor.who]._size;
       const { row } = rowOf(actor.who, c.row);
@@ -212,10 +254,7 @@ export class Puppet {
         : 'none';
       this.flip.className = 'tqc-flip' + (c.flip ? ' flip' : '');
       this.aux.className = 'tqc-aux' + (c.aux === 'none' ? '' : ' aux-' + c.aux);
-      this.fx.forEach(img => {
-        img.style.display = c.fx === 'none' ? 'none' : '';
-        if (c.fx !== 'none') img.src = url(fxIcon[c.fx]);
-      });
+      this.effect(c.fx);
     }
     const label = actor.name + actor.avatar.accent;
     if (label !== this.label) {
@@ -227,6 +266,14 @@ export class Puppet {
     if (this.root.style.opacity !== faded) this.root.style.opacity = faded;
     this.speech(actor.speech?.text ?? '');
     this.pop(actor.float?.text ?? '');
+  }
+
+  /** Hearts, sparkles or sleep rising beside the character. */
+  private effect(fx: Clip['fx']) {
+    this.fx.forEach(img => {
+      img.style.display = fx === 'none' ? 'none' : '';
+      if (fx !== 'none') img.src = url(fxIcon[fx]);
+    });
   }
 
   /** Stands this many pixels to the side, sliding there when someone joins or leaves. */

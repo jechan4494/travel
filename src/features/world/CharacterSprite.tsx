@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Animated, Easing, Image, Pressable, View } from 'react-native';
 import { ChibiView } from '@/features/character/ChibiView';
 import type { Look } from '@/features/character/look';
+import { TravelSprite } from '@/features/character/travel/TravelSprite';
+import { appearanceOf } from '@/features/character/travel/appearance';
+import { RUN_PACE, TRAVEL_CELL, directionFor, frameSize, groundAnchor, motionFor } from '@/features/character/travel/motions';
 import { clip, rowOf, type Action, type Facing } from './character-anim';
 import { sheets, extras } from './sprite-assets';
 import { BASELINE, CELL, atlas, type Who } from './sprite-frames';
@@ -56,15 +59,37 @@ function Floater({ icon, delay, scale }: { icon: number; delay: number; scale: n
  */
 export function CharacterSprite({ look, ...props }: {
   who: Who; action: Action; facing: Facing; scale?: number; onPress?: () => void; shadow?: boolean;
-  /** An account character: chibi looks are drawn from parts, boy/girl use the pixel sheets. */
+  /** An account character: a ready-drawn traveller, a chibi drawn from parts, or boy/girl from the pixel sheets. */
   look?: Look | null;
 }) {
+  if (look?.base === 'travel') return <TravelFigure {...props} look={look} />;
   if (look?.base === 'chibi') {
     const body = <ChibiView look={look} action={props.action} size={CELL * (props.scale ?? 0.6)} flip={props.facing === 'left'} view={viewOf(props.facing)}
       shadow={props.shadow ?? true} />;
     return props.onPress ? <Pressable accessibilityRole="button" accessibilityLabel="캐릭터" onPress={props.onPress}>{body}</Pressable> : body;
   }
   return <PixelSprite {...props} who={look?.base === 'boy' || look?.base === 'girl' ? look.base : props.who} />;
+}
+
+/** One of the ready-drawn travellers, standing where the other characters stand. */
+function TravelFigure({ look, action, facing, scale = 0.6, onPress, shadow = true }: {
+  look: Look; action: Action; facing: Facing; scale?: number; onPress?: () => void; shadow?: boolean;
+}) {
+  const { id, gender } = appearanceOf(look);
+  const size = CELL * scale, { fx } = clip('boy', action, facing);
+  const body = <View style={{ width: size, height: size }}>
+    {shadow && <View style={{ position: 'absolute', left: size * 0.3, width: size * 0.4, height: size * 0.07,
+      top: (BASELINE - 7) * scale, borderRadius: size, backgroundColor: 'rgba(37,51,46,0.16)' }} />}
+    <View style={{ position: 'absolute', left: (CELL - TRAVEL_CELL) / 2 * scale, top: (BASELINE - groundAnchor.y / frameSize * TRAVEL_CELL) * scale }}>
+      <TravelSprite character={id} gender={gender} direction={directionFor(facing)} motion={motionFor(action)} size={TRAVEL_CELL * scale}
+        pace={action === 'run' ? RUN_PACE : 1} replayKey={action} />
+    </View>
+    {fx !== 'none' && <>
+      <Floater icon={fxIcon[fx]} delay={0} scale={scale} />
+      <Floater icon={fxIcon[fx]} delay={600} scale={scale} />
+    </>}
+  </View>;
+  return onPress ? <Pressable accessibilityRole="button" accessibilityLabel="캐릭터" onPress={onPress}>{body}</Pressable> : body;
 }
 
 function PixelSprite({ who, action, facing, scale = 0.6, onPress, shadow = true }: {

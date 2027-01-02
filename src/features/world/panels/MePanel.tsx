@@ -6,6 +6,7 @@ import { Text } from '@/components/Text';
 import { anchor } from '@/features/tutorial/anchors';
 import { useUser } from '@/features/auth/user';
 import { Preview } from '@/features/character/Builder';
+import { blank } from '@/features/character/look';
 import { ProfilePhoto } from '@/features/social/ProfilePhoto';
 import { kindLabels, saveProfile, socialProblem, styles, useProfile, useSocial, type NotificationKind } from '@/features/social/api';
 import { notify } from '@/lib/dialog';
@@ -46,7 +47,7 @@ export function MePanel() {
   };
   return <>
     <View ref={anchor('sheet:character')} collapsable={false}><Card>
-      <Preview look={p.look ?? { base: 'chibi' }} name={p.nickname ?? '나'} size={1.1} />
+      <Preview look={p.look ?? blank} name={p.nickname ?? '나'} size={1.1} />
       <Btn tone="pink" icon="shirt" label="캐릭터 꾸미기" onPress={() => router.push('/character')} />
       <P soft>내 캐릭터는 모든 여행과 친구들의 지도에서 똑같이 보여요.</P>
     </Card></View>
