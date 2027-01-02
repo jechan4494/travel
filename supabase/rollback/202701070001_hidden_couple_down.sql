@@ -1,4 +1,4 @@
--- Undo 202701070001_hidden_couple. Lost: who met the two characters. Everyone can pick them again; nobody's character changes.
+-- Undo 202701070001_hidden_couple (after 202701080001_couple_days_down.sql). Lost: who met the two characters. Everyone can pick them again; nobody's character changes.
 begin;
 create or replace function public.save_profile(changes jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
 declare me uuid:=auth.uid(); nick text:=nullif(trim(changes->>'nickname'),'');

@@ -1,5 +1,6 @@
 // The two hidden characters and plans that only look forward. RUN: meet (shapes only, refused, three places together, the meeting, worn) |
-// when (a trip under way: days that are over cannot be picked, times are rolled).
+// day (what they celebrate; the made-up day is today) | when (a trip under way: days that are over cannot be picked, times are rolled).
+import pg from 'pg';
 import * as t from './lib.mjs';
 const { check, tap, sees, shot, step, api } = t, run = process.env.RUN ?? 'meet', small = process.env.SMALL ? { width: 320, height: 568 } : {};
 const day = n => new Date(Date.now() + 9 * 3600e3 + n * 864e5).toISOString().slice(0, 10), label = n => day(n).slice(5).replace('-', '/');
@@ -41,6 +42,20 @@ try {
     await a.page.reload(); await a.page.waitForSelector('.tqc-sprite', { timeout: 40000 }); await t.sleep(5000); check(!/걸어오고 있어요|만났어요!/.test(await t.text(a)), '다시 열어도 또 나오지 않음');
     await a.page.goto(t.BASE + '/character'); check(await sees(a, '길에서 만난 두 사람', 30000) && await sees(a, '찌스'), '고르기 화면에 이름으로 나옴'); await a.page.getByText('처음 만난 순간 다시 보기').scrollIntoViewIfNeeded(); await shot(a, '고르기');
     await tap(a, '처음 만난 순간 다시 보기'); check(await sees(a, '찬과 찌스를 만났어요!', 15000), '처음 만난 순간을 다시 볼 수 있음');
+  } else if (run === 'day') {
+    const db = new pg.Client({ host: '127.0.0.1', port: +(process.env.PGPORT ?? 55498), user: 'postgres', database: 'postgres' }); await db.connect();
+    const A = await a.page.evaluate(() => JSON.parse(localStorage.getItem('sb-127-auth-token')).user.id), now = await a.page.evaluate(() => [new Date().getFullYear(), new Date().getMonth() + 1, new Date().getDate()]);
+    const today = (kind, year = null) => db.query('with gone as (delete from couple_days) select 1').then(() => db.query('insert into couple_days values($1,$2,$3,$4)', [kind, now[1], now[2], year]));
+    const open = async p => { await p.page.goto(t.BASE + '/'); await p.page.waitForSelector('.tqc-sprite', { timeout: 40000 }); };
+    try {
+      await db.query("insert into couple_meetings(user_id,via,seen_at) values($1,'gift',now()),($2,'together',now())", [A, B]);
+      await today('met', now[0] - 3); await Promise.all([open(a), open(b)]);
+      const got = await Promise.all([a, b].map(p => sees(p, '찬과 찌스가 처음 만난 날', 60000))); check(got.every(Boolean), '기념일에 앱을 열면 저절로 나옴', got); await shot(a, '기념일');
+      check(await sees(a, '함께한 지 3년이 되었어요'), '두 사람 계정에는 몇 년째인지'); check(!/\d년/.test(await t.text(b)), '다른 사람에게는 연도가 보이지 않음', await t.text(b)); check(await fits(a), '넘치지 않음');
+      await tap(a, '축하하고 여행 계속하기', { after: 1500 }); await open(a); await t.sleep(6000); check(!/처음 만난 날/.test(await t.text(a)), '하루에 한 번만');
+      for (const [kind, name] of [['boy', '찬'], ['girl', '찌스']]) { await today(kind); await db.query('update couple_meetings set day_seen=null where user_id=$1', [A]); await open(a);
+        check(await sees(a, `오늘은 ${name}의 생일이에요!`, 60000) && await sees(a, `${name}, 생일 축하해!`), `${name} 생일`); await t.sleep(700); await shot(a, name + '생일'); }
+    } finally { await db.query('delete from couple_days'); await db.end(); }
   } else {
     const chip = (text) => a.page.evaluate(w => { const e = [...document.querySelectorAll('[role=button]')].filter(x => x.getClientRects().length && (x.innerText ?? '').trim().includes(w)).at(-1); return e ? { off: e.getAttribute('aria-disabled') === 'true' || e.disabled === true, dim: getComputedStyle(e).opacity } : null; }, text);
     const days = async what => { const seen = []; for (const n of [-2, -1, 0, 1, 2]) seen.push((await chip(label(n)))?.off); check(JSON.stringify(seen) === '[true,true,false,false,false]', `${what}: 지난 이틀은 못 고르고 오늘부터 고름`, seen); };
